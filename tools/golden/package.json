@@ -1,0 +1,16 @@
+{
+  "name": "@trommel/tool-golden",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Golden graphs: pins six corpus repositories, checks every import of each against TypeScript, and keeps reviewable summaries.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@trommel/core": "0.0.0",
+    "@trommel/cli": "0.0.0",
+    "typescript": "6.0.3"
+  }
+}
