@@ -108,6 +108,75 @@ describe('importSites', () => {
     ]);
   });
 
+  it('sees a createRequire binding used above it, and through a cast', () => {
+    const src = [
+      "export function v() { return req('./pkg.json'); }",
+      'const req = createRequire(import.meta.url);',
+      'const c = (createRequire(import.meta.url) as NodeRequire);',
+      "const d = createRequire(import.meta.url)!;",
+      "const e = <NodeRequire>createRequire(import.meta.url);",
+      "const f = createRequire(import.meta.url) satisfies NodeRequire;",
+      "c('./cast'); d('./nn'); e('./ta'); f('./sat');",
+    ].join('\n');
+    expect(importSites('a.ts', src).sites.map((s) => [s.kind, s.specifier, s.viaCreateRequire])).toEqual([
+      ['require', './pkg.json', true],
+      ['require', './cast', true],
+      ['require', './nn', true],
+      ['require', './ta', true],
+      ['require', './sat', true],
+    ]);
+  });
+
+  it('reads createRequire through a destructured rename and a plain assignment', () => {
+    const src = [
+      "const { createRequire: cr } = require('module');",
+      "const { createRequire: cn } = await import('node:module');",
+      'let r2; r2 = createRequire(u);',
+      "cr(u)('./a'); cn(u).resolve('./b'); r2('./c');",
+    ].join('\n');
+    expect(
+      importSites('a.mjs', src).sites.filter((s) => s.viaCreateRequire === true).map((s) => [s.kind, s.specifier]),
+    ).toEqual([
+      ['require', './a'],
+      ['require-resolve', './b'],
+      ['require', './c'],
+    ]);
+  });
+
+  it('reads require.main.require and element-access callees', () => {
+    expect(
+      kinds("require.main.require('./main');\nrequire['resolve']('x');\nmodule['require']('y');\nimport.meta['glob']('./g/*');\nobj.main.require('./no');"),
+    ).toEqual([
+      ['require', './main'],
+      ['require-resolve', 'x'],
+      ['require', 'y'],
+      ['glob', null],
+    ]);
+  });
+
+  it('reads the vitest alias, import.meta.jest and unstable_mockModule', () => {
+    expect(
+      kinds("vitest.mock('./va'); vitest.importActual('./vb'); import.meta.jest.mock('./imj'); jest.unstable_mockModule('./umm', () => ({}));"),
+    ).toEqual([
+      ['mock', './va'],
+      ['actual', './vb'],
+      ['mock', './imj'],
+      ['mock', './umm'],
+    ]);
+  });
+
+  it('reads the runtime expression of a heritage clause or instantiation', () => {
+    expect(
+      kinds(
+        "class A extends require('./ext').B<T> {}\nclass C extends mixin(require('./mix')) {}\nconst f = require('./inst').g<string>;",
+      ),
+    ).toEqual([
+      ['require', './ext'],
+      ['require', './mix'],
+      ['require', './inst'],
+    ]);
+  });
+
   it('reads both runners documented calls', () => {
     expect(
       kinds("jest.dontMock('./d'); jest.deepUnmock('./du'); jest.requireActual('./ra'); vi.doUnmock('./vu'); other.mock('./no');"),
