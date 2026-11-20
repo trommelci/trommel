@@ -771,7 +771,7 @@ function recognize(s: Scanner): ImportRecord[] {
   };
 
   /** `keyword(` …: a literal first argument, a non-literal one, or nothing for `name() {}` methods. */
-  const call = (kind: ImportKind, keyword: number, open: number): void => {
+  const call = (kind: ImportKind, keyword: number, open: number, literalOk = true): void => {
     const arg = open + 1;
     if (isPunct(arg, ')')) {
       return; // zero arguments: a method definition, or a call that loads nothing
@@ -784,7 +784,7 @@ function recognize(s: Scanner): ImportRecord[] {
       return; // `import(id: string): T` is a typed parameter list: a signature, not a call
     }
     const literal = isLiteral(arg) && (isPunct(arg + 1, ')') || isPunct(arg + 1, ','));
-    push(kind, keyword, literal ? arg : null);
+    push(kind, keyword, literal && literalOk ? arg : null);
   };
 
   const specifierList = (open: number): { close: number; named: number; typed: number } => {
@@ -953,44 +953,89 @@ function recognize(s: Scanner): ImportRecord[] {
     const r = receiverStart(i);
     return r >= 3 && isPunct(r - 1, '=') && isIdent(r - 2) && (isIdent(r - 3, 'const') || isIdent(r - 3, 'let') || isIdent(r - 3, 'var')) ? r - 2 : -1;
   };
+  /** Whether `createRequire(…)` at `i` is bound by `export const|let|var X = …`. */
+  const isExportedBinding = (i: number): boolean => boundNameOf(i) !== -1 && isIdent(receiverStart(i) - 4, 'export');
+  /** Only `import.meta.url`, `import.meta.filename` and `__filename` make `createRequire` resolve against this file. */
+  const isOwnBase = (open: number, close: number): boolean =>
+    (close === open + 2 && isIdent(open + 1, '__filename')) ||
+    (close === open + 6 &&
+      isIdent(open + 1, 'import') &&
+      isPunct(open + 2, '.') &&
+      isIdent(open + 3, 'meta') &&
+      isPunct(open + 4, '.') &&
+      (isIdent(open + 5, 'url') || isIdent(open + 5, 'filename')));
+  /** Whether token `i` sits in the braces of `import { … }`. */
+  const inImportList = (i: number): boolean => {
+    let k = i - 1;
+    while (k >= 0 && !(kinds[k] === T_PUNCT && ['{', '}', ';', '(', ')'].includes(texts[k]!))) {
+      k--;
+    }
+    return k >= 0 && isPunct(k, '{') && (isIdent(k - 1, 'import') || (isIdent(k - 1, 'type') && isIdent(k - 2, 'import')) || (isPunct(k - 1, ',') && isIdent(k - 2) && isIdent(k - 3, 'import')));
+  };
 
-  // Names bound to a `createRequire` result act as `require`. Names are file-wide, with no scope analysis.
-  const aliases = new Set<string>();
-  const bindings = new Set<number>();
+  // Names that act as `createRequire`: itself, and `X` of `import { createRequire as X }`. Import specifiers are no references.
+  const renamed = new Set<string>();
+  const specifiers = new Set<number>();
   for (let i = 0; i < n; i++) {
-    if (isIdent(i, 'createRequire') && isPunct(i + 1, '(')) {
+    if (isIdent(i, 'createRequire') && !afterDot(i) && inImportList(i)) {
+      specifiers.add(i);
+      if (isIdent(i + 1, 'as') && isIdent(i + 2)) {
+        renamed.add(texts[i + 2]!);
+        specifiers.add(i + 2);
+      }
+    }
+  }
+  const isCreateRequire = (i: number): boolean =>
+    kinds[i] === T_IDENT && !specifiers.has(i) && (texts[i] === 'createRequire' || (renamed.has(texts[i]!) && !afterDot(i)));
+
+  // Names bound to a `createRequire` result act as `require`: true when its base is not this file, so calls give no literal.
+  // Names are file-wide, with no scope analysis.
+  const aliases = new Map<string, boolean>();
+  const bindings = new Set<number>();
+  let weakRequire = false;
+  for (let i = 0; i < n; i++) {
+    if (isCreateRequire(i) && isPunct(i + 1, '(')) {
       const close = matchingParen(i + 1);
       const bound = boundNameOf(i);
-      if (bound !== -1 && texts[bound] !== 'require' && !(close !== -1 && (isPunct(close + 1, '(') || (isPunct(close + 1, '.') && isIdent(close + 2, 'resolve') && isPunct(close + 3, '('))))) {
-        aliases.add(texts[bound]!);
-        bindings.add(bound);
+      if (bound !== -1 && !(close !== -1 && (isPunct(close + 1, '(') || (isPunct(close + 1, '.') && isIdent(close + 2, 'resolve') && isPunct(close + 3, '('))))) {
+        const weak = close === -1 || !isOwnBase(i + 1, close);
+        if (texts[bound] === 'require') {
+          weakRequire ||= weak;
+        } else {
+          aliases.set(texts[bound]!, (aliases.get(texts[bound]!) ?? false) || weak);
+          bindings.add(bound);
+        }
       }
     }
   }
 
   for (let i = 0; i < n; i++) {
-    if (kinds[i] !== T_IDENT) {
+    if (kinds[i] !== T_IDENT || specifiers.has(i)) {
       continue;
     }
     const word = texts[i];
-    if (word === 'createRequire') {
+    if (isCreateRequire(i)) {
       if (isPunct(i + 1, '(')) {
         const close = matchingParen(i + 1);
+        const literal = close !== -1 && isOwnBase(i + 1, close);
         if (close !== -1 && isPunct(close + 1, '(')) {
-          call('require', i, close + 1);
+          call('require', i, close + 1, literal);
         } else if (close !== -1 && isPunct(close + 1, '.') && isIdent(close + 2, 'resolve') && isPunct(close + 3, '(')) {
-          call('require-resolve', i, close + 3);
-        } else if (boundNameOf(i) === -1) {
-          push('require', i, null); // the function escapes: `module.exports = createRequire(…)`
+          call('require-resolve', i, close + 3, literal);
+        } else if (boundNameOf(i) === -1 || isExportedBinding(i)) {
+          push('require', i, null); // the function escapes: `module.exports = createRequire(…)`, `export const load = …`
         }
+      } else {
+        push('require', i, null); // `const cr = createRequire;`, `use(createRequire)`: it may be called anywhere
       }
       continue;
     }
     if (aliases.has(word!) && !afterDot(i) && !bindings.has(i)) {
+      const literal = !aliases.get(word!);
       if (isPunct(i + 1, '(')) {
-        call('require', i, i + 1);
+        call('require', i, i + 1, literal);
       } else if (isPunct(i + 1, '.') && isIdent(i + 2, 'resolve') && isPunct(i + 3, '(')) {
-        call('require-resolve', i, i + 3);
+        call('require-resolve', i, i + 3, literal);
       } else {
         push('require', i, null); // the function escapes: it may load anything
       }
@@ -1002,9 +1047,9 @@ function recognize(s: Scanner): ImportRecord[] {
         continue;
       }
       if (isPunct(i + 1, '(')) {
-        call('require', i, i + 1);
+        call('require', i, i + 1, !weakRequire);
       } else if (isPunct(i + 1, '.') && isIdent(i + 2, 'resolve') && isPunct(i + 3, '(')) {
-        call('require-resolve', i, i + 3);
+        call('require-resolve', i, i + 3, !weakRequire);
       }
       continue;
     }

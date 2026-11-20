@@ -151,4 +151,27 @@ describe('createRequire', () => {
   it('ignores an import of createRequire that is never called', () => {
     expect(specs("import { createRequire } from 'node:module';")).toEqual([['static', 'node:module']]);
   });
+  it('gives a non-literal record for an exported binding, and keeps literal records for calls in the same file', () => {
+    expect(specs("export const load = createRequire(import.meta.url);\nload('./a');")).toEqual([['require', null], ['require', './a']]);
+    expect(specs("export let load = createRequire(import.meta.url);\nload('./a');")).toEqual([['require', null], ['require', './a']]);
+  });
+  it('follows createRequire imported under another name', () => {
+    const imp = "import { createRequire as cr } from 'node:module';\n";
+    expect(specs(imp + "const load = cr(import.meta.url);\nload('./x.cjs');")).toEqual([['static', 'node:module'], ['require', './x.cjs']]);
+    expect(specs(imp + "cr(import.meta.url).resolve('./y.cjs');")).toEqual([['static', 'node:module'], ['require-resolve', './y.cjs']]);
+  });
+  it('gives a non-literal record for any other reference to createRequire', () => {
+    expect(specs("const cr = createRequire;\ncr(u)('./x');")).toContainEqual(['require', null]);
+    expect(specs('use(createRequire);')).toEqual([['require', null]]);
+    expect(specs('const cr = m.createRequire;')).toEqual([['require', null]]);
+  });
+  it('gives literal records only when the base is import.meta.url, import.meta.filename or __filename', () => {
+    expect(specs("createRequire(import.meta.filename)('./a');")).toEqual([['require', './a']]);
+    expect(specs("createRequire(__filename).resolve('./b');")).toEqual([['require-resolve', './b']]);
+    expect(specs("createRequire(other)('./a');")).toEqual([['require', null]]);
+    expect(specs("const load = createRequire(base);\nload('./c');")).toEqual([['require', null]]);
+    expect(specs("const load = createRequire(base);\nload.resolve('./c');")).toEqual([['require-resolve', null]]);
+    expect(specs("import { createRequire as cr } from 'node:module';\ncr(base)('./a');")).toEqual([['static', 'node:module'], ['require', null]]);
+    expect(specs("const require = createRequire(base);\nrequire('./a');")).toEqual([['require', null]]);
+  });
 });
