@@ -124,3 +124,31 @@ describe('generated programs', () => {
     );
   });
 });
+
+describe('createRequire', () => {
+  const specs = (src: string) => lexImports(src, 'js').imports.map((r) => [r.kind, r.specifier]);
+
+  it('records calls through a bound name (the review probe)', () => {
+    expect(specs("const load = createRequire(import.meta.url);\nload('./x.cjs');\nload.resolve('./y.cjs');")).toEqual([['require', './x.cjs'], ['require-resolve', './y.cjs']]);
+  });
+  it('records a call chained on createRequire (hono, vuejs/core)', () => {
+    expect(specs("createRequire(import.meta.url).resolve('typescript/bin/tsc');")).toEqual([['require-resolve', 'typescript/bin/tsc']]);
+    expect(specs("createRequire(import.meta.url)('../package.json').version;")).toEqual([['require', '../package.json']]);
+  });
+  it('treats module.createRequire and m.createRequire alike', () => {
+    expect(specs("const load = m.createRequire(__filename);\nload('./z');")).toEqual([['require', './z']]);
+  });
+  it('gives a non-literal record for a non-literal call (es-toolkit SDK)', () => {
+    expect(specs('const absRequire = createRequire(p);\nabsRequire(p2).setup();')).toEqual([['require', null]]);
+  });
+  it('gives a non-literal record when the function escapes', () => {
+    expect(specs('const r = createRequire(u);\nuse(r);')).toEqual([['require', null]]);
+    expect(specs('module.exports = createRequire(import.meta.url);')).toEqual([['require', null]]);
+  });
+  it('leaves `const require = createRequire(…)` as it was', () => {
+    expect(specs("const require = createRequire(import.meta.url);\nrequire('./a');")).toEqual([['require', './a']]);
+  });
+  it('ignores an import of createRequire that is never called', () => {
+    expect(specs("import { createRequire } from 'node:module';")).toEqual([['static', 'node:module']]);
+  });
+});

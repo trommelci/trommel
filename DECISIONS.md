@@ -1132,3 +1132,19 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
 - **Not done.**
   - **The decision on entry 29 for package bumps** (HANDOFF §10 item 18). Until it is made, M4's replay would measure run-all for nearly every dependency bump.
   - **Not yet seen in CI.** No run-all plan is expected: the engine id did not change.
+
+## 41. `createRequire` under any name gives records (2026-11-21)
+
+- **Context.** The foundation review's M6 (entry 27), probe 7: `const load = createRequire(import.meta.url); load('./x.cjs')` yielded no record, so the file read no `./x.cjs` and was not marked uncertain. The check of golden graphs (HANDOFF §8) reports a call through a `createRequire` result as a missed import, and the call appears in three of the six proposed repositories: hono (`createRequire(import.meta.url).resolve('typescript/bin/tsc')`), vuejs/core and es-toolkit (`absRequire(p).setup()`). So the lexer is fixed first.
+- **Decision.** In `recognize` (`lex/ts.ts`):
+  - **A call chained on `createRequire(…)`** is a record: `createRequire(u)('./x')` is `require` and `createRequire(u).resolve('./x')` is `require-resolve`.
+  - **A name bound to the result** (`const|let|var X = createRequire(…)`, after an optional receiver such as `m.` or `module.`) acts as `require`: `X('./x')` is `require`, `X.resolve('./x')` is `require-resolve`, and a non-literal argument gives a `null` specifier. A bound `require` needs nothing new, since the existing branch already handles it.
+  - **An escape is a non-literal `require` record:** `createRequire(…)` that is neither chained nor bound (`module.exports = createRequire(u)`), and any use of a bound name other than a call or `.resolve(` (`use(r)`). The function may then load anything.
+  - **Names are file-wide, with no scope analysis.** A second variable of the same name costs precision only: its uses read as calls to `require`.
+  - **An import of `createRequire` that is never called** gives only its static record.
+  - **The engine stays `trommel-static-4`** (entry 26's rule). A map from the older builder lacks only edges that were missing anyway, so planning from it is no less safe than before. Neither golden hash moved: their fixtures have no `createRequire`.
+- **Evidence.**
+  - **Tests.** 9 new: 7 in `lexer.test.ts`, one golden fixture (`create-require.mjs`, with the hono, vuejs/core and es-toolkit lines and a bound call), and one in `static.test.ts` where a test resolving `typescript/bin/tsc` through `createRequire` has a STATIC edge to the `p:` node of `typescript` and is not uncertain. 1,025 pass on Windows 11. Before the fix all 9 failed, with missing records.
+  - **A hand mutant** that dropped the escape rule (a bound name used in any way but a call or `.resolve(`) fails the escape test, and only it.
+  - **This repository's last 70 non-merge commits,** planned by `main`'s CLI and by this branch's (`graph --rev <c>^`, then `plan --mode shadow --static`), select identical tests (`run` minus `wouldSkip`) on all 70: 554 test-file runs each.
+  - Lint and typecheck are clean.
