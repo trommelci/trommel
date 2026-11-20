@@ -946,11 +946,56 @@ function recognize(s: Scanner): ImportRecord[] {
   const isImportMetaUrl = (k: number): boolean =>
     isIdent(k, 'import') && isPunct(k + 1, '.') && isIdent(k + 2, 'meta') && isPunct(k + 3, '.') && isIdent(k + 4, 'url');
 
+  /** Index of the first token of `createRequire`'s receiver (`m.createRequire`), or of the word itself. */
+  const receiverStart = (i: number): number => (afterDot(i) && isIdent(i - 2) ? i - 2 : i);
+  /** The name `X` of `const|let|var X = createRequire(…)`, with `createRequire` at `i`, or -1 (at the name's token). */
+  const boundNameOf = (i: number): number => {
+    const r = receiverStart(i);
+    return r >= 3 && isPunct(r - 1, '=') && isIdent(r - 2) && (isIdent(r - 3, 'const') || isIdent(r - 3, 'let') || isIdent(r - 3, 'var')) ? r - 2 : -1;
+  };
+
+  // Names bound to a `createRequire` result act as `require`. Names are file-wide, with no scope analysis.
+  const aliases = new Set<string>();
+  const bindings = new Set<number>();
+  for (let i = 0; i < n; i++) {
+    if (isIdent(i, 'createRequire') && isPunct(i + 1, '(')) {
+      const close = matchingParen(i + 1);
+      const bound = boundNameOf(i);
+      if (bound !== -1 && texts[bound] !== 'require' && !(close !== -1 && (isPunct(close + 1, '(') || (isPunct(close + 1, '.') && isIdent(close + 2, 'resolve') && isPunct(close + 3, '('))))) {
+        aliases.add(texts[bound]!);
+        bindings.add(bound);
+      }
+    }
+  }
+
   for (let i = 0; i < n; i++) {
     if (kinds[i] !== T_IDENT) {
       continue;
     }
     const word = texts[i];
+    if (word === 'createRequire') {
+      if (isPunct(i + 1, '(')) {
+        const close = matchingParen(i + 1);
+        if (close !== -1 && isPunct(close + 1, '(')) {
+          call('require', i, close + 1);
+        } else if (close !== -1 && isPunct(close + 1, '.') && isIdent(close + 2, 'resolve') && isPunct(close + 3, '(')) {
+          call('require-resolve', i, close + 3);
+        } else if (boundNameOf(i) === -1) {
+          push('require', i, null); // the function escapes: `module.exports = createRequire(…)`
+        }
+      }
+      continue;
+    }
+    if (aliases.has(word!) && !afterDot(i) && !bindings.has(i)) {
+      if (isPunct(i + 1, '(')) {
+        call('require', i, i + 1);
+      } else if (isPunct(i + 1, '.') && isIdent(i + 2, 'resolve') && isPunct(i + 3, '(')) {
+        call('require-resolve', i, i + 3);
+      } else {
+        push('require', i, null); // the function escapes: it may load anything
+      }
+      continue;
+    }
     if (word === 'require') {
       // `module.require(…)` loads a module; `obj.require(…)` is just a method.
       if (consumed.has(i) || (afterDot(i) && !(isIdent(i - 2, 'module') && !afterDot(i - 2)))) {
