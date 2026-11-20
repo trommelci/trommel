@@ -1,7 +1,7 @@
 # Golden graphs: design
 
 - **Written:** 2026-11-21, at `main` = `5729134` (the lockfile corpus check merged; engine `trommel-static-4`).
-- **Status:** draft for Ojas's review. Decided with Ojas on 2026-11-20 and 2026-11-21: the bar of §2, phantom dependencies blocking M1 with the coarse fix of §8.2, approach A of §4, and fixing every known unsafe gap of the foundation review in M1 (§8.1).
+- **Status:** approved by Ojas on 2026-11-21. The plan is [docs/superpowers/plans/2026-11-21-golden-graphs.md](../plans/2026-11-21-golden-graphs.md). Decided with Ojas on 2026-11-20 and 2026-11-21: the bar of §2, phantom dependencies blocking M1 with the coarse fix of §8.2, approach A of §4, and fixing every known unsafe gap of the foundation review in M1 (§8.1).
 - **Scope:** M1's exit criterion "Golden graphs for 6 repos reviewed" ([roadmap](../../roadmap.md) §1, [HANDOFF.md](../../../HANDOFF.md) §8), and T6 measured on the golden-graph repositories, as [bench/TARGETS.md](../../../bench/TARGETS.md) says it is.
 - **Decided already, and not reopened here:** [architecture.md](../../architecture.md) §7.3 and §7.5 item 2: pinned commits of six repositories chosen by the corpus criteria, statistics and sampled edges committed, diffs reviewed like snapshots. The six clones, approved on 2026-11-20 (HANDOFF §12). A corpus repository is read through git only: its dependencies are never installed and its code never runs.
 - **Evidence:** §5, gathered on 2026-11-20 and 2026-11-21 with `main`'s CLI on the six clones, and a throwaway comparison of Trommel's lexer with TypeScript's import scanner.
