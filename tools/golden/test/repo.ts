@@ -12,9 +12,24 @@ export interface Fixture {
   readonly tree: string;
 }
 
-/** Removes a temporary directory, retrying while Windows holds git's file handles open. */
+/**
+ * Removes a temporary directory, retrying while Windows still holds a handle on it. The retries are
+ * ours: on Node 26 `rmSync`'s `maxRetries` does not retry this EPERM (it throws after about 2 ms).
+ */
 export function removeDir(dir: string): void {
-  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  const sleep = new Int32Array(new SharedArrayBuffer(4));
+  for (let attempt = 1; ; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (attempt >= 50 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'ENOTEMPTY')) {
+        throw error;
+      }
+      Atomics.wait(sleep, 0, 0, 100);
+    }
+  }
 }
 
 export function makeRepo(files: Record<string, string>, dir?: string): Fixture {
