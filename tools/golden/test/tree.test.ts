@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Pin } from '../src/pins.ts';
 import { fetchPin, goldenCommit, TreeError } from '../src/tree.ts';
-import { makeRepo } from './repo.ts';
+import { makeRepo, removeDir } from './repo.ts';
 
 const made: string[] = [];
 const scratch = (): string => {
@@ -15,7 +15,7 @@ const scratch = (): string => {
 };
 afterEach(() => {
   for (const dir of made.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   }
 });
 
@@ -43,7 +43,7 @@ describe('fetchPin', () => {
   it('does not fetch again', async () => {
     const { clones, cache, pin, source } = fixture();
     await fetchPin(pin, cache, clones);
-    rmSync(source, { recursive: true, force: true });
+    removeDir(source);
     expect(await fetchPin(pin, cache, clones)).toBe(join(cache, 'acme__widget'));
   });
 

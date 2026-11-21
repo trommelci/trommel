@@ -2,7 +2,7 @@
 // packages/cli/test/cli.test.ts makes its repositories.
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -10,6 +10,11 @@ export interface Fixture {
   readonly dir: string;
   readonly commit: string;
   readonly tree: string;
+}
+
+/** Removes a temporary directory, retrying while Windows holds git's file handles open. */
+export function removeDir(dir: string): void {
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 export function makeRepo(files: Record<string, string>, dir?: string): Fixture {

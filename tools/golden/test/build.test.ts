@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canonicalJson, decodeSmap } from '@trommel/core';
@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Pin } from '../src/pins.ts';
 import { buildGolden } from '../src/build.ts';
 import { fetchPin, goldenCommit } from '../src/tree.ts';
-import { makeRepo } from './repo.ts';
+import { makeRepo, removeDir } from './repo.ts';
 
 const made: string[] = [];
 const scratch = (): string => {
@@ -17,7 +17,7 @@ const scratch = (): string => {
 };
 afterEach(() => {
   for (const dir of made.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   }
 });
 
