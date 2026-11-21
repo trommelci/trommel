@@ -21,15 +21,11 @@ export interface Disagreement {
   readonly detail: string;
 }
 
-const UNCERTAIN = 'u:';
-
 /**
  * The repository paths the importer depends on: its direct edges, and what `r:` and `c:` hubs lead
  * to. The files an `import.meta.glob` matches and the files below a `new URL(…, import.meta.url)`
  * directory are direct edges of the importer (the builder links the `g:` and `d:` nodes to nothing),
  * so they need no other kind. Never through an `f:`, `p:`, `g:`, `d:` or `u:` node.
- * When Trommel marks the importer uncertain, the set also holds `u:<file>`, which no path can equal
- * as a repository path of the importer; the checks that take only this set read it as "skip".
  */
 export function evidenceOf(map: TrommelMap, file: string): Set<string> {
   const paths = new Set<string>();
@@ -37,9 +33,6 @@ export function evidenceOf(map: TrommelMap, file: string): Set<string> {
     if (key.startsWith('f:')) {
       paths.add(key.slice(2));
     }
-  }
-  if (`${UNCERTAIN}${file}` in map.uncertain) {
-    paths.add(`${UNCERTAIN}${file}`);
   }
   return paths;
 }
@@ -61,7 +54,11 @@ function reach(map: TrommelMap, file: string): Set<string> {
   return found;
 }
 
-const skipped = (evidence: ReadonlySet<string>, file: string): boolean => evidence.has(`${UNCERTAIN}${file}`);
+const sameLength = (scan: SiteScan, landings: readonly unknown[]): void => {
+  if (landings.length !== scan.sites.length) {
+    throw new Error(`${landings.length} landings for ${scan.sites.length} sites`);
+  }
+};
 
 const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -84,10 +81,13 @@ export function checkImports(file: string, scan: SiteScan, lexed: LexResult): Di
       const patterns = site.patterns;
       const hit = lexed.imports.some((r) => r.kind === 'glob' && r.patterns !== null && r.patterns !== undefined && samePatterns(r.patterns, patterns));
       if (!hit) {
-        report(site, 'missing');
+        found.push({ check: 'imports', file, line: site.line, specifier: null, expected: [...patterns].sort(compareStrings).join(' | '), detail: 'missing' });
       }
     } else if (site.kind === 'glob' || site.specifier === null) {
-      if (!lexed.imports.some((r) => r.specifier === null)) {
+      // A literal glob has a null specifier too, but resolves as a file: only a record the resolver
+      // leaves unresolved can stand for a non-literal load.
+      const hit = lexed.imports.some((r) => r.typeOnly !== true && (r.kind === 'glob' ? r.patterns === null : r.specifier === null));
+      if (!hit) {
         report(site, 'non-literal');
       }
     } else {
@@ -104,8 +104,9 @@ export function checkImports(file: string, scan: SiteScan, lexed: LexResult): Di
 
 const modeName = (landing: Landing): string => (landing.mode === 'url' || landing.mode === 'glob' ? landing.mode : landing.paths ? landing.mode : `${landing.mode} without paths`);
 
-export function checkResolution(file: string, scan: SiteScan, landings: readonly (readonly Landing[])[], evidence: ReadonlySet<string>): Disagreement[] {
-  if (skipped(evidence, file)) {
+export function checkResolution(file: string, scan: SiteScan, landings: readonly (readonly Landing[])[], evidence: ReadonlySet<string>, uncertain: boolean): Disagreement[] {
+  sameLength(scan, landings);
+  if (uncertain) {
     return [];
   }
   const found: Disagreement[] = [];
@@ -119,8 +120,8 @@ export function checkResolution(file: string, scan: SiteScan, landings: readonly
   return found;
 }
 
-export function checkConfigs(file: string, configs: readonly string[], evidence: ReadonlySet<string>): Disagreement[] {
-  if (skipped(evidence, file)) {
+export function checkConfigs(file: string, configs: readonly string[], evidence: ReadonlySet<string>, uncertain: boolean): Disagreement[] {
+  if (uncertain) {
     return [];
   }
   return configs
@@ -133,18 +134,33 @@ const isBare = (specifier: string): boolean =>
   !specifier.startsWith('./') && !specifier.startsWith('../') && specifier !== '.' && specifier !== '..' && !specifier.startsWith('/') &&
   !/^[^/]*:/.test(specifier) && !isBuiltin(specifier);
 
+/** The package a bare specifier names: `@a/b` or `a`, before any subpath. */
+const packageName = (specifier: string): string => {
+  const parts = specifier.split('/');
+  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]!;
+};
+
+/** The `p:` keys of the npm lookups and locations, and of the pnpm and yarn entries, for one package. */
+const isPackageKey = (key: string, name: string): boolean =>
+  (key.startsWith('p:npm:') && (key === `p:npm:node_modules/${name}` || key.endsWith(`/node_modules/${name}`))) ||
+  key.startsWith(`p:pnpm:${name}@`) ||
+  key.startsWith(`p:yarn:${name}@`);
+
 export function checkPackages(file: string, scan: SiteScan, landings: readonly (readonly Landing[])[], map: TrommelMap): Disagreement[] {
-  if (`${UNCERTAIN}${file}` in map.uncertain) {
+  sameLength(scan, landings);
+  if (`u:${file}` in map.uncertain) {
     return [];
   }
-  let reached: boolean | undefined;
+  const keys = reach(map, file);
+  // A lockfile Trommel cannot read is linked as a file, and that is the package edge it can give.
+  const lockfile = map.lockfile.kind === 'unparseable' && map.lockfile.paths.some((path) => keys.has(`f:${path}`));
   const found: Disagreement[] = [];
   scan.sites.forEach((site, i) => {
-    if (site.specifier === null || !isBare(site.specifier) || (landings[i] ?? []).length > 0) {
+    if (site.kind === 'url' || site.specifier === null || !isBare(site.specifier) || landings[i]!.length > 0) {
       return;
     }
-    reached ??= [...reach(map, file)].some((key) => key.startsWith('p:'));
-    if (!reached) {
+    const name = packageName(site.specifier);
+    if (!lockfile && ![...keys].some((key) => isPackageKey(key, name))) {
       found.push({ check: 'packages', file, line: site.line, specifier: site.specifier, detail: 'no package edge' });
     }
   });
@@ -159,7 +175,7 @@ export function checkTests(matched: readonly string[], map: TrommelMap): Disagre
 }
 
 const PICKED = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
-const DECLARATION = /\.d\.(?:ts|mts|cts)$/;
+const DECLARATION = /\.d\.(?:[^/]*\.)?[cm]?ts$/;
 
 /** By extension, never through `isLexed` (§7.2): a file the builder skipped has no `c:` hub and is reported. */
 export function pickFiles(paths: readonly string[]): string[] {
