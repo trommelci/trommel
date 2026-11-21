@@ -39,6 +39,32 @@ const DECLARATION = /\.d\.(?:[cm]?ts|[^/]*\.ts)$/;
 
 const MODULES = 'node_modules';
 
+/** An import.meta.glob pattern, placed in the tree. */
+interface Anchored {
+  /** The directory it applies below, as a repository path ('' for the root); null above the root. */
+  readonly base: string | null;
+  /** How many leading segments below `base` have no glob syntax: with `base`, its literal base. */
+  readonly literal: number;
+  /** Tests a path relative to `base`. */
+  readonly matches: (relative: string) => boolean;
+}
+
+/** As Vite joins a pattern with the importer's directory, but with the directory taken literally,
+ * glob characters and all, as Vite escapes it. `/` is Vite's project root, taken as the repository root. */
+const anchored = (importer: string, body: string): Anchored => {
+  const base = body.startsWith('/') ? [] : posix.dirname(importer).split('/').filter((part) => part !== '.');
+  const parts = posix.normalize(body.startsWith('/') ? body.slice(1) : body).split('/');
+  let up = 0;
+  let above = false;
+  while (parts[up] === '.' || parts[up] === '..') {
+    if (parts[up] === '..' && base.pop() === undefined) above = true;
+    up++;
+  }
+  const rest = parts.slice(up);
+  const glob = rest.findIndex((part) => /[*?[{]/.test(part));
+  return { base: above ? null : base.join('/'), literal: glob < 0 ? rest.length : glob, matches: globMatcher(rest.join('/')) };
+};
+
 interface Run {
   readonly mode: Mode;
   readonly paths: boolean;
@@ -143,24 +169,24 @@ export class Resolutions {
     return landed.map((file) => ({ mode: 'url', paths: false, file }));
   }
 
-  /** Vite's patterns: `/` is the project root, taken as the repository root, and any other pattern
-   * is relative to the importer's directory. A `!` pattern excludes. Like Vite, a pattern reaches
-   * into node_modules only when it names node_modules. */
+  /** Vite's patterns, placed by `anchored`. A `!` pattern excludes. Like Vite, which ignores
+   * `**\/node_modules/**` below a pattern's base, a pattern reaches into node_modules only through
+   * its literal base. */
   private glob(importer: string, patterns: readonly string[] | null): Landing[] {
     if (patterns === null) return [];
-    const include: { readonly matches: (path: string) => boolean; readonly modules: boolean }[] = [];
-    const exclude: ((path: string) => boolean)[] = [];
+    const include: Anchored[] = [];
+    const exclude: Anchored[] = [];
     for (const pattern of patterns) {
       const negated = pattern.startsWith('!');
-      const body = negated ? pattern.slice(1) : pattern;
-      const matches = globMatcher(body.startsWith('/') ? posix.join('.', body) : posix.join(posix.dirname(importer), body));
-      if (negated) exclude.push(matches);
-      else include.push({ matches, modules: body.includes(MODULES) });
+      (negated ? exclude : include).push(anchored(importer, negated ? pattern.slice(1) : pattern));
     }
-    const landed = (file: string): boolean => {
-      const inModules = file.split('/').includes(MODULES);
-      return include.some(({ matches, modules }) => (modules || !inModules) && matches(file)) && !exclude.some((matches) => matches(file));
+    const relativeTo = ({ base, matches }: Anchored, file: string): string | null => {
+      const relative = base === null ? null : base === '' ? file : file.startsWith(`${base}/`) ? file.slice(base.length + 1) : null;
+      return relative !== null && matches(relative) ? relative : null;
     };
+    const landed = (file: string): boolean =>
+      include.some((pattern) => relativeTo(pattern, file)?.split('/').slice(pattern.literal).includes(MODULES) === false) &&
+      !exclude.some((pattern) => relativeTo(pattern, file) !== null);
     return this.tree
       .files()
       .filter(landed)

@@ -113,18 +113,16 @@ describe('Resolutions.land', () => {
     expect(runs(landings)).toEqual(SIX);
   });
 
-  it('lands a bare import on the workspace member, not on a test fixture of the same name', () => {
+  it('lands a bare import on a workspace member below a test directory, which pnpm links', () => {
     const r = make({
       'pnpm-workspace.yaml': "packages:\n  - 'packages/**'\n",
       'packages/a/package.json': '{ "name": "a" }',
-      'packages/a/test/fixtures/b/package.json': '{ "name": "b" }',
-      'packages/a/test/fixtures/b/index.js': '',
-      'packages/b/package.json': '{ "name": "b" }',
-      'packages/b/index.js': '',
+      'packages/a/test/fixtures/c/package.json': '{ "name": "c" }',
+      'packages/a/test/fixtures/c/index.js': '',
       'src/x.js': '',
     });
-    const landings = r.land('src/x.js', site('require', 'b'));
-    expect(files(landings)).toEqual(['packages/b/index.js']);
+    const landings = r.land('src/x.js', site('require', 'c'));
+    expect(files(landings)).toEqual(['packages/a/test/fixtures/c/index.js']);
     expect(runs(landings)).toEqual(SIX);
   });
 
@@ -179,6 +177,7 @@ describe('Resolutions.land', () => {
     expect(files(r.land('src/a.ts', site('glob', null, ['./g/*.ts', '!./g/skip.ts'])))).toEqual(['src/g/a.ts', 'src/g/b.ts']);
     expect(files(r.land('src/a.ts', site('glob', null, ['/x/*.ts'])))).toEqual(['x/top.ts']);
     expect(files(r.land('src/a.ts', site('glob', null, ['../x/*.ts'])))).toEqual(['x/top.ts']);
+    expect(r.land('src/a.ts', site('glob', null, ['../../../x/*.ts']))).toEqual([]);
     expect(r.land('src/a.ts', site('glob', null, null))).toEqual([]);
   });
 
@@ -191,6 +190,24 @@ describe('Resolutions.land', () => {
     const r = make({ 'src/a.ts': '', 'src/g/a.ts': '', 'src/g/t.d.ts': '', 'src/g/node_modules/m/i.ts': '', 'src/node_modules/m/j.ts': '' });
     expect(files(r.land('src/a.ts', site('glob', null, ['./g/**/*.ts'])))).toEqual(['src/g/a.ts', 'src/g/t.d.ts']);
     expect(files(r.land('src/a.ts', site('glob', null, ['./node_modules/*/*.ts'])))).toEqual(['src/node_modules/m/j.ts']);
+  });
+
+  it('skips node_modules only below the literal base of the pattern', () => {
+    const r = make({
+      'fx/node_modules/bar/index.ts': '',
+      'fx/node_modules/bar/x.js': '',
+      'src/i.js': '',
+      'src/node_modules/m/i.ts': '',
+      'src/node_modules_x/b.ts': '',
+    });
+    expect(files(r.land('fx/node_modules/bar/index.ts', site('glob', null, ['./*.js'])))).toEqual(['fx/node_modules/bar/x.js']);
+    expect(files(r.land('src/i.js', site('glob', null, ['./{node_modules_x,**}/*.ts'])))).toEqual(['src/node_modules_x/b.ts']);
+  });
+
+  it("takes the importer's directory literally, glob characters and all", () => {
+    const r = make({ 'src/routes/blog/[slug]/+page.ts': '', 'src/routes/blog/[slug]/post.md': '', 'src/routes/blog/s/x.md': '', 'src/a[b/i.js': '', 'src/a[b/y.ts': '' });
+    expect(files(r.land('src/routes/blog/[slug]/+page.ts', site('glob', null, ['./*.md'])))).toEqual(['src/routes/blog/[slug]/post.md']);
+    expect(files(r.land('src/a[b/i.js', site('glob', null, ['./*.ts'])))).toEqual(['src/a[b/y.ts']);
   });
 
   it('fails on a glob pattern it cannot read', () => {
