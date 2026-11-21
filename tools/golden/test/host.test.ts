@@ -52,13 +52,12 @@ describe('TreeHost', () => {
     expect(host.getDirectories(`${ROOT}/src/a.ts`)).toEqual([]);
   });
 
-  it('maps real and linked files to repository paths, and nothing else', () => {
+  it('maps real, linked and committed node_modules files to repository paths, and nothing outside ROOT', () => {
     expect(host.toRepoPath(`${ROOT}/src/a.ts`)).toBe('src/a.ts');
     expect(host.toRepoPath(`${ROOT}/node_modules/@x/a/src/index.ts`)).toBe('packages/a/src/index.ts');
+    expect(host.toRepoPath(`${ROOT}/fixtures/node_modules/f/index.js`)).toBe('fixtures/node_modules/f/index.js');
     expect(host.toRepoPath('/elsewhere/src/a.ts')).toBeNull();
     expect(host.toRepoPath('/goldenx/src/a.ts')).toBeNull();
-    expect(host.toRepoPath(`${ROOT}/node_modules/lodash/index.js`)).toBeNull();
-    expect(host.toRepoPath(`${ROOT}/fixtures/node_modules/f/index.js`)).toBeNull();
   });
 
   it('never returns a path with a backslash', () => {
