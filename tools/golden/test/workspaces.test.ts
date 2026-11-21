@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryVfs } from '@trommel/core';
-import { workspaceMembers } from '../src/oracle/workspaces.ts';
+import { GlobError } from '../src/oracle/glob.ts';
+import { WorkspaceError, workspaceMembers } from '../src/oracle/workspaces.ts';
 
 const members = (files: Record<string, string>) => [...workspaceMembers(new MemoryVfs(files))];
 const named = (name?: string): string => JSON.stringify(name === undefined ? { version: '1.0.0' } : { name });
@@ -94,6 +95,7 @@ describe('workspaceMembers', () => {
     // A comma or an escaped quote inside quotes does not end an item.
     expect(members({ ...tree, 'pnpm-workspace.yaml': "packages: ['{libs,apps}/*', \"odd\\\"name\"]  # two\ncatalog:\n  - 'not/*'\n" })).toEqual(both);
     expect(members({ ...tree, 'pnpm-workspace.yaml': "packages: [\n  'libs/*', # libraries\n  apps/*,\n  tools/*\n]\n" })).toEqual([...both, ['t', 'tools/t']]);
+    expect(members({ ...tree, 'pnpm-workspace.yaml': "packages:\n  # on the next line\n  ['libs/*', apps/*]\ncatalog:\n  - 'not/*'\n" })).toEqual(both);
   });
 
   it('matches letter case exactly', () => {
@@ -106,7 +108,7 @@ describe('workspaceMembers', () => {
     ).toEqual([['foo', 'packages/foo-plugin']]);
   });
 
-  it('skips node_modules in every list, and bower_components, test and tests in the pnpm one', () => {
+  it('skips node_modules in every list, and bower_components in the pnpm one', () => {
     expect(
       members({
         'package.json': '{"workspaces":["packages/**","tests/types"]}',
@@ -120,7 +122,6 @@ describe('workspaceMembers', () => {
       ['t', 'packages/a/test/t'],
       ['types', 'tests/types'],
     ]);
-    // Without the ignores, the fixture packages/a/test/fixtures/b would sort first and win the name b.
     expect(
       members({
         'pnpm-workspace.yaml': "packages:\n  - 'packages/**'\n",
@@ -129,27 +130,85 @@ describe('workspaceMembers', () => {
         'packages/a/bower_components/y/package.json': named('y'),
         'packages/a/test/fixtures/b/package.json': named('b'),
         'packages/a/tests/c/package.json': named('c'),
-        'packages/b/package.json': named('b'),
       }),
     ).toEqual([
       ['a', 'packages/a'],
-      ['b', 'packages/b'],
+      ['b', 'packages/a/test/fixtures/b'],
+      ['c', 'packages/a/tests/c'],
     ]);
   });
 
-  it('reads both files, sorts by name, and keeps the first directory of a duplicate name', () => {
+  it('skips node_modules, and bower_components for pnpm, below a dot directory too', () => {
+    const tree = {
+      '.github/actions/x/package.json': named('x'),
+      '.github/actions/x/node_modules/dep/package.json': named('dep'),
+      '.github/actions/x/bower_components/old/package.json': named('old'),
+    };
+    expect(members({ ...tree, 'package.json': '{"workspaces":[".github/**"]}' })).toEqual([
+      ['old', '.github/actions/x/bower_components/old'],
+      ['x', '.github/actions/x'],
+    ]);
+    expect(members({ ...tree, 'pnpm-workspace.yaml': "packages:\n  - '.github/**'\n" })).toEqual([['x', '.github/actions/x']]);
+  });
+
+  it('keeps pnpm members below test directories, as in a vitest-shaped list', () => {
+    expect(
+      members({
+        'pnpm-workspace.yaml': 'packages:\n  - packages/*\n  - test/*\n  - test/e2e/dts/*\n',
+        'packages/vitest/package.json': named('vitest'),
+        'test/core/package.json': named('@vitest/test-core'),
+        'test/e2e/dts/a/package.json': named('dts-a'),
+      }),
+    ).toEqual([
+      ['@vitest/test-core', 'test/core'],
+      ['dts-a', 'test/e2e/dts/a'],
+      ['vitest', 'packages/vitest'],
+    ]);
+  });
+
+  it('takes the root of a pnpm workspace when its package.json has a name', () => {
+    expect(
+      members({ 'package.json': named('root'), 'pnpm-workspace.yaml': "packages:\n  - 'packages/*'\n", 'packages/a/package.json': named('a') }),
+    ).toEqual([
+      ['a', 'packages/a'],
+      ['root', ''],
+    ]);
+    expect(members({ 'package.json': named(), 'pnpm-workspace.yaml': "packages:\n  - 'packages/*'\n", 'packages/a/package.json': named('a') })).toEqual([
+      ['a', 'packages/a'],
+    ]);
+    expect(members({ 'package.json': '{"name":"root","workspaces":["packages/*"]}', 'packages/a/package.json': named('a') })).toEqual([
+      ['a', 'packages/a'],
+    ]);
+  });
+
+  it('reads both files, and sorts by name', () => {
     expect(
       members({
         'package.json': '{"workspaces":["a/*"]}',
         'pnpm-workspace.yaml': 'packages:\n- b/*\n',
         'a/z/package.json': named('z'),
-        // b/y-2/package.json sorts before b/y/package.json, but the directory b/y sorts first.
-        'b/y-2/package.json': named('y'),
         'b/y/package.json': named('y'),
       }),
     ).toEqual([
       ['y', 'b/y'],
       ['z', 'a/z'],
     ]);
+  });
+
+  it('refuses two members with one name, naming the name and each directory', () => {
+    const tree = new MemoryVfs({
+      'pnpm-workspace.yaml': "packages:\n  - 'packages/**'\n",
+      'packages/a/package.json': named('a'),
+      'packages/a/test/fixtures/b/package.json': named('b'),
+      'packages/b/package.json': named('b'),
+    });
+    expect(() => workspaceMembers(tree)).toThrow(WorkspaceError);
+    expect(() => workspaceMembers(tree)).toThrow('"b" in packages/a/test/fixtures/b, packages/b');
+  });
+
+  it("throws on a list item's leading !(, an extglob", () => {
+    const tree = new MemoryVfs({ 'package.json': '{"workspaces":["packages/*","!(a)"]}', 'packages/a/package.json': named('a') });
+    expect(() => workspaceMembers(tree)).toThrow(GlobError);
+    expect(() => workspaceMembers(tree)).toThrow('"!(a)"');
   });
 });

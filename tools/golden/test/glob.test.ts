@@ -39,14 +39,22 @@ describe('globMatcher', () => {
     expect(matches('[^a].ts', 'b.ts', 'a.ts')).toEqual([true, false]);
   });
 
+  it('reads (, ), |, +, braces and commas inside a class as members', () => {
+    expect(matches('[+(]x.ts', '+x.ts', '(x.ts', 'x.ts')).toEqual([true, true, false]);
+    expect(matches('[{,}]x.ts', '{x.ts', ',x.ts', '}x.ts', 'ax.ts')).toEqual([true, true, true, false]);
+  });
+
   it('takes every other character literally, and a leading dot only from a literal dot', () => {
-    expect(matches('a.b+c(d)|e$.ts', 'a.b+c(d)|e$.ts', 'aXb+c(d)|e$.ts')).toEqual([true, false]);
+    expect(matches('a.b$c@d!e^f=g,h.ts', 'a.b$c@d!e^f=g,h.ts', 'aXb$c@d!e^f=g,h.ts')).toEqual([true, false]);
     expect(matches('.*', '.eslintrc', 'eslintrc')).toEqual([true, false]);
     expect(matches('*', '.eslintrc', 'a')).toEqual([false, true]);
   });
 
   it('throws on any other syntax, naming the pattern', () => {
-    const unsupported = ['@(a|b).ts', '+(a).ts', '!(a).ts', '?(a).ts', '*(a).ts', 'a\\*.ts', '[[:alpha:]].ts', '[ab.ts', '{a,b.ts', 'a}.ts', '{a}.ts', '{1..3}.ts', '[c-a].ts'];
+    const unsupported = [
+      '@(a|b).ts', '+(a).ts', '!(a).ts', '?(a).ts', '*(a).ts', '(a|b).ts', 'a|b.ts', 'a)b.ts', '[a-z]+.json', 'a+b.ts',
+      'a\\*.ts', '[[:alpha:]].ts', '[ab.ts', '{a,b.ts', 'a}.ts', '{a}.ts', '{1..3}.ts', '[c-a].ts',
+    ];
     for (const pattern of unsupported) {
       expect(() => globMatcher(pattern), pattern).toThrow(GlobError);
       expect(() => globMatcher(pattern), pattern).toThrow(JSON.stringify(pattern));

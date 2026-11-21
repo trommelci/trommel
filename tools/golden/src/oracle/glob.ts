@@ -7,47 +7,51 @@
 // - `**` as a whole segment, for any number of segments, none included;
 // - `{a,b}` alternation, nested or across segments.
 // As in those tools by default, a wildcard never matches the leading `.` of a name. Any other
-// syntax (escapes, extglobs, POSIX classes, brace ranges) throws, so the check fails instead of
-// guessing.
+// syntax throws, so the check fails instead of guessing: a backslash, a POSIX class, a brace
+// range, and `(`, `)`, `|` or `+` outside a class, which picomatch (behind Vite and pnpm) reads as
+// groups, extglobs and quantifiers.
 
 export class GlobError extends Error {
   override readonly name = 'GlobError';
+
+  constructor(pattern: string, what: string) {
+    super(`unsupported glob syntax in ${JSON.stringify(pattern)}: ${what}`);
+  }
 }
 
 function fail(pattern: string, what: string): never {
-  throw new GlobError(`unsupported glob syntax in ${JSON.stringify(pattern)}: ${what}`);
+  throw new GlobError(pattern, what);
 }
 
-const UNSUPPORTED: readonly (readonly [RegExp, string])[] = [
-  [/\\/, 'a backslash'],
-  [/[@+!?*]\(/, 'an extglob'],
-  [/\[:/, 'a POSIX class'],
-];
+/** The first `]` that can close a class opened at `open`, or -1: a `]` right after `[` is a member. */
+const classEnd = (text: string, open: number): number => text.indexOf(']', open + 2);
 
-/** The plain patterns that `{a,b}` alternation stands for. */
+/** The plain patterns that `{a,b}` alternation stands for. Braces and commas in a class are members. */
 const expand = (pattern: string, whole: string): string[] => {
-  const open = pattern.indexOf('{');
-  if (open < 0) {
-    if (pattern.includes('}')) fail(whole, 'an unmatched }');
-    return [pattern];
-  }
-  const cuts = [open];
+  const cuts: number[] = [];
   let depth = 0;
-  for (let i = open; i < pattern.length; i++) {
+  for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i];
-    if (c === '{') {
-      depth++;
+    if (c === '[') {
+      const close = classEnd(pattern, i);
+      if (close >= 0) i = close;
+    } else if (c === '{') {
+      if (depth++ === 0) cuts.splice(0, cuts.length, i);
     } else if (c === ',' && depth === 1) {
       cuts.push(i);
-    } else if (c === '}' && --depth === 0) {
-      if (cuts.length === 1) fail(whole, 'a brace group without a comma');
-      cuts.push(i);
-      const head = pattern.slice(0, open);
-      const tail = pattern.slice(i + 1);
-      return cuts.slice(1).flatMap((cut, k) => expand(head + pattern.slice(cuts[k]! + 1, cut) + tail, whole));
+    } else if (c === '}') {
+      if (depth === 0) fail(whole, 'an unmatched }');
+      if (--depth === 0) {
+        if (cuts.length === 1) fail(whole, 'a brace group without a comma');
+        cuts.push(i);
+        const head = pattern.slice(0, cuts[0]);
+        const tail = pattern.slice(i + 1);
+        return cuts.slice(1).flatMap((cut, k) => expand(head + pattern.slice(cuts[k]! + 1, cut) + tail, whole));
+      }
     }
   }
-  return fail(whole, 'an unclosed {');
+  if (depth > 0) fail(whole, 'an unclosed {');
+  return [pattern];
 };
 
 type Segment = RegExp | '**';
@@ -63,16 +67,19 @@ const segmentOf = (text: string, whole: string): Segment => {
     } else if (c === '?') {
       source += '[^/]';
     } else if (c === '[') {
-      const close = text.indexOf(']', i + 2);
+      const close = classEnd(text, i);
       if (close < 0) fail(whole, 'an unclosed [');
       const body = text.slice(i + 1, close);
       const negated = body.startsWith('!') || body.startsWith('^');
       const members = negated ? body.slice(1) : body;
       if (members === '') fail(whole, 'an empty class');
+      if (members.includes('[:')) fail(whole, 'a POSIX class');
       source += `[${negated ? '^' : ''}${members.replace(/[\]^[]/g, '\\$&')}]`;
       i = close;
+    } else if ('()|+'.includes(c)) {
+      fail(whole, `${c} outside a class`);
     } else {
-      source += c.replace(/[.*+?^${}()|[\]/]/g, '\\$&');
+      source += c.replace(/[.*?^${}[\]/]/g, '\\$&');
     }
   }
   try {
@@ -97,9 +104,7 @@ const matchFrom = (segments: readonly Segment[], parts: readonly string[], s: nu
 
 /** A test of repository paths against `pattern`. Throws a GlobError on syntax it does not read. */
 export function globMatcher(pattern: string): (path: string) => boolean {
-  for (const [syntax, what] of UNSUPPORTED) {
-    if (syntax.test(pattern)) fail(pattern, what);
-  }
+  if (pattern.includes('\\')) fail(pattern, 'a backslash');
   const alternatives = expand(pattern, pattern).map((plain) => plain.split('/').map((text) => segmentOf(text, pattern)));
   return (path) => {
     const parts = path.split('/');

@@ -4,14 +4,19 @@
 
 import { posix } from 'node:path';
 import type { Vfs } from '@trommel/core';
-import { globMatcher } from './glob.ts';
+import { GlobError, globMatcher } from './glob.ts';
+
+/** Two members share a name, so which one a bare import loads is not knowable (npm and yarn refuse it). */
+export class WorkspaceError extends Error {
+  override readonly name = 'WorkspaceError';
+}
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-// What package managers skip when they look for members: node_modules always, and pnpm's further
-// defaults for its own list.
-const IGNORED: readonly string[] = ['**/node_modules/**'];
-const PNPM_IGNORED: readonly string[] = [...IGNORED, '**/bower_components/**', '**/test/**', '**/tests/**'];
+// The directories package managers skip below a member pattern, at any depth, dot directories
+// included: node_modules always, and bower_components for pnpm (find-packages, pnpm 9.15).
+const IGNORED: readonly string[] = ['node_modules'];
+const PNPM_IGNORED: readonly string[] = [...IGNORED, 'bower_components'];
 
 const objectOf = (text: string | null): Record<string, unknown> | null => {
   try {
@@ -77,7 +82,7 @@ const flowList = (text: string): { readonly items: string[]; readonly length: nu
 };
 
 /** The items of pnpm-workspace.yaml's top-level `packages:` list: a block list up to the next
- * top-level key, or a flow list. */
+ * top-level key, or a flow list, on the key's line or below it. */
 const pnpmPatterns = (text: string | null): string[] => {
   const lines = (text ?? '').split(/\r?\n/);
   const patterns: string[] = [];
@@ -86,19 +91,24 @@ const pnpmPatterns = (text: string | null): string[] => {
     const line = lines[n]!;
     if (/^\s*(#|$)/.test(line)) continue;
     const item = /^\s*-\s+(.*)$/.exec(line);
+    let flowStart: string | null = null;
     if (item !== null) {
       const pattern = inPackages ? scalar(item[1]!) : null;
       if (pattern !== null) patterns.push(pattern);
-    } else if (!/^\s/.test(line)) {
+    } else if (/^\s/.test(line)) {
+      if (inPackages && line.trimStart().startsWith('[')) flowStart = line.trimStart();
+    } else {
       const value = /^packages\s*:\s*(.*)$/.exec(line)?.[1] ?? null;
       inPackages = value !== null && /^(#.*)?$/.test(value);
-      if (value?.startsWith('[') === true) {
-        const rest = [value, ...lines.slice(n + 1)].join('\n');
-        const flow = flowList(rest);
-        if (flow === null) return patterns;
-        patterns.push(...flow.items);
-        n += rest.slice(0, flow.length).split('\n').length - 1;
-      }
+      if (value?.startsWith('[') === true) flowStart = value;
+    }
+    if (flowStart !== null) {
+      inPackages = false;
+      const rest = [flowStart, ...lines.slice(n + 1)].join('\n');
+      const flow = flowList(rest);
+      if (flow === null) return patterns;
+      patterns.push(...flow.items);
+      n += rest.slice(0, flow.length).split('\n').length - 1;
     }
   }
   return patterns;
@@ -110,19 +120,23 @@ const normalize = (pattern: string): string => posix.normalize(pattern).replace(
 /** The directories (`.` for the root) that one package manager's list admits. */
 const admitted = (dirs: readonly string[], patterns: readonly string[], ignored: readonly string[]): string[] => {
   const include: ((path: string) => boolean)[] = [];
-  const exclude = ignored.map(globMatcher);
+  const exclude: ((path: string) => boolean)[] = [];
   for (const pattern of patterns) {
+    // fast-glob and tinyglobby read a leading `!(` as an extglob, not as a negation.
+    if (pattern.startsWith('!(')) throw new GlobError(pattern, 'an extglob');
     const negated = pattern.startsWith('!');
     const body = negated ? pattern.slice(1) : pattern;
     if (body !== '') (negated ? exclude : include).push(globMatcher(normalize(body)));
   }
-  return dirs.filter((dir) => include.some((matches) => matches(dir)) && !exclude.some((matches) => matches(dir)));
+  return dirs.filter(
+    (dir) => !dir.split('/').some((part) => ignored.includes(part)) && include.some((matches) => matches(dir)) && !exclude.some((matches) => matches(dir)),
+  );
 };
 
 /** From package name to member directory, sorted by name. A member is a directory with a
  * package.json that has a name, admitted by the package.json list or by the pnpm list: matched by
- * one of its patterns, and by none of its `!` patterns or default ignores. Of two members with one
- * name, the first directory in sorted order is kept. */
+ * one of its patterns, and by none of its `!` patterns or default ignores. pnpm also takes the
+ * root. Two members with one name throw a WorkspaceError that names each directory. */
 export function workspaceMembers(tree: Vfs): Map<string, string> {
   const candidates = tree
     .files()
@@ -132,14 +146,20 @@ export function workspaceMembers(tree: Vfs): Map<string, string> {
     ...new Set([
       ...admitted(candidates, packageJsonPatterns(tree.read('package.json')), IGNORED),
       ...admitted(candidates, pnpmPatterns(tree.read('pnpm-workspace.yaml')), PNPM_IGNORED),
+      // pnpm always takes the workspace root as a project.
+      ...(tree.kind('pnpm-workspace.yaml') === 'file' ? ['.'] : []),
     ]),
   ]
     .map((dir) => (dir === '.' ? '' : dir))
     .sort(compare);
-  const members = new Map<string, string>();
+  const byName = new Map<string, string[]>();
   for (const dir of dirs) {
     const name = objectOf(tree.read(dir === '' ? 'package.json' : `${dir}/package.json`))?.['name'];
-    if (typeof name === 'string' && name !== '' && !members.has(name)) members.set(name, dir);
+    if (typeof name === 'string' && name !== '') byName.set(name, [...(byName.get(name) ?? []), dir]);
   }
-  return new Map([...members].sort(([a], [b]) => compare(a, b)));
+  const shared = [...byName].filter(([, found]) => found.length > 1).sort(([a], [b]) => compare(a, b));
+  if (shared.length > 0) {
+    throw new WorkspaceError(`workspace members share a name: ${shared.map(([name, found]) => `${JSON.stringify(name)} in ${found.join(', ')}`).join('; ')}`);
+  }
+  return new Map([...byName].map(([name, found]): [string, string] => [name, found[0]!]).sort(([a], [b]) => compare(a, b)));
 }
