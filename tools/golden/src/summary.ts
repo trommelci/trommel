@@ -4,19 +4,11 @@
 import { createHash } from 'node:crypto';
 import { canonicalJsonPretty, DECLARED, DYNAMIC, forwardReach, isLexed, mapGraph, STATIC } from '@trommel/core';
 import type { Built } from './build.ts';
+import type { Patterns } from './patterns.ts';
 import type { Pin } from './pins.ts';
 import { sampleEdges } from './sample.ts';
 import type { SampledEdge } from './sample.ts';
 import type { Golden } from './tree.ts';
-
-/** Counts of the known-gap patterns found in a repository (declared here until patterns.ts has them). */
-export interface Patterns {
-  readonly unlexedImports: number;
-  readonly fileLinks: number;
-  readonly createRequire: number;
-  readonly globBars: number;
-  readonly shadowedWorkspaces: number;
-}
 
 export interface CheckTotals {
   readonly files: number;

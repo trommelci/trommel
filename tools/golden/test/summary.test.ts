@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import type { Built } from '../src/build.ts';
 import type { Pin } from '../src/pins.ts';
 import { causeClass, diffSummaries, renderSummary, summarize } from '../src/summary.ts';
-import type { CheckTotals, Patterns, Summary } from '../src/summary.ts';
+import type { CheckTotals, Summary } from '../src/summary.ts';
+import type { Patterns } from '../src/patterns.ts';
 import type { Golden } from '../src/tree.ts';
 
 const sha256 = (data: string | Uint8Array): string => createHash('sha256').update(data).digest('hex');
