@@ -85,6 +85,58 @@ describe('workspaceMembers', () => {
     ).toEqual([['a', 'packages/a']]);
   });
 
+  it('reads a flow-style pnpm list, on one line or over several', () => {
+    const tree = { 'libs/l/package.json': named('l'), 'apps/p/package.json': named('p'), 'tools/t/package.json': named('t'), 'not/n/package.json': named('n') };
+    const both = [
+      ['l', 'libs/l'],
+      ['p', 'apps/p'],
+    ];
+    // A comma or an escaped quote inside quotes does not end an item.
+    expect(members({ ...tree, 'pnpm-workspace.yaml': "packages: ['{libs,apps}/*', \"odd\\\"name\"]  # two\ncatalog:\n  - 'not/*'\n" })).toEqual(both);
+    expect(members({ ...tree, 'pnpm-workspace.yaml': "packages: [\n  'libs/*', # libraries\n  apps/*,\n  tools/*\n]\n" })).toEqual([...both, ['t', 'tools/t']]);
+  });
+
+  it('matches letter case exactly', () => {
+    expect(
+      members({
+        'package.json': '{"workspaces":["packages/*-plugin"]}',
+        'packages/foo-plugin/package.json': named('foo'),
+        'packages/Foo-PLUGIN/package.json': named('Foo'),
+      }),
+    ).toEqual([['foo', 'packages/foo-plugin']]);
+  });
+
+  it('skips node_modules in every list, and bower_components, test and tests in the pnpm one', () => {
+    expect(
+      members({
+        'package.json': '{"workspaces":["packages/**","tests/types"]}',
+        'packages/a/package.json': named('a'),
+        'packages/a/node_modules/x/package.json': named('x'),
+        'packages/a/test/t/package.json': named('t'),
+        'tests/types/package.json': named('types'),
+      }),
+    ).toEqual([
+      ['a', 'packages/a'],
+      ['t', 'packages/a/test/t'],
+      ['types', 'tests/types'],
+    ]);
+    // Without the ignores, the fixture packages/a/test/fixtures/b would sort first and win the name b.
+    expect(
+      members({
+        'pnpm-workspace.yaml': "packages:\n  - 'packages/**'\n",
+        'packages/a/package.json': named('a'),
+        'packages/a/node_modules/x/package.json': named('x'),
+        'packages/a/bower_components/y/package.json': named('y'),
+        'packages/a/test/fixtures/b/package.json': named('b'),
+        'packages/a/tests/c/package.json': named('c'),
+        'packages/b/package.json': named('b'),
+      }),
+    ).toEqual([
+      ['a', 'packages/a'],
+      ['b', 'packages/b'],
+    ]);
+  });
+
   it('reads both files, sorts by name, and keeps the first directory of a duplicate name', () => {
     expect(
       members({

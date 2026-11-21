@@ -7,6 +7,7 @@ import { posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import type { ImportKind, Vfs } from '@trommel/core';
+import { globMatcher } from './glob.ts';
 import { insideRoot, nearestFile, nearestTsconfig, parseTsconfig, ROOT } from './host.ts';
 import type { TreeHost } from './host.ts';
 import type { Site } from './sites.ts';
@@ -35,6 +36,8 @@ const CJS_SITES: ReadonlySet<ImportKind> = new Set(['require', 'require-resolve'
 
 /** TypeScript's declaration files: `.d.ts`, `.d.mts`, `.d.cts` and `.d.<extension>.ts`. */
 const DECLARATION = /\.d\.(?:[cm]?ts|[^/]*\.ts)$/;
+
+const MODULES = 'node_modules';
 
 interface Run {
   readonly mode: Mode;
@@ -141,19 +144,26 @@ export class Resolutions {
   }
 
   /** Vite's patterns: `/` is the project root, taken as the repository root, and any other pattern
-   * is relative to the importer's directory. A `!` pattern excludes. */
+   * is relative to the importer's directory. A `!` pattern excludes. Like Vite, a pattern reaches
+   * into node_modules only when it names node_modules. */
   private glob(importer: string, patterns: readonly string[] | null): Landing[] {
     if (patterns === null) return [];
-    const include: string[] = [];
-    const exclude: string[] = [];
+    const include: { readonly matches: (path: string) => boolean; readonly modules: boolean }[] = [];
+    const exclude: ((path: string) => boolean)[] = [];
     for (const pattern of patterns) {
       const negated = pattern.startsWith('!');
       const body = negated ? pattern.slice(1) : pattern;
-      (negated ? exclude : include).push(body.startsWith('/') ? posix.join('.', body) : posix.join(posix.dirname(importer), body));
+      const matches = globMatcher(body.startsWith('/') ? posix.join('.', body) : posix.join(posix.dirname(importer), body));
+      if (negated) exclude.push(matches);
+      else include.push({ matches, modules: body.includes(MODULES) });
     }
+    const landed = (file: string): boolean => {
+      const inModules = file.split('/').includes(MODULES);
+      return include.some(({ matches, modules }) => (modules || !inModules) && matches(file)) && !exclude.some((matches) => matches(file));
+    };
     return this.tree
       .files()
-      .filter((file) => include.some((pattern) => posix.matchesGlob(file, pattern)) && !exclude.some((pattern) => posix.matchesGlob(file, pattern)))
+      .filter(landed)
       .map((file) => ({ mode: 'glob', paths: false, file }));
   }
 }

@@ -47,12 +47,12 @@ export class TreeHost implements ts.ModuleResolutionHost, ts.ParseConfigHost {
   }
 
   readFile(path: string): string | undefined {
-    const repo = this.inTree(path);
+    const repo = this.toRepoPath(path);
     return repo !== null && this.tree.kind(repo) === 'file' ? (this.tree.read(repo) ?? undefined) : undefined;
   }
 
   getDirectories(path: string): string[] {
-    const dir = this.inTree(path);
+    const dir = this.toRepoPath(path);
     if (dir === null) return [];
     const prefix = dir === '' ? '' : `${dir}/`;
     const names = new Set<string>();
@@ -81,19 +81,14 @@ export class TreeHost implements ts.ModuleResolutionHost, ts.ParseConfigHost {
     return [];
   }
 
-  /** The repository file TypeScript's path stands for, through the links. Null outside ROOT, and
-   * for anything still under node_modules, which no install has filled. */
+  /** The repository path TypeScript's path stands for, through the links; null outside ROOT. Only
+   * committed files exist here, so a committed node_modules file is a repository file like any other. */
   toRepoPath(abs: string): string | null {
-    const repo = this.inTree(abs);
-    return repo === null || repo.split('/').includes(MODULES) ? null : repo;
-  }
-
-  private inTree(path: string): string | null {
-    return insideRoot(this.realpath(path));
+    return insideRoot(this.realpath(abs));
   }
 
   private kindOf(path: string): EntryKind | null {
-    const repo = this.inTree(path);
+    const repo = this.toRepoPath(path);
     if (repo === null) return null;
     return this.linkParents.has(repo) ? 'dir' : this.tree.kind(repo);
   }

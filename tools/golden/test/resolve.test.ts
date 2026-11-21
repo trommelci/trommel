@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryVfs } from '@trommel/core';
 import type { ImportKind } from '@trommel/core';
+import { GlobError } from '../src/oracle/glob.ts';
 import { TreeHost } from '../src/oracle/host.ts';
 import { Resolutions } from '../src/oracle/resolve.ts';
 import type { Landing } from '../src/oracle/resolve.ts';
@@ -106,14 +107,29 @@ describe('Resolutions.land', () => {
     expect(r.land('src/a.ts', site('url', null))).toEqual([]);
   });
 
-  it('drops a landing under node_modules that is not a workspace link, and a .d.ts', () => {
+  it('lands a committed node_modules package like any repository file', () => {
+    const landings = make({ 'tests/fx/a.js': '', 'tests/fx/node_modules/bar/index.js': '' }).land('tests/fx/a.js', site('require', 'bar'));
+    expect(files(landings)).toEqual(['tests/fx/node_modules/bar/index.js']);
+    expect(runs(landings)).toEqual(SIX);
+  });
+
+  it('lands a bare import on the workspace member, not on a test fixture of the same name', () => {
     const r = make({
-      'tsconfig.json': '{ "compilerOptions": { "paths": { "t": ["./types/t.d.ts"] } } }',
-      'types/t.d.ts': '',
-      'node_modules/foo/index.js': '',
-      'src/a.ts': '',
+      'pnpm-workspace.yaml': "packages:\n  - 'packages/**'\n",
+      'packages/a/package.json': '{ "name": "a" }',
+      'packages/a/test/fixtures/b/package.json': '{ "name": "b" }',
+      'packages/a/test/fixtures/b/index.js': '',
+      'packages/b/package.json': '{ "name": "b" }',
+      'packages/b/index.js': '',
+      'src/x.js': '',
     });
-    expect(r.land('src/a.ts', site('static', 'foo'))).toEqual([]);
+    const landings = r.land('src/x.js', site('require', 'b'));
+    expect(files(landings)).toEqual(['packages/b/index.js']);
+    expect(runs(landings)).toEqual(SIX);
+  });
+
+  it('drops a .d.ts, even one that tsconfig paths names', () => {
+    const r = make({ 'tsconfig.json': '{ "compilerOptions": { "paths": { "t": ["./types/t.d.ts"] } } }', 'types/t.d.ts': '', 'src/a.ts': '' });
     expect(r.land('src/a.ts', site('static', 't'))).toEqual([]);
   });
 
@@ -164,6 +180,26 @@ describe('Resolutions.land', () => {
     expect(files(r.land('src/a.ts', site('glob', null, ['/x/*.ts'])))).toEqual(['x/top.ts']);
     expect(files(r.land('src/a.ts', site('glob', null, ['../x/*.ts'])))).toEqual(['x/top.ts']);
     expect(r.land('src/a.ts', site('glob', null, null))).toEqual([]);
+  });
+
+  it('matches import.meta.glob letter case exactly', () => {
+    const r = make({ 'src/a.ts': '', 'src/g/a.ts': '', 'src/g/A.TS': '' });
+    expect(files(r.land('src/a.ts', site('glob', null, ['./g/*.ts'])))).toEqual(['src/g/a.ts']);
+  });
+
+  it('skips node_modules in an import.meta.glob unless the pattern names it, and keeps a .d.ts', () => {
+    const r = make({ 'src/a.ts': '', 'src/g/a.ts': '', 'src/g/t.d.ts': '', 'src/g/node_modules/m/i.ts': '', 'src/node_modules/m/j.ts': '' });
+    expect(files(r.land('src/a.ts', site('glob', null, ['./g/**/*.ts'])))).toEqual(['src/g/a.ts', 'src/g/t.d.ts']);
+    expect(files(r.land('src/a.ts', site('glob', null, ['./node_modules/*/*.ts'])))).toEqual(['src/node_modules/m/j.ts']);
+  });
+
+  it('fails on a glob pattern it cannot read', () => {
+    expect(() => make({ 'src/a.ts': '' }).land('src/a.ts', site('glob', null, ['./@(a|b).ts']))).toThrow(GlobError);
+  });
+
+  it('lands a URL directory on everything below it, node_modules and .d.ts files included', () => {
+    const r = make({ 'src/a.ts': '', 'src/fx/t.d.ts': '', 'src/fx/node_modules/p/index.js': '' });
+    expect(files(r.land('src/a.ts', site('url', './fx/')))).toEqual(['src/fx/node_modules/p/index.js', 'src/fx/t.d.ts']);
   });
 });
 
