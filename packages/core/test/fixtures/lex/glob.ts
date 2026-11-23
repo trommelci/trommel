@@ -9,3 +9,4 @@ const img = new URL('./logo.png', import.meta.url);
 const icon = new URL(`./icons/${name}.svg`, import.meta.url);
 const remote = new URL('https://example.com/x', base);
 const url = import.meta.url;
+const dynUrl = new URL(file, import.meta.url);

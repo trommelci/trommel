@@ -175,3 +175,25 @@ describe('createRequire', () => {
     expect(specs("const require = createRequire(base);\nrequire('./a');")).toEqual([['require', null]]);
   });
 });
+
+describe('new URL(…, import.meta.url)', () => {
+  const specs = (src: string) => lexImports(src, 'js').imports.map((r) => [r.kind, r.specifier]);
+
+  it('gives a non-literal record for a computed path (prettier eslint.config.js)', () => {
+    expect(specs('new URL(x, import.meta.url);')).toEqual([['url', null]]);
+    expect(specs("new URL(a + '/b.json', import.meta.url);")).toEqual([['url', null]]);
+  });
+  it('ends the first argument at its own nesting depth', () => {
+    expect(specs('new URL(f(1, 2), import.meta.url);')).toEqual([['url', null]]);
+    expect(specs('new URL(g([1, 2], { a: 1, b: 2 }), import.meta.url);')).toEqual([['url', null]]);
+  });
+  it('keeps the literal cases', () => {
+    expect(specs("new URL('./c.json', import.meta.url);")).toEqual([['url', './c.json']]);
+    expect(specs('new URL(`./c/${x}.json`, import.meta.url);')).toEqual([['url', null]]);
+  });
+  it('gives nothing for a call that is not module-relative', () => {
+    expect(specs('new URL(x);')).toEqual([]);
+    expect(specs('new URL(x, base);')).toEqual([]);
+    expect(specs('new URL(f(1, import.meta.url), base);')).toEqual([]);
+  });
+});

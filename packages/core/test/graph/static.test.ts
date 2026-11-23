@@ -499,3 +499,10 @@ describe('createRequire', () => {
     expect(map.uncertain['u:test/a.test.ts']).toBeUndefined();
   });
 });
+
+describe('module-relative URL', () => {
+  it('a file with new URL(x, import.meta.url) is uncertain', () => {
+    const map = build(fakeRepo({ 'package-lock.json': LOCK, 'src/a.ts': 'const u = new URL(x, import.meta.url);\n' }));
+    expect(map.uncertain['u:src/a.ts']).toBeDefined();
+  });
+});
