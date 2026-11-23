@@ -9,7 +9,7 @@ import type { SiteScan } from './oracle/sites.ts';
 export interface Patterns {
   readonly unlexedImports: number;
   readonly fileLinks: number;
-  readonly createRequire: number;
+  readonly createRequireSites: number;
   readonly globBars: number;
   readonly shadowedWorkspaces: number;
 }
@@ -93,12 +93,12 @@ function nameOfId(id: string): string {
 
 export function knownGapPatterns(sites: ReadonlyMap<string, SiteScan>, tree: Vfs, members: ReadonlyMap<string, string>, map: TrommelMap): Patterns {
   let unlexedImports = 0;
-  let createRequire = 0;
+  let createRequireSites = 0;
   let globBars = 0;
   for (const scan of sites.values()) {
     for (const site of scan.sites) {
       if (site.viaCreateRequire === true) {
-        createRequire++;
+        createRequireSites++;
       }
       if (site.kind === 'glob') {
         globBars += site.patterns?.some((pattern) => pattern.includes('|')) === true ? 1 : 0;
@@ -121,5 +121,5 @@ export function knownGapPatterns(sites: ReadonlyMap<string, SiteScan>, tree: Vfs
   for (const name of members.keys()) {
     shadowedWorkspaces += installed.has(name) ? 1 : 0;
   }
-  return { unlexedImports, fileLinks, createRequire, globBars, shadowedWorkspaces };
+  return { unlexedImports, fileLinks, createRequireSites, globBars, shadowedWorkspaces };
 }

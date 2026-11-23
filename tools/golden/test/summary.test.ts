@@ -42,7 +42,7 @@ const MAP = {
 
 const PIN: Pin = { name: 'acme/widget', url: 'https://github.com/acme/widget.git', commit: 'c'.repeat(40), tree: 't'.repeat(40), objectFormat: 'sha1' };
 const GOLDEN: Golden = { commit: 'g'.repeat(40), tree: 'u'.repeat(40), configBlob: 'c'.repeat(40) };
-const PATTERNS: Patterns = { unlexedImports: 1, fileLinks: 2, createRequire: 3, globBars: 4, shadowedWorkspaces: 5 };
+const PATTERNS: Patterns = { unlexedImports: 1, fileLinks: 2, createRequireSites: 3, globBars: 4, shadowedWorkspaces: 5 };
 const TOTALS: CheckTotals = { files: 6, unparsed: 0, sites: 10, resolutions: 9, disagreements: 2, accepted: 1, open: 1 };
 
 function build(map: TrommelMap): Built {

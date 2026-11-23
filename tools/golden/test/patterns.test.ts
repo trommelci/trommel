@@ -20,7 +20,7 @@ const count = (
 
 describe('knownGapPatterns', () => {
   it('is all zeros for nothing', () => {
-    expect(count(new Map())).toEqual({ unlexedImports: 0, fileLinks: 0, createRequire: 0, globBars: 0, shadowedWorkspaces: 0 });
+    expect(count(new Map())).toEqual({ unlexedImports: 0, fileLinks: 0, createRequireSites: 0, globBars: 0, shadowedWorkspaces: 0 });
   });
 
   describe('unlexedImports', () => {
@@ -60,7 +60,7 @@ describe('knownGapPatterns', () => {
   });
 
   it('counts createRequire sites', () => {
-    expect(count(scans(site('require', './a', { viaCreateRequire: true }), site('require', './b'))).createRequire).toBe(1);
+    expect(count(scans(site('require', './a', { viaCreateRequire: true }), site('require', './b'))).createRequireSites).toBe(1);
   });
 
   it('counts glob sites with a pattern containing a bar', () => {
