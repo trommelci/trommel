@@ -6,7 +6,8 @@ import { knownGapPatterns } from '../src/patterns.ts';
 
 const scans = (...sites: Site[]): Map<string, SiteScan> => new Map([['src/a.ts', { sites, parseErrors: 0 }]]);
 const site = (kind: Site['kind'], specifier: string | null, extra: Partial<Site> = {}): Site => ({ kind, specifier, line: 1, ...extra });
-const mapOf = (nodes: Record<string, string | null>): TrommelMap => ({ nodes }) as unknown as TrommelMap;
+const mapOf = (nodes: Record<string, string | null>, kind: string): TrommelMap =>
+  ({ nodes, lockfile: kind === 'none' || kind === 'unparseable' ? { kind } : { kind, path: 'lock' } }) as unknown as TrommelMap;
 const NO_MEMBERS = new Map<string, string>();
 
 const count = (
@@ -14,7 +15,8 @@ const count = (
   files: Record<string, string> = {},
   members: Map<string, string> = NO_MEMBERS,
   nodes: Record<string, string | null> = {},
-) => knownGapPatterns(sites, new MemoryVfs(files), members, mapOf(nodes));
+  kind = 'none',
+) => knownGapPatterns(sites, new MemoryVfs(files), members, mapOf(nodes, kind));
 
 describe('knownGapPatterns', () => {
   it('is all zeros for nothing', () => {
@@ -113,29 +115,40 @@ describe('knownGapPatterns', () => {
       ['@x/a', 'packages/a'],
       ['b', 'packages/b'],
     ]);
+    // What a real pnpm or yarn map holds for a root lookup: the sha256 of the name node, never an entry id or link.
+    const SHA = 'f'.repeat(64);
 
-    it('counts a member that pnpm also installs as a package entry', () => {
+    it('counts a member that pnpm also installs as a package entry, not one the root links', () => {
       const nodes = {
+        'p:npm:node_modules/b': SHA,
         'p:pnpm:@x/a@1.0.0': 'h1',
         'p:pnpm:@x/a@2.0.0(react@18.0.0)': 'h2',
         'p:pnpm:@x/a@*': 'h3',
         'p:pnpm:b@*': 'h4',
         'p:pnpm:#env': 'h5',
         'p:pnpm:other@1.0.0': 'h6',
-        'p:npm:node_modules/b': 'link:packages/b',
-        'p:npm:packages/a/node_modules/b': 'b@*',
       };
-      expect(count(new Map(), {}, members, nodes).shadowedWorkspaces).toBe(1);
+      expect(count(new Map(), {}, members, nodes, 'pnpm').shadowedWorkspaces).toBe(1);
+    });
+
+    it('does not count a member that only a root lookup links, however the lookup is hashed', () => {
+      const nodes = { 'p:npm:node_modules/b': SHA, 'p:npm:node_modules/@x/a': SHA, 'p:pnpm:b@*': SHA };
+      expect(count(new Map(), {}, members, nodes, 'pnpm').shadowedWorkspaces).toBe(0);
+      expect(count(new Map(), {}, members, { ...nodes, 'p:yarn:b@*': SHA }, 'yarn-berry').shadowedWorkspaces).toBe(0);
     });
 
     it('counts a member that Berry also resolves to a registry entry, not its workspace', () => {
       const nodes = {
+        'p:npm:node_modules/@x/a': SHA,
         'p:yarn:b@npm:1.0.0': 'h1',
         'p:yarn:@x/a@workspace:packages/a': 'h2',
         'p:yarn:b@*': 'h3',
-        'p:npm:node_modules/@x/a': 'link:packages/a',
       };
-      expect(count(new Map(), {}, members, nodes).shadowedWorkspaces).toBe(1);
+      expect(count(new Map(), {}, members, nodes, 'yarn-berry').shadowedWorkspaces).toBe(1);
+    });
+
+    it('counts a yarn classic entry the same way', () => {
+      expect(count(new Map(), {}, members, { 'p:npm:node_modules/b': SHA, 'p:yarn:b@^1.0.0': 'h' }, 'yarn-classic').shadowedWorkspaces).toBe(1);
     });
 
     it('counts a member that npm installs as a copy, not a link', () => {
@@ -146,16 +159,22 @@ describe('knownGapPatterns', () => {
         'p:npm:node_modules/@x/a/node_modules/@x/a': null,
         'p:npm:node_modules/other': 'sha512-def',
       };
-      expect(count(new Map(), {}, members, nodes).shadowedWorkspaces).toBe(1);
+      expect(count(new Map(), {}, members, nodes, 'npm').shadowedWorkspaces).toBe(1);
     });
 
     it('counts a member once however many copies there are', () => {
-      const nodes = { 'p:npm:node_modules/b': 'sha512-1', 'p:npm:packages/c/node_modules/b': 'sha512-2', 'p:pnpm:b@1.0.0': 'h' };
-      expect(count(new Map(), {}, members, nodes).shadowedWorkspaces).toBe(1);
+      const nodes = { 'p:npm:node_modules/b': 'sha512-1', 'p:npm:packages/c/node_modules/b': 'sha512-2' };
+      expect(count(new Map(), {}, members, nodes, 'npm').shadowedWorkspaces).toBe(1);
+    });
+
+    it('counts nothing when the lockfile is unparseable or absent', () => {
+      const nodes = { 'p:npm:node_modules/b': 'sha512-1', 'p:pnpm:b@1.0.0': 'h' };
+      expect(count(new Map(), {}, members, nodes, 'unparseable').shadowedWorkspaces).toBe(0);
+      expect(count(new Map(), {}, members, nodes, 'none').shadowedWorkspaces).toBe(0);
     });
 
     it('is zero without members', () => {
-      expect(count(new Map(), {}, NO_MEMBERS, { 'p:pnpm:b@1.0.0': 'h' }).shadowedWorkspaces).toBe(0);
+      expect(count(new Map(), {}, NO_MEMBERS, { 'p:pnpm:b@1.0.0': 'h' }, 'pnpm').shadowedWorkspaces).toBe(0);
     });
   });
 });

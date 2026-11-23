@@ -52,22 +52,29 @@ function fileLinksIn(path: string, text: string | null, memberDirs: ReadonlySet<
   return count;
 }
 
+const PNPM = 'p:pnpm:';
+const YARN = 'p:yarn:';
+const NPM = 'p:npm:';
+
 /**
- * The names the map holds as an installed copy rather than a workspace link. The key and hash forms are
- * the builder's: a pnpm or yarn entry is `p:pnpm:<id>` or `p:yarn:<id>` (a name node ends in `@*`, pnpm's
- * own document is `#env`, a Berry workspace is `<name>@workspace:<dir>`), and a lookup or npm install
- * location is `p:npm:<dir>/node_modules/<name>` whose hash is `link:<dir>` for a link, null for a name
- * nothing installs, and `<name>@*` for a reference a pnpm or yarn reader could not resolve.
+ * The names the map holds as an installed copy rather than a workspace link, by the lockfile the map
+ * was built from. For pnpm and yarn that is an entry `p:pnpm:<id>` or `p:yarn:<id>` that is not a name
+ * node (ends in `@*`), pnpm's own document (`#env`) or a Berry workspace (`<name>@workspace:<dir>`).
+ * Their `p:npm:` lookups are never read: a root lookup of a linked member carries the sha256 of its
+ * name node, not a `link:` hash. For npm it is a location `p:npm:<dir>/node_modules/<name>` whose hash
+ * is not `link:<dir>` and not null (a name nothing installs). An unparseable or absent lockfile gives none.
  */
 function installedNames(map: TrommelMap): Set<string> {
   const names = new Set<string>();
+  const kind = map.lockfile.kind;
+  const prefix = kind === 'pnpm' ? PNPM : kind === 'yarn-berry' || kind === 'yarn-classic' ? YARN : null;
   for (const [key, hash] of Object.entries(map.nodes)) {
-    if (key.startsWith('p:pnpm:') || key.startsWith('p:yarn:')) {
-      const id = key.slice('p:pnpm:'.length);
+    if (prefix !== null && key.startsWith(prefix)) {
+      const id = key.slice(prefix.length);
       if (id !== '#env' && !id.endsWith('@*') && !id.includes('@workspace:')) {
         names.add(nameOfId(id));
       }
-    } else if (key.startsWith('p:npm:') && hash !== null && !hash.startsWith('link:') && !hash.endsWith('@*')) {
+    } else if (kind === 'npm' && key.startsWith(NPM) && hash !== null && !hash.startsWith('link:')) {
       const at = key.lastIndexOf('node_modules/');
       if (at >= 0) {
         names.add(key.slice(at + 'node_modules/'.length));
