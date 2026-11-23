@@ -62,6 +62,31 @@ describe('importSites', () => {
     ]);
   });
 
+  it('takes no site from a call with no arguments, which loads nothing', () => {
+    // require() throws ERR_INVALID_ARG_TYPE and import() is a syntax error, and the lexer reads both
+    // as definitions (DECISIONS 14). A spread is an argument, so require(...names) is still a load.
+    expect(
+      kinds(
+        [
+          'require(/* comment */);',
+          'import();',
+          'require.resolve();',
+          'module.require();',
+          'require.main.require();',
+          'import.meta.resolve();',
+          'import.meta.glob();',
+          'vi.mock();',
+          'jest.requireActual();',
+          'const load = createRequire(import.meta.url);',
+          'load();',
+          'createRequire(import.meta.url)();',
+          'require(...names);',
+        ].join('\n'),
+        'a.js',
+      ),
+    ).toEqual([['require', null]]);
+  });
+
   it('takes the first argument when import and require.resolve carry options', () => {
     expect(kinds("import('./x', { with: { type: 'json' } });\nrequire.resolve('y', { paths: [] });")).toEqual([
       ['dynamic', './x'],
