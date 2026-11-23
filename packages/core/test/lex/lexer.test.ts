@@ -187,6 +187,15 @@ describe('new URL(…, import.meta.url)', () => {
     expect(specs('new URL(f(1, 2), import.meta.url);')).toEqual([['url', null]]);
     expect(specs('new URL(g([1, 2], { a: 1, b: 2 }), import.meta.url);')).toEqual([['url', null]]);
   });
+  it('is not fooled by a comma inside type arguments', () => {
+    const ts = (src: string) => lexImports(src, 'ts').imports.map((r) => [r.kind, r.specifier]);
+    expect(ts('new URL(f<A, B>(x), import.meta.url);')).toEqual([['url', null]]);
+    expect(ts('new URL(x as Map<A, B>, import.meta.url);')).toEqual([['url', null]]);
+  });
+  it('allows a trailing comma, a line break and a comment between the arguments', () => {
+    expect(specs('new URL(x, import.meta.url,);')).toEqual([['url', null]]);
+    expect(specs('new URL(\n  x, // the path\n  /* base */ import.meta.url,\n);')).toEqual([['url', null]]);
+  });
   it('keeps the literal cases', () => {
     expect(specs("new URL('./c.json', import.meta.url);")).toEqual([['url', './c.json']]);
     expect(specs('new URL(`./c/${x}.json`, import.meta.url);')).toEqual([['url', null]]);

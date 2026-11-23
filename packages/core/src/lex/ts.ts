@@ -946,7 +946,7 @@ function recognize(s: Scanner): ImportRecord[] {
   const isImportMetaUrl = (k: number): boolean =>
     isIdent(k, 'import') && isPunct(k + 1, '.') && isIdent(k + 2, 'meta') && isPunct(k + 3, '.') && isIdent(k + 4, 'url');
 
-  /** `new URL(…, import.meta.url)` whose open paren is `open`: is the second top-level argument exactly `import.meta.url`? */
+  /** `new URL(…, import.meta.url)` whose open paren is `open`: is some top-level argument after a comma exactly `import.meta.url`? */
   const isModuleRelativeUrl = (open: number): boolean => {
     const close = matchingParen(open);
     if (close < 0) {
@@ -963,7 +963,10 @@ function recognize(s: Scanner): ImportRecord[] {
       } else if (t === ')' || t === ']' || t === '}') {
         depth--;
       } else if (t === ',' && depth === 0) {
-        return isImportMetaUrl(k + 1) && (k + 6 === close || (isPunct(k + 6, ',') && k + 7 === close));
+        // Not the first comma only: `<A, B>` in a type argument list holds commas the depth count cannot see.
+        if (isImportMetaUrl(k + 1) && (k + 6 === close || (isPunct(k + 6, ',') && k + 7 === close))) {
+          return true;
+        }
       }
     }
     return false;
