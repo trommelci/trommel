@@ -1,0 +1,647 @@
+{
+  "causes": {
+    "<name> is not in yarn.lock": 2,
+    "<name> is unresolved (not found)": 12,
+    "a dynamic import with a non-literal specifier is unresolved (non-literal)": 5,
+    "a require import with a non-literal specifier is unresolved (non-literal)": 29,
+    "a require-resolve import with a non-literal specifier is unresolved (non-literal)": 1
+  },
+  "check": {
+    "accepted": 0,
+    "disagreements": 0,
+    "files": 2009,
+    "open": 0,
+    "resolutions": 25732,
+    "sites": 5662,
+    "unparsed": 0
+  },
+  "commit": "24e7a7b8cb8035fae1ea2e7b507aab96698a38b9",
+  "config": "7d0d69754e4e2b5714bf01561e1ebad53b08b423",
+  "counts": {
+    "edges": {
+      "declared": 718,
+      "dynamic": 0,
+      "static": 20788
+    },
+    "files": 4880,
+    "lexed": 2027,
+    "nodes": {
+      "c": 67,
+      "d": 19,
+      "f": 4883,
+      "g": 4,
+      "p": 1808,
+      "r": 570,
+      "u": 18
+    },
+    "tests": 712,
+    "testsReachingUncertain": 0,
+    "uncertainFiles": 18
+  },
+  "engine": "trommel-static-4",
+  "goldenTree": "9986b3e040bf25475a1d0b2fbd5c92418c54c698",
+  "map": {
+    "jsonSha256": "00d6da7cff300f801dfc280a8b5af30c7aacc73c2b23854d2c01da4a2b4add97",
+    "smapLength": 404931,
+    "smapSha256": "35f6ac7de4ffbbfb2102d27f3aa564f94cf3ad1693fe4cc624f46a507d2965a6"
+  },
+  "patterns": {
+    "createRequireSites": 27,
+    "fileLinks": 0,
+    "globBars": 0,
+    "shadowedWorkspaces": 0,
+    "unlexedImports": 16
+  },
+  "repo": "toss/es-toolkit",
+  "sample": [
+    [
+      "c:.scripts",
+      "f:package.json",
+      1
+    ],
+    [
+      "c:.yarn/releases",
+      "f:package.json",
+      1
+    ],
+    [
+      "c:.yarn/sdks/typescript/lib",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:benchmarks/bundle-size/utils",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:benchmarks/performance",
+      "f:benchmarks/package.json",
+      1
+    ],
+    [
+      "c:docs/.vitepress/data",
+      "f:docs/package.json",
+      1
+    ],
+    [
+      "c:src",
+      "f:package.json",
+      1
+    ],
+    [
+      "c:src",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:src/iterator/_internal",
+      "f:package.json",
+      1
+    ],
+    [
+      "c:tests/browser-compat/fixtures/native",
+      "f:tests/browser-compat/package.json",
+      1
+    ],
+    [
+      "f:.scripts/check-subpath-entrypoints.mjs",
+      "f:docs/ja/browser-support.md",
+      1
+    ],
+    [
+      "f:.scripts/check-subpath-entrypoints.mjs",
+      "f:docs/ja/compat/reference/util/gte.md",
+      1
+    ],
+    [
+      "f:.scripts/check-subpath-entrypoints.mjs",
+      "f:docs/ja/fp/reference/omit.md",
+      1
+    ],
+    [
+      "f:.scripts/check-subpath-entrypoints.mjs",
+      "f:src/math/random.spec.ts",
+      1
+    ],
+    [
+      "f:.scripts/check-subpath-entrypoints.mjs",
+      "u:.scripts/check-subpath-entrypoints.mjs",
+      1
+    ],
+    [
+      "f:.scripts/generate-bundle-size.mjs",
+      "u:.scripts/generate-bundle-size.mjs",
+      1
+    ],
+    [
+      "f:.yarn/sdks/typescript/lib/tsc.js",
+      "u:.yarn/sdks/typescript/lib/tsc.js",
+      1
+    ],
+    [
+      "f:benchmarks/bundle-size/escapeRegExp.spec.ts",
+      "p:npm:benchmarks/node_modules/vitest",
+      1
+    ],
+    [
+      "f:benchmarks/bundle-size/findKey.spec.ts",
+      "d:benchmarks/__mocks__",
+      1
+    ],
+    [
+      "f:benchmarks/bundle-size/fp/shuffle.spec.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:benchmarks/bundle-size/fp/unionBy.spec.ts",
+      "c:benchmarks/bundle-size/fp",
+      1
+    ],
+    [
+      "f:benchmarks/bundle-size/mapKeys.spec.ts",
+      "r:benchmarks/bundle-size/utils/getBundleSize",
+      1
+    ],
+    [
+      "f:benchmarks/performance/curry.bench.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:benchmarks/performance/fill.bench.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:benchmarks/performance/head.bench.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:benchmarks/performance/isWeakMap.bench.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:benchmarks/performance/isWeakSet.bench.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:benchmarks/performance/last.bench.ts",
+      "f:src/compat/index.ts",
+      1
+    ],
+    [
+      "f:benchmarks/performance/mean.bench.ts",
+      "p:npm:benchmarks/node_modules/lodash",
+      1
+    ],
+    [
+      "f:benchmarks/performance/methodOf.bench.ts",
+      "d:benchmarks/__mocks__",
+      1
+    ],
+    [
+      "f:benchmarks/performance/toFilled.bench.ts",
+      "c:benchmarks/performance",
+      1
+    ],
+    [
+      "f:benchmarks/performance/toPlainObject.bench.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:benchmarks/performance/without.bench.ts",
+      "p:npm:benchmarks/node_modules/lodash",
+      1
+    ],
+    [
+      "f:src/array/flatMapAsync.spec.ts",
+      "r:src/promise/delay",
+      1
+    ],
+    [
+      "f:src/array/flatMapDeep.spec.ts",
+      "p:npm:node_modules/vitest",
+      1
+    ],
+    [
+      "f:src/compat/array/flattenDeep.spec.ts",
+      "c:src/compat/array",
+      1
+    ],
+    [
+      "f:src/compat/array/reject.spec.ts",
+      "r:src/compat/_internal/isEven",
+      1
+    ],
+    [
+      "f:src/compat/array/sample.spec.ts",
+      "p:npm:node_modules/vitest",
+      1
+    ],
+    [
+      "f:src/compat/function/curryRight.spec.ts",
+      "r:src/function/partialRight",
+      1
+    ],
+    [
+      "f:src/compat/math/floor.spec.ts",
+      "r:src/compat/math/floor",
+      1
+    ],
+    [
+      "f:src/compat/math/parseInt.ts",
+      "c:src/compat/math",
+      1
+    ],
+    [
+      "f:src/compat/math/rangeRight.ts",
+      "f:src/compat/util/toFinite.ts",
+      1
+    ],
+    [
+      "f:src/compat/object/cloneDeep.spec.ts",
+      "r:src/compat/object/cloneDeep",
+      1
+    ],
+    [
+      "f:src/compat/object/forIn.spec.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:src/compat/object/mergeWith.spec.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:src/compat/object/property.spec.ts",
+      "p:npm:node_modules/vitest",
+      1
+    ],
+    [
+      "f:src/compat/object/result.spec.ts",
+      "r:src/compat/compat",
+      1
+    ],
+    [
+      "f:src/compat/object/transform.ts",
+      "c:src/compat/object",
+      1
+    ],
+    [
+      "f:src/compat/object/unset.spec.ts",
+      "c:src/compat/object",
+      1
+    ],
+    [
+      "f:src/compat/predicate/isArray.spec.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:src/compat/predicate/isEmpty.spec.ts",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:src/compat/predicate/isError.spec.ts",
+      "p:npm:node_modules/vitest",
+      1
+    ],
+    [
+      "f:src/compat/predicate/isFinite.spec.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:src/compat/predicate/isMatchWith.spec.ts",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:src/compat/util/now.ts",
+      "c:src/compat/util",
+      1
+    ],
+    [
+      "f:src/compat/util/overSome.spec.ts",
+      "r:src/compat/_internal/stubNull",
+      1
+    ],
+    [
+      "f:src/fp/array/forEach.spec.ts",
+      "f:src/fp/pipe.ts",
+      1
+    ],
+    [
+      "f:src/fp/array/isSubset.spec.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:src/fp/array/keyBy.ts",
+      "c:src/fp/array",
+      1
+    ],
+    [
+      "f:src/fp/array/takeRight.spec.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:src/fp/array/takeRight.spec.ts",
+      "f:src/fp/pipe.ts",
+      1
+    ],
+    [
+      "f:src/fp/array/unzipWith.spec.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:src/fp/iterator/index.ts",
+      "f:src/fp/iterator/find.ts",
+      1
+    ],
+    [
+      "f:src/fp/object/omit.spec.ts",
+      "p:npm:node_modules/vitest",
+      1
+    ],
+    [
+      "f:src/iterator/_internal/iterator.spec.ts",
+      "p:npm:node_modules/vitest",
+      1
+    ],
+    [
+      "f:src/map/findValue.ts",
+      "c:src/map",
+      1
+    ],
+    [
+      "f:src/server/colors/italic.ts",
+      "c:src/server/colors",
+      1
+    ],
+    [
+      "f:src/types/NonEmptyArray.spec.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:src/util/attempt.spec.ts",
+      "r:src/util/attempt",
+      1
+    ],
+    [
+      "f:src/util/hash/browser.spec.ts",
+      "f:pnpm-workspace.yaml",
+      1
+    ],
+    [
+      "f:tests/browser-compat/fixtures/native/main.mjs",
+      "u:tests/browser-compat/fixtures/native/main.mjs",
+      1
+    ],
+    [
+      "f:tests/browser-compat/fixtures/node6/build.mjs",
+      "u:tests/browser-compat/fixtures/node6/build.mjs",
+      1
+    ],
+    [
+      "f:tests/browser-compat/fixtures/node6/run.cjs",
+      "u:tests/browser-compat/fixtures/node6/run.cjs",
+      1
+    ],
+    [
+      "f:tests/browser-compat/fixtures/vite-polyfill/main.mjs",
+      "u:tests/browser-compat/fixtures/vite-polyfill/main.mjs",
+      1
+    ],
+    [
+      "f:tests/browser-compat/fixtures/webpack/main.mjs",
+      "u:tests/browser-compat/fixtures/webpack/main.mjs",
+      1
+    ],
+    [
+      "f:tests/browser-compat/launch.cjs",
+      "u:tests/browser-compat/launch.cjs",
+      1
+    ],
+    [
+      "g:inputs.global",
+      "f:package.json",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:tests/browser-compat/fixtures/native/vite.config.mjs",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:tests/browser-compat/fixtures/vite-legacy/vite.config.mjs",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:tests/browser-compat/fixtures/vite-polyfill/vite.config.mjs",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:tests/types/vitest.config.mts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:vitest.config.mts",
+      4
+    ],
+    [
+      "p:npm:benchmarks/node_modules/@types/object-hash",
+      "p:yarn:@types/object-hash@npm:3.0.6",
+      1
+    ],
+    [
+      "p:yarn:@babel/plugin-transform-async-to-generator@npm:7.29.7",
+      "p:yarn:@babel/core@*",
+      1
+    ],
+    [
+      "p:yarn:@babel/plugin-transform-modules-commonjs@npm:7.24.8",
+      "p:yarn:@babel/helper-simple-access@npm:7.24.7",
+      1
+    ],
+    [
+      "p:yarn:@vue/compiler-dom@npm:3.5.33",
+      "p:yarn:@vue/compiler-core@npm:3.5.33",
+      1
+    ],
+    [
+      "p:yarn:cli-table@npm:0.3.11",
+      "p:yarn:colors@npm:1.0.3",
+      1
+    ],
+    [
+      "p:yarn:debug@npm:4.4.0",
+      "p:yarn:ms@npm:2.1.3",
+      1
+    ],
+    [
+      "p:yarn:execa@npm:9.3.0",
+      "p:yarn:cross-spawn@npm:7.0.6",
+      1
+    ],
+    [
+      "p:yarn:oxfmt@npm:0.76.0",
+      "p:yarn:@oxfmt/binding-linux-x64-musl@npm:0.76.0",
+      1
+    ],
+    [
+      "p:yarn:sandpack-vue3@npm:3.1.11",
+      "p:yarn:ansi-to-vue3@npm:0.1.2",
+      1
+    ],
+    [
+      "r:src/array/minBy",
+      "f:src/array/minBy.ts",
+      1
+    ],
+    [
+      "r:src/array/takeWhile",
+      "f:src/array/takeWhile.ts",
+      1
+    ],
+    [
+      "r:src/array/windowed",
+      "f:src/array/windowed.ts",
+      1
+    ],
+    [
+      "r:src/bigint/sumBy",
+      "f:src/bigint/sumBy.ts",
+      1
+    ],
+    [
+      "r:src/compat/_internal/toKey",
+      "f:src/compat/_internal/toKey.ts",
+      1
+    ],
+    [
+      "r:src/compat/math/ceil",
+      "f:src/compat/math/ceil.ts",
+      1
+    ],
+    [
+      "r:src/compat/object/transform",
+      "f:src/compat/object/transform.ts",
+      1
+    ],
+    [
+      "r:src/compat/util/stubObject",
+      "f:src/compat/util/stubObject.ts",
+      1
+    ],
+    [
+      "r:src/function/once",
+      "f:src/function/once.ts",
+      1
+    ]
+  ],
+  "testsSha256": "262027ec5b86e31b6d7e79f000c2e4b9eed74738b030fef0c095b221ee4ee064",
+  "tree": "3e7a06985c00f96611b57d21542c3c791da62baf",
+  "uncertain": {
+    "u:.scripts/check-compat-entrypoints-loadable.mjs": [
+      "line 9: ../compat/ is unresolved (not found)",
+      "line 19: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 28: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:.scripts/check-subpath-entrypoints.mjs": [
+      "line 29: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 46: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 86: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 96: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:.scripts/generate-bundle-size.mjs": [
+      "line 10: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 49: a require-resolve import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:.yarn/sdks/typescript/lib/tsc.js": [
+      "line 4: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 20: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 28: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 32: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:.yarn/sdks/typescript/lib/tsserver.js": [
+      "line 4: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 20: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 28: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 41: pnpapi is not in yarn.lock",
+      "line 240: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 244: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 248: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:.yarn/sdks/typescript/lib/tsserverlibrary.js": [
+      "line 4: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 20: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 28: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 41: pnpapi is not in yarn.lock",
+      "line 240: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 244: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 248: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:.yarn/sdks/typescript/lib/typescript.js": [
+      "line 4: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 20: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 28: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 32: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:benchmarks/performance/run-file.ts": [
+      "line 8: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:benchmarks/performance/run.ts": [
+      "line 59: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/browser-compat/fixtures/native/main.mjs": [
+      "line 3: ../../generated/cases.mjs is unresolved (not found)"
+    ],
+    "u:tests/browser-compat/fixtures/node6/build.mjs": [
+      "line 52: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/browser-compat/fixtures/node6/run.cjs": [
+      "line 39: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 48: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 71: ./cases.cjs is unresolved (not found)",
+      "line 72: ./manual-cases.cjs is unresolved (not found)",
+      "line 73: ./assert.cjs is unresolved (not found)",
+      "line 74: ./skip-list.json is unresolved (not found)"
+    ],
+    "u:tests/browser-compat/fixtures/vite-legacy/main.mjs": [
+      "line 8: ../../generated/cases-legacy.mjs is unresolved (not found)"
+    ],
+    "u:tests/browser-compat/fixtures/vite-polyfill/main.mjs": [
+      "line 4: ../../generated/cases.mjs is unresolved (not found)"
+    ],
+    "u:tests/browser-compat/fixtures/webpack/main.mjs": [
+      "line 4: ../../generated/cases.mjs is unresolved (not found)"
+    ],
+    "u:tests/browser-compat/generate-cases.mjs": [
+      "line 57: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/browser-compat/launch.cjs": [
+      "line 66: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 87: /tmp/pwpkg/node_modules/playwright-core is unresolved (not found)"
+    ],
+    "u:tests/browser-compat/node-check.mjs": [
+      "line 10: ./generated/cases.mjs is unresolved (not found)",
+      "line 69: ./generated/node-check-failures.json is unresolved (not found)"
+    ]
+  }
+}
