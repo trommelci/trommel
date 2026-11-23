@@ -18,7 +18,7 @@ export class TreeError extends Error {
   override readonly name = 'TreeError';
 }
 
-const CONFIG_NAME = 'trommel.config.json';
+export const CONFIG_NAME = 'trommel.config.json';
 const ANY_WANT = ['--upload-pack', 'git -c uploadpack.allowAnySHA1InWant=true upload-pack'];
 
 interface Run {

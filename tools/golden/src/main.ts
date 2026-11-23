@@ -8,9 +8,9 @@
 // Exit 0 when clean, 1 on drift, an unaccepted disagreement or a stale accepted entry, 2 on a usage
 // or setup error. Only `fetch` touches the network or a source clone.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '@trommel/core';
 import { parseAccepted } from './accepted.ts';
@@ -21,7 +21,7 @@ import { analyzePin, SetupError } from './run.ts';
 import type { PinResult } from './run.ts';
 import { diffSummaries } from './summary.ts';
 import type { Summary } from './summary.ts';
-import { fetchPin, TreeError, verifyPin } from './tree.ts';
+import { CONFIG_NAME, fetchPin, TreeError, verifyPin } from './tree.ts';
 
 export interface Io {
   readonly cwd: string;
@@ -38,8 +38,6 @@ const USAGE = `usage: golden <fetch|update|check> [--root <dir>] [--cache <dir>]
 class UsageError extends Error {
   override readonly name = 'UsageError';
 }
-
-const CONFIG_NAME = 'trommel.config.json';
 
 /** One finding or accepted entry on a line: what it is about, then its detail. */
 function describe(item: { check: string; file: string; line?: number; specifier: string | null; mode?: string; expected?: string }, tail: string): string {
@@ -159,6 +157,15 @@ export function report(pin: Pin, result: PinResult, io: Io): boolean {
   return applied.unaccepted.length > 0 || applied.stale.length > 0;
 }
 
+/** The diff lines of a committed summary text; a text that is no summary (conflict markers, an older shape) has none. */
+function diffLines(committed: string, current: Summary): string[] {
+  try {
+    return diffSummaries(JSON.parse(committed) as Summary, current);
+  } catch {
+    return ['the committed summary.json cannot be read as a summary'];
+  }
+}
+
 export async function main(argv: readonly string[], io: Io): Promise<number> {
   try {
     const { values, positionals } = parseArgs({
@@ -197,7 +204,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
         if (committed !== result.rendered) {
           failed = true;
           io.stdout(`  summary.json differs from a fresh build; run update and review the diff\n`);
-          for (const line of diffSummaries(JSON.parse(committed) as Summary, result.summary)) {
+          for (const line of diffLines(committed, result.summary)) {
             io.stdout(`    ${line}\n`);
           }
         }
@@ -214,7 +221,14 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+/** Whether this file is the program being run. Node builds import.meta.url from the realpath of the
+ * main module and leaves process.argv[1] as given, so both are resolved through links to compare them. */
+function isEntry(): boolean {
+  const given = process.argv[1];
+  return given !== undefined && realpathSync(given) === realpathSync(fileURLToPath(import.meta.url));
+}
+
+if (isEntry()) {
   process.exitCode = await main(process.argv.slice(2), {
     cwd: process.cwd(),
     stdout: (text) => process.stdout.write(text),
