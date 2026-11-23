@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "name": "fastly",
+      "runner": "vitest",
+      "root": "runtime-tests/fastly",
+      "include": ["**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ctsx,mjsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "node",
+      "runner": "vitest",
+      "root": "runtime-tests/node",
+      "include": ["**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ctsx,mjsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "workerd",
+      "runner": "vitest",
+      "root": "runtime-tests/workerd",
+      "include": ["**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ctsx,mjsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "main",
+      "runner": "vitest",
+      "include": ["src/**/*.{spec,test}.{ts,tsx,js}", "scripts/**/*.{spec,test}.{ts,tsx,js}", "build/**/*.{spec,test}.{ts,tsx,js}"],
+      "exclude": ["**/node_modules/**", "**/.git/**", "**/sandbox/**", "**/*.case.test.*"]
+    },
+    {
+      "name": "jsx-runtime-default",
+      "runner": "vitest",
+      "include": ["src/jsx/dom/**/*.{spec,test}.{ts,tsx,js}", "src/jsx/hooks/dom.test.tsx"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "jsx-runtime-dom",
+      "runner": "vitest",
+      "include": ["src/jsx/dom/**/*.{spec,test}.{ts,tsx,js}", "src/jsx/hooks/dom.test.tsx"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "@hono/aws-lambda",
+      "runner": "vitest",
+      "root": "adapters/aws-lambda",
+      "include": ["**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ctsx,mjsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "@hono/cloudflare-workers",
+      "runner": "vitest",
+      "root": "adapters/cloudflare-workers",
+      "include": ["**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ctsx,mjsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "@hono/deno",
+      "runner": "vitest",
+      "root": "adapters/deno",
+      "include": ["src/**/*.test.ts"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "@hono/lambda-edge",
+      "runner": "vitest",
+      "root": "adapters/lambda-edge",
+      "include": ["**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ctsx,mjsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "@hono/netlify",
+      "runner": "vitest",
+      "root": "adapters/netlify",
+      "include": ["**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ctsx,mjsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "@hono/service-worker",
+      "runner": "vitest",
+      "root": "adapters/service-worker",
+      "include": ["**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ctsx,mjsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "@hono/vercel",
+      "runner": "vitest",
+      "root": "adapters/vercel",
+      "include": ["**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ctsx,mjsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    }
+  ]
+}

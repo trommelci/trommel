@@ -1,0 +1,2962 @@
+{
+  "causes": {
+    " is unresolved (invalid package name)": 4,
+    "<name> is not in yarn.lock": 594,
+    "<name> is unresolved (not found)": 216,
+    "<name> is unresolved (remote module)": 1,
+    "a dynamic import with a non-literal specifier is unresolved (non-literal)": 48,
+    "a is not in yarn.lock": 46,
+    "a meta-resolve import with a non-literal specifier is unresolved (non-literal)": 1,
+    "a require import with a non-literal specifier is unresolved (non-literal)": 13,
+    "a require-resolve import with a non-literal specifier is unresolved (non-literal)": 1,
+    "a url import with a non-literal specifier is unresolved (non-literal)": 14,
+    "lexer jsx-syntax": 173,
+    "lexer unbalanced": 29,
+    "lexer unrecognized-import": 26,
+    "lexer unterminated-jsx": 195,
+    "not a module name is not in yarn.lock": 1
+  },
+  "check": {
+    "accepted": 0,
+    "disagreements": 1,
+    "files": 4921,
+    "open": 1,
+    "resolutions": 42863,
+    "sites": 2575,
+    "unparsed": 622
+  },
+  "commit": "ed0887e1b7dc9be28195e792c51a4be3f8bc9cd9",
+  "config": "c53f337ca29a7bb1034f114e09776d27700a5a16",
+  "counts": {
+    "edges": {
+      "declared": 1615,
+      "dynamic": 0,
+      "static": 77395
+    },
+    "files": 9806,
+    "lexed": 6057,
+    "nodes": {
+      "c": 1781,
+      "d": 77,
+      "f": 9832,
+      "g": 19,
+      "p": 1388,
+      "r": 259,
+      "u": 514
+    },
+    "tests": 1610,
+    "testsReachingUncertain": 1610,
+    "uncertainFiles": 514
+  },
+  "engine": "trommel-static-4",
+  "goldenTree": "b4e3e899a545da18e377b59241fa4fdbb3bef947",
+  "map": {
+    "jsonSha256": "f4ac95d22b3093ab6b78b4886f4c444e53e1993794c6fb9ce2dc3c6968b1422c",
+    "smapLength": 1135909,
+    "smapSha256": "05e9db5a9ee584b60bda6bc3c81a5a0fd085a670ea40a964d7d5047e69274633"
+  },
+  "patterns": {
+    "createRequireSites": 22,
+    "fileLinks": 0,
+    "globBars": 0,
+    "shadowedWorkspaces": 0,
+    "unlexedImports": 6
+  },
+  "repo": "prettier/prettier",
+  "sample": [
+    [
+      "c:src",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:tests/format/flow/flow-repo/dom",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:tests/format/flow/flow-repo/node_tests/json_file/package2",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:tests/format/graphql/scalar",
+      "f:package.json",
+      1
+    ],
+    [
+      "c:tests/format/html/yaml",
+      "f:package.json",
+      1
+    ],
+    [
+      "c:tests/format/js/assignment-expression",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:tests/format/js/ignore/semi",
+      "f:package.json",
+      1
+    ],
+    [
+      "c:tests/format/js/object-prop-break-in",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:tests/format/vue/vue",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:tests/integration/cli/experimental-cli/test-0",
+      "f:package.json",
+      1
+    ],
+    [
+      "f:scripts/build/builders/javascript-module.js",
+      "p:npm:node_modules/esbuild",
+      1
+    ],
+    [
+      "f:scripts/build/transform/transforms/get-public-doc-functionality.js",
+      "p:npm:node_modules/make-synchronized",
+      1
+    ],
+    [
+      "f:scripts/generate-builtin-plugins.js",
+      "f:tests/format/yaml/flow-sequence/array-key.yml",
+      1
+    ],
+    [
+      "f:scripts/generate-changelog.js",
+      "f:tests/format/js/try-statement/format.test.js",
+      1
+    ],
+    [
+      "f:scripts/generate-changelog.js",
+      "p:npm:node_modules/@clack/prompts",
+      1
+    ],
+    [
+      "f:scripts/generate-flow-estree-type-definition.js",
+      "f:tests/format/html/script/module-attributes.html",
+      1
+    ],
+    [
+      "f:scripts/generate-flow-estree-type-definition.js",
+      "f:tests/format/js/decorators/rest-parameters/constructor.js",
+      1
+    ],
+    [
+      "f:scripts/generate-flow-estree-type-definition.js",
+      "f:tests/format/js/import-assertions/bracket-spacing/re-export.js",
+      1
+    ],
+    [
+      "f:scripts/generate-flow-estree-type-definition.js",
+      "f:tests/format/typescript/prettier-ignore/__snapshots__/format.test.js.snap",
+      1
+    ],
+    [
+      "f:scripts/release/steps/show-instructions-after-npm-publish.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:scripts/utilities/index.js",
+      "f:tests/format/angular/control-flow/default-never.html",
+      1
+    ],
+    [
+      "f:scripts/utilities/index.js",
+      "f:tests/format/js/assignment-expression/issue-1966.js",
+      1
+    ],
+    [
+      "f:scripts/utilities/index.js",
+      "f:tests/format/typescript/module/namespace-function.ts",
+      1
+    ],
+    [
+      "f:src/language-html/print/tag.js",
+      "c:src/language-html/print",
+      1
+    ],
+    [
+      "f:src/universal/index.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:src/utilities/import-from-file.js",
+      "u:src/utilities/import-from-file.js",
+      1
+    ],
+    [
+      "f:src/utilities/whitespace-utilities.js",
+      "c:src/utilities",
+      1
+    ],
+    [
+      "f:tests/format/flow/_errors_/module-attributes-static.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/annot/any/B.js",
+      "r:tests/format/flow/flow-repo/annot/any/A",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/computed_props/test2.js",
+      "r:tests/format/flow/flow-repo/computed_props/test",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/declare_export/ES6_ExportAllFromMulti.js",
+      "r:tests/format/flow/flow-repo/declare_export/ES6_ExportAllFrom_Source2",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/function/call.js",
+      "c:tests/format/flow/flow-repo/function",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/get-imports/c.js",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/haste_name_reducers_defaults/Module1.js",
+      "u:tests/format/flow/flow-repo/haste_name_reducers_defaults/Module1.js",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/incremental_mixed_naming_cycle/a.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/mapped_types/pick_and_omit.js",
+      "c:tests/format/flow/flow-repo/mapped_types",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/more_classes/Foo.js",
+      "p:npm:node_modules/Bar",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/name_prop/format.test.js",
+      "c:tests/format/flow/flow-repo/name_prop",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/new_react/props5.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/node_tests/json_file/test.js",
+      "r:tests/format/flow/flow-repo/node_tests/json_file/json_false",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/node_tests/json_file/test.js",
+      "r:tests/format/flow/flow-repo/node_tests/json_file/json_number",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/optional/format.test.js",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:tests/format/flow/flow-repo/recheck/i2.js",
+      "r:tests/format/flow/flow-repo/recheck/i1",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/refinements/tagged_union_import.js",
+      "r:tests/format/flow/flow-repo/refinements/constants",
+      1
+    ],
+    [
+      "f:tests/format/flow/flow-repo/sealed/proto.js",
+      "c:tests/format/flow/flow-repo/sealed",
+      1
+    ],
+    [
+      "f:tests/format/flow/import-type-specifier/test.js",
+      "u:tests/format/flow/import-type-specifier/test.js",
+      1
+    ],
+    [
+      "f:tests/format/js/binary-expression/long-chain/format.test.js",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:tests/format/js/deferred-import-evaluation/import-defer.js",
+      "p:npm:node_modules/x",
+      1
+    ],
+    [
+      "f:tests/format/js/directives/newline.js",
+      "p:npm:node_modules/a",
+      1
+    ],
+    [
+      "f:tests/format/js/export-star/export-star-as-string2.js",
+      "u:tests/format/js/export-star/export-star-as-string2.js",
+      1
+    ],
+    [
+      "f:tests/format/js/export-star/export-star-as.js",
+      "u:tests/format/js/export-star/export-star-as.js",
+      1
+    ],
+    [
+      "f:tests/format/js/filtered-namespaces/parse/import-module-export-names.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:tests/format/js/filtered-namespaces/parse/import-newline-as.js",
+      "u:tests/format/js/filtered-namespaces/parse/import-newline-as.js",
+      1
+    ],
+    [
+      "f:tests/format/js/ignore/issue-10661.js",
+      "c:tests/format/js/ignore",
+      1
+    ],
+    [
+      "f:tests/format/js/import-assertions/bracket-spacing/static-import.js",
+      "r:tests/format/js/import-assertions/bracket-spacing/foo.json",
+      1
+    ],
+    [
+      "f:tests/format/js/import-attributes/bracket-spacing/re-export.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:tests/format/js/import-statement/long-module-name/import-expression.js",
+      "u:tests/format/js/import-statement/long-module-name/import-expression.js",
+      1
+    ],
+    [
+      "f:tests/format/js/module-string-names/module-string-names-export.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:tests/format/js/multiparser-graphql/format.test.js",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:tests/format/js/non-strict/argument-name-clash.js",
+      "c:tests/format/js/non-strict",
+      1
+    ],
+    [
+      "f:tests/format/less/function-call/format.test.js",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:tests/format/markdown/commonmark-test-suite/format.test.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:tests/format/misc/check-ignore-pragma/disabled/js/format.test.js",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:tests/format/typescript/_errors_/modifiers/format.test.js",
+      "p:npm:node_modules/outdent",
+      1
+    ],
+    [
+      "f:tests/format/typescript/conformance/declarationEmit/typePredicates/format.test.js",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:tests/format/typescript/conformance/types/importEqualsDeclaration/importEqualsDeclaration.ts",
+      "p:npm:node_modules/glo_m4",
+      1
+    ],
+    [
+      "f:tests/format/typescript/conformance/types/typeParameter/format.test.js",
+      "c:tests/format/typescript/conformance/types/typeParameter",
+      1
+    ],
+    [
+      "f:tests/format/typescript/import-type/comma/format.test.js",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:tests/format/typescript/import-type/long-module-name/long-module-name4.ts",
+      "r:tests/format/typescript/import-type/long-module-name/long/long/long/long/long/path/to/rules/no-dupe-class-members",
+      1
+    ],
+    [
+      "f:tests/format/typescript/import-type/long-module-name/long-module-name4.ts",
+      "u:tests/format/typescript/import-type/long-module-name/long-module-name4.ts",
+      1
+    ],
+    [
+      "f:tests/format/typescript/method/format.test.js",
+      "c:tests/format/typescript/method",
+      1
+    ],
+    [
+      "f:tests/format/typescript/method/format.test.js",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:tests/integration/__tests__/with-parser-inference.js",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:tests/integration/env.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:tests/integration/run-cli.js",
+      "f:tests/integration/__tests__/log-level.js",
+      1
+    ],
+    [
+      "f:website/playground/buttons.jsx",
+      "p:npm:node_modules/vue",
+      1
+    ],
+    [
+      "f:website/playground/composables/use-theme.js",
+      "u:website/playground/composables/use-theme.js",
+      1
+    ],
+    [
+      "g:inputs.global",
+      "f:jest.config.js",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:package.json",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:tests/config/format-test-setup.js",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:tests/integration/integration-test-setup.js",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:website/vite.config.mjs",
+      4
+    ],
+    [
+      "p:yarn:@babel/plugin-syntax-optional-catch-binding@npm:7.8.3",
+      "p:yarn:@babel/core@*",
+      1
+    ],
+    [
+      "p:yarn:@babel/plugin-syntax-optional-chaining@npm:7.8.3",
+      "p:yarn:@babel/helper-plugin-utils@npm:7.29.7",
+      1
+    ],
+    [
+      "p:yarn:@typescript-eslint/type-utils@npm:8.72.2",
+      "p:yarn:@typescript-eslint/typescript-estree@npm:8.72.2",
+      1
+    ],
+    [
+      "p:yarn:cacheable@npm:2.5.0",
+      "p:yarn:qified@npm:0.10.1",
+      1
+    ],
+    [
+      "p:yarn:esbuild@npm:0.28.2",
+      "p:yarn:@esbuild/freebsd-arm64@npm:0.28.2",
+      1
+    ],
+    [
+      "p:yarn:jest-runner@npm:30.5.2",
+      "p:yarn:@jest/console@npm:30.5.2",
+      1
+    ],
+    [
+      "p:yarn:mdast-util-from-markdown@npm:2.1.0",
+      "p:yarn:devlop@npm:1.1.0",
+      1
+    ],
+    [
+      "p:yarn:remark-parse@npm:8.0.3",
+      "p:yarn:repeat-string@npm:1.6.1",
+      1
+    ],
+    [
+      "p:yarn:unist-util-visit-parents@npm:6.1.0",
+      "p:yarn:@types/unist@npm:3.0.3",
+      1
+    ],
+    [
+      "r:tests/format/flow/flow-repo/annot/any/A",
+      "f:tests/format/flow/flow-repo/annot/any/A.js",
+      1
+    ],
+    [
+      "r:tests/format/flow/flow-repo/cycle/B",
+      "f:tests/format/flow/flow-repo/cycle/B.js",
+      1
+    ],
+    [
+      "r:tests/format/flow/flow-repo/deps/E",
+      "f:tests/format/flow/flow-repo/deps/E.js",
+      1
+    ],
+    [
+      "r:tests/format/flow/flow-repo/deps/G",
+      "f:tests/format/flow/flow-repo/deps/G.js",
+      1
+    ],
+    [
+      "r:tests/format/flow/flow-repo/disjoint-union-perf/jsAst",
+      "f:tests/format/flow/flow-repo/disjoint-union-perf/jsAst.js",
+      1
+    ],
+    [
+      "r:tests/format/flow/flow-repo/facebookisms/Bar",
+      "f:tests/format/flow/flow-repo/facebookisms/Bar.js",
+      1
+    ],
+    [
+      "r:tests/format/flow/flow-repo/import_typeof/ExportCJSDefault_Number",
+      "f:tests/format/flow/flow-repo/import_typeof/ExportCJSDefault_Number.js",
+      1
+    ],
+    [
+      "r:tests/format/flow/flow-repo/recheck/c1",
+      "f:tests/format/flow/flow-repo/recheck/c1.js",
+      1
+    ],
+    [
+      "r:tests/format/flow/flow-repo/sealed/proto",
+      "f:tests/format/flow/flow-repo/sealed/proto.js",
+      1
+    ]
+  ],
+  "testsSha256": "31d816f58b16f05c20ed3ce68c88f50e658d1f2ed16d2d10f8b8837bafd233ca",
+  "tree": "e7db59ff4307c41a077dd2f46130d96933470d63",
+  "uncertain": {
+    "u:benchmarks/get-preferred-quote.js": [
+      "line 3: ../node_modules/prettier/index.mjs is unresolved (not found)"
+    ],
+    "u:benchmarks/print-doc-to-string.js": [
+      "line 4: ../node_modules/prettier/index.mjs is unresolved (not found)"
+    ],
+    "u:eslint.config.js": [
+      "line 16: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/benchmark/bench.js": [
+      "line 7: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/build-website.js": [
+      "line 23: ../node_modules is unresolved (not found)",
+      "line 44: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 83: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/build/builders/types.js": [
+      "line 32: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/build/esbuild-plugins/evaluate.js": [
+      "line 78: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/build/packages/prettier.js": [
+      "line 24: a meta-resolve import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/build/transform/transforms/create-function-call-transform.js": [
+      "line 46: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/build/transform/transforms/create-method-call-transform.js": [
+      "line 72: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/build/transform/transforms/get-public-doc-functionality.js": [
+      "line 13: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 36: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/draft-blog-post.js": [
+      "line 27: ../node_modules/prettier/package.json is unresolved (not found)"
+    ],
+    "u:scripts/generate-builtin-plugins.js": [
+      "line 52: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 186: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/generate-changelog.js": [
+      "line 117: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/generate-flow-estree-type-definition.js": [
+      "line 7: ../node_modules/prettier/index.mjs is unresolved (not found)"
+    ],
+    "u:scripts/lint-changelog.js": [
+      "line 14: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/release/steps/choose-version.js": [
+      "line 1: enquirer is not in yarn.lock"
+    ],
+    "u:scripts/release/steps/post-publish-steps.js": [
+      "line 25: ../../../.tmp/schema/prettierrc.json is unresolved (not found)"
+    ],
+    "u:scripts/release/steps/publish-to-npm.js": [
+      "line 1: enquirer is not in yarn.lock"
+    ],
+    "u:scripts/tools/bundle-test/index.js": [
+      "line 4: webpack is not in yarn.lock",
+      "line 29: ./.tmp is unresolved (not found)",
+      "line 90: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 92: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/tools/eslint-plugin-prettier-internal-rules/index.js": [
+      "line 22: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 23: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/update-babel-plugin-tests.js": [
+      "line 18: ../.tmp/babel-parser-plugins.md is unresolved (not found)"
+    ],
+    "u:src/config/prettier-config/loaders.js": [
+      "line 23: a require-resolve import with a non-literal specifier is unresolved (non-literal)",
+      "line 29: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:src/main/plugins/load-plugin.js": [
+      "line 14: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 18: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 23: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:src/utilities/import-from-file.js": [
+      "line 7: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:src/utilities/require-from-file.js": [
+      "line 5: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/config/browser-prettier/main.js": [
+      "line 73: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 91: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/config/browser-prettier/server.js": [
+      "line 6: ../../../dist/ is unresolved (not found)",
+      "line 13: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/config/format-test/run-prettier.js": [
+      "line 91: ../../../dist/ is unresolved (not found)",
+      "line 98: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/config/get-prettier.js": [
+      "line 11: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 17: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 28: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/dts/unit/cases/parsers.ts": [
+      "line 1: ../../../../dist/prettier/index.js is unresolved (not found)",
+      "line 4: ../../../../dist/prettier/plugins/estree.js is unresolved (not found)",
+      "line 5: ../../../../dist/prettier/plugins/babel.js is unresolved (not found)",
+      "line 6: ../../../../dist/prettier/plugins/flow.js is unresolved (not found)",
+      "line 7: ../../../../dist/prettier/plugins/typescript.js is unresolved (not found)",
+      "line 8: ../../../../dist/prettier/plugins/acorn.js is unresolved (not found)",
+      "line 9: ../../../../dist/prettier/plugins/meriyah.js is unresolved (not found)",
+      "line 10: ../../../../dist/prettier/plugins/angular.js is unresolved (not found)",
+      "line 11: ../../../../dist/prettier/plugins/postcss.js is unresolved (not found)",
+      "line 12: ../../../../dist/prettier/plugins/graphql.js is unresolved (not found)",
+      "line 13: ../../../../dist/prettier/plugins/markdown.js is unresolved (not found)",
+      "line 14: ../../../../dist/prettier/plugins/glimmer.js is unresolved (not found)",
+      "line 15: ../../../../dist/prettier/plugins/html.js is unresolved (not found)",
+      "line 16: ../../../../dist/prettier/plugins/yaml.js is unresolved (not found)"
+    ],
+    "u:tests/format/flow/_errors_/async-arrow-invalid.js": [
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/_errors_/babel-flow/async-arrow-invalid.js": [
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/_errors_/babel-flow/wrong-arrow-no-parens-jsx.js": [
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/_errors_/import-reflection/valid-flow-default-import.js": [
+      "line 1: ./module.wasm is unresolved (not found)",
+      "line 2: ./module.wasm is unresolved (not found)"
+    ],
+    "u:tests/format/flow/_errors_/import-reflection/valid-ts-default-import.js": [
+      "line 1: ./module.wasm is unresolved (not found)",
+      "line 2: ./module.wasm is unresolved (not found)"
+    ],
+    "u:tests/format/flow/_errors_/module-attributes-static.js": [
+      "line 1: foo.json is not in yarn.lock"
+    ],
+    "u:tests/format/flow/constructor-types/constructor-types.js": [
+      "line 15: lexer unterminated-jsx",
+      "line 13: lexer unterminated-jsx",
+      "line 11: lexer unterminated-jsx",
+      "line 6: lexer unterminated-jsx",
+      "line 6: lexer unterminated-jsx",
+      "line 6: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/decorator/mobx.js": [
+      "line 1: mobx is not in yarn.lock"
+    ],
+    "u:tests/format/flow/filtered-namespaces/filtered-namespaces-flow-declare-export.js": [
+      "line 4: a is not in yarn.lock",
+      "line 5: a is not in yarn.lock"
+    ],
+    "u:tests/format/flow/filtered-namespaces/flow-import-typeof.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/flow/filtered-namespaces/flow-type-modifier.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/flow/filtered-namespaces/import-type-string-alias.js": [
+      "line 2: x is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-babel-only/class_with_generics.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/ambient_declarations/regular_component.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/ambient_declarations/use_component_namespace.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/ambient_declarations/use_components.js": [
+      "line 3: react is not in yarn.lock",
+      "line 5: ./components.js is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/ambient_declarations/use_flow_typed.js": [
+      "line 4: test-module is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/ambient_declarations/use_flow_typed_components.js": [
+      "line 4: component-library is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/ambient_declarations/use_variables.js": [
+      "line 6: ./variables.js is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/annot2/B.js": [
+      "line 5: A is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/arrows/advanced_arrows.js": [
+      "line 9: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/flow-repo/call_caching1/test.js": [
+      "line 3: immutable is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/config_module_name_mapper_PROJECT_ROOT-1.0/main.js": [
+      "line 3: testmodule is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/config_module_name_mapper_filetype/test.js": [
+      "line 3: ./SomeCSSFile.css is unresolved (not found)",
+      "line 4: ./SomeCSSFile.css is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/config_module_name_rewrite_haste/A.js": [
+      "line 3: 1DoesntExist is not in yarn.lock",
+      "line 4: 1DoesntExist is not in yarn.lock",
+      "line 12: 2DoesntExist is not in yarn.lock",
+      "line 13: 3DoesntExist is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/config_module_name_rewrite_node/A.js": [
+      "line 3: ./1DoesntExist is unresolved (not found)",
+      "line 6: ./1DoesntExist is unresolved (not found)",
+      "line 12: ./2DoesntExist is unresolved (not found)",
+      "line 15: ./3DoesntExist is unresolved (not found)",
+      "line 20: 4DoesntExist is not in yarn.lock",
+      "line 23: 5DoesntExist is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/config_module_system_node_resolve_dirname/subdir/sublevel.js": [
+      "line 3: testproj2 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/config_module_system_node_resolve_dirname/toplevel.js": [
+      "line 3: testproj is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declaration_files_haste/foo/bar/nested_test.js": [
+      "line 3: qux is not in yarn.lock",
+      "line 4: d3 is not in yarn.lock",
+      "line 5: qux is not in yarn.lock",
+      "line 6: SomeOtherModule is not in yarn.lock",
+      "line 10: annotation is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declaration_files_haste/test.js": [
+      "line 3: ImplicitProvidesModule is not in yarn.lock",
+      "line 6: ExplicitProvidesModuleSameName is not in yarn.lock",
+      "line 9: ExplicitProvidesModuleDifferentName is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declaration_files_incremental_haste/foo/bar/nested_test.js": [
+      "line 3: qux is not in yarn.lock",
+      "line 4: d3 is not in yarn.lock",
+      "line 5: qux is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declaration_files_incremental_haste/test.js": [
+      "line 3: ImplicitProvidesModule is not in yarn.lock",
+      "line 6: ExplicitProvidesModuleSameName is not in yarn.lock",
+      "line 9: ExplicitProvidesModuleDifferentName is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declaration_files_incremental_haste_name_reducers/index.js": [
+      "line 3: A is not in yarn.lock",
+      "line 6: test is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declaration_files_incremental_node/test_absolute.js": [
+      "line 4: B is not in yarn.lock",
+      "line 8: B.js is not in yarn.lock",
+      "line 11: package_with_full_main is not in yarn.lock",
+      "line 14: package_with_partial_main is not in yarn.lock",
+      "line 17: package_with_no_package_json is not in yarn.lock",
+      "line 20: package_with_dir_main is not in yarn.lock",
+      "line 24: B is not in yarn.lock",
+      "line 28: B.js is not in yarn.lock",
+      "line 31: package_with_full_main is not in yarn.lock",
+      "line 34: package_with_partial_main is not in yarn.lock",
+      "line 37: package_with_no_package_json is not in yarn.lock",
+      "line 40: package_with_dir_main is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declaration_files_node/test_absolute.js": [
+      "line 4: B is not in yarn.lock",
+      "line 8: B.js is not in yarn.lock",
+      "line 11: package_with_full_main is not in yarn.lock",
+      "line 14: package_with_partial_main is not in yarn.lock",
+      "line 17: package_with_no_package_json is not in yarn.lock",
+      "line 20: package_with_dir_main is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declare_export/ES6_ExportAllFrom_Intermediary1.js": [
+      "line 6: ES6_ExportAllFrom_Source1 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declare_export/ES6_ExportAllFrom_Intermediary2.js": [
+      "line 6: ES6_ExportAllFrom_Source2 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declare_export/ES6_ExportFrom_Intermediary1.js": [
+      "line 6: ES6_ExportFrom_Source1 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declare_export/ES6_ExportFrom_Intermediary2.js": [
+      "line 6: ES6_ExportFrom_Source2 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declare_export/es6modules.js": [
+      "line 8: A is not in yarn.lock",
+      "line 18: C is not in yarn.lock",
+      "line 21: ./D is unresolved (not found)",
+      "line 27: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 29: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 33: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 37: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 42: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 53: CommonJS_Clobbering_Class is not in yarn.lock",
+      "line 59: CommonJS_Clobbering_Class is not in yarn.lock",
+      "line 61: CommonJS_Clobbering_Class is not in yarn.lock",
+      "line 69: CommonJS_Clobbering_Class is not in yarn.lock",
+      "line 79: CommonJS_Named is not in yarn.lock",
+      "line 81: CommonJS_Named is not in yarn.lock",
+      "line 85: CommonJS_Named is not in yarn.lock",
+      "line 89: CommonJS_Named is not in yarn.lock",
+      "line 94: CommonJS_Named is not in yarn.lock",
+      "line 103: ES6_Default_AnonFunction1 is not in yarn.lock",
+      "line 105: ES6_Default_AnonFunction1 is not in yarn.lock",
+      "line 109: ES6_Default_NamedFunction1 is not in yarn.lock",
+      "line 117: ES6_Default_NamedClass1 is not in yarn.lock",
+      "line 125: ES6_Named1 is not in yarn.lock",
+      "line 127: ES6_Named1 is not in yarn.lock",
+      "line 131: ES6_Named1 is not in yarn.lock",
+      "line 135: ES6_Named1 is not in yarn.lock",
+      "line 139: ES6_Named1 is not in yarn.lock",
+      "line 145: ES6_Named1 is not in yarn.lock",
+      "line 149: ES6_Named1 is not in yarn.lock",
+      "line 153: ES6_Named1 is not in yarn.lock",
+      "line 167: ES6_ExportFrom_Intermediary1 is not in yarn.lock",
+      "line 171: ES6_ExportFrom_Intermediary1 is not in yarn.lock",
+      "line 175: ES6_ExportAllFrom_Intermediary1 is not in yarn.lock",
+      "line 183: ES6_Default_AnonFunction2 is not in yarn.lock",
+      "line 185: ES6_Default_AnonFunction2 is not in yarn.lock",
+      "line 189: ES6_Default_NamedFunction2 is not in yarn.lock",
+      "line 197: ES6_Default_NamedClass2 is not in yarn.lock",
+      "line 205: ES6_Named2 is not in yarn.lock",
+      "line 209: ES6_Named2 is not in yarn.lock",
+      "line 213: ES6_Named2 is not in yarn.lock",
+      "line 214: ES6_Named2 is not in yarn.lock",
+      "line 220: ES6_Named2 is not in yarn.lock",
+      "line 224: ES6_Named2 is not in yarn.lock",
+      "line 228: ES6_Named2 is not in yarn.lock",
+      "line 229: ES6_Named2 is not in yarn.lock",
+      "line 243: ES6_ExportFrom_Intermediary2 is not in yarn.lock",
+      "line 247: ES6_ExportFrom_Intermediary2 is not in yarn.lock",
+      "line 251: ES6_ExportAllFrom_Intermediary2 is not in yarn.lock",
+      "line 276: ES6_Named1 is not in yarn.lock",
+      "line 277: ES6_Named1 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declare_module_exports/main.js": [
+      "line 3: declare_module_exports is not in yarn.lock",
+      "line 8: declare_m_e_with_other_value_declares is not in yarn.lock",
+      "line 19: DEPRECATED__declare_var_exports is not in yarn.lock",
+      "line 23: declare_m_e_with_declare_var_e is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/declare_type/import_declare_type.js": [
+      "line 9: ModuleAliasFoo is not in yarn.lock",
+      "line 21: foo is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/demo/2/B.js": [
+      "line 1: Demo is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/es6modules/ES6_ExportAllFrom_Intermediary1.js": [
+      "line 6: ES6_ExportAllFrom_Source1 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/es6modules/ES6_ExportAllFrom_Intermediary2.js": [
+      "line 6: ES6_ExportAllFrom_Source2 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/es6modules/ES6_ExportFrom_Intermediary1.js": [
+      "line 6: ES6_ExportFrom_Source1 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/es6modules/ES6_ExportFrom_Intermediary2.js": [
+      "line 6: ES6_ExportFrom_Source2 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/es6modules/es6modules.js": [
+      "line 8: A is not in yarn.lock",
+      "line 18: C is not in yarn.lock",
+      "line 21: ./D is unresolved (not found)",
+      "line 27: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 29: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 33: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 37: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 42: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 53: CommonJS_Clobbering_Class is not in yarn.lock",
+      "line 59: CommonJS_Clobbering_Class is not in yarn.lock",
+      "line 61: CommonJS_Clobbering_Class is not in yarn.lock",
+      "line 69: CommonJS_Clobbering_Class is not in yarn.lock",
+      "line 79: CommonJS_Named is not in yarn.lock",
+      "line 81: CommonJS_Named is not in yarn.lock",
+      "line 85: CommonJS_Named is not in yarn.lock",
+      "line 89: CommonJS_Named is not in yarn.lock",
+      "line 94: CommonJS_Named is not in yarn.lock",
+      "line 103: ES6_Default_AnonFunction1 is not in yarn.lock",
+      "line 105: ES6_Default_AnonFunction1 is not in yarn.lock",
+      "line 109: ES6_Default_NamedFunction1 is not in yarn.lock",
+      "line 113: ES6_Default_AnonClass1 is not in yarn.lock",
+      "line 117: ES6_Default_NamedClass1 is not in yarn.lock",
+      "line 125: ES6_Named1 is not in yarn.lock",
+      "line 127: ES6_Named1 is not in yarn.lock",
+      "line 131: ES6_Named1 is not in yarn.lock",
+      "line 135: ES6_Named1 is not in yarn.lock",
+      "line 139: ES6_Named1 is not in yarn.lock",
+      "line 145: ES6_Named1 is not in yarn.lock",
+      "line 149: ES6_Named1 is not in yarn.lock",
+      "line 153: ES6_Named1 is not in yarn.lock",
+      "line 159: ES6_Named1 is not in yarn.lock",
+      "line 163: ES6_Named1 is not in yarn.lock",
+      "line 167: ES6_ExportFrom_Intermediary1 is not in yarn.lock",
+      "line 171: ES6_ExportFrom_Intermediary1 is not in yarn.lock",
+      "line 175: ES6_ExportAllFrom_Intermediary1 is not in yarn.lock",
+      "line 183: ES6_Default_AnonFunction2 is not in yarn.lock",
+      "line 185: ES6_Default_AnonFunction2 is not in yarn.lock",
+      "line 189: ES6_Default_NamedFunction2 is not in yarn.lock",
+      "line 193: ES6_Default_AnonClass2 is not in yarn.lock",
+      "line 197: ES6_Default_NamedClass2 is not in yarn.lock",
+      "line 205: ES6_Named2 is not in yarn.lock",
+      "line 209: ES6_Named2 is not in yarn.lock",
+      "line 213: ES6_Named2 is not in yarn.lock",
+      "line 214: ES6_Named2 is not in yarn.lock",
+      "line 220: ES6_Named2 is not in yarn.lock",
+      "line 224: ES6_Named2 is not in yarn.lock",
+      "line 228: ES6_Named2 is not in yarn.lock",
+      "line 229: ES6_Named2 is not in yarn.lock",
+      "line 235: ES6_Named2 is not in yarn.lock",
+      "line 239: ES6_Named2 is not in yarn.lock",
+      "line 243: ES6_ExportFrom_Intermediary2 is not in yarn.lock",
+      "line 247: ES6_ExportFrom_Intermediary2 is not in yarn.lock",
+      "line 251: ES6_ExportAllFrom_Intermediary2 is not in yarn.lock",
+      "line 276: ES6_Named1 is not in yarn.lock",
+      "line 277: ES6_Named1 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/es6modules/test_imports_are_frozen.js": [
+      "line 8: A is not in yarn.lock",
+      "line 12: ES6_Named1 is not in yarn.lock",
+      "line 16: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 20: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 24: CommonJS_Clobbering_Frozen is not in yarn.lock",
+      "line 28: CommonJS_Clobbering_Frozen is not in yarn.lock",
+      "line 38: A is not in yarn.lock",
+      "line 42: ES6_Named1 is not in yarn.lock",
+      "line 46: CommonJS_Clobbering_Lit is not in yarn.lock",
+      "line 50: CommonJS_Clobbering_Frozen is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/es_declare_module/es_declare_module.js": [
+      "line 3: CJS_Named is not in yarn.lock",
+      "line 4: CJS_Named is not in yarn.lock",
+      "line 12: CJS_Clobbered is not in yarn.lock",
+      "line 13: CJS_Clobbered is not in yarn.lock",
+      "line 20: ES is not in yarn.lock",
+      "line 21: ES is not in yarn.lock",
+      "line 25: ES is not in yarn.lock",
+      "line 29: ES is not in yarn.lock",
+      "line 36: ES is not in yarn.lock",
+      "line 41: ES is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/export_default/P.js": [
+      "line 1: M is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/export_default/test.js": [
+      "line 1: M is not in yarn.lock",
+      "line 2: N is not in yarn.lock",
+      "line 6: Q is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/extensions/foo.js": [
+      "line 1: ./bar is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/facebook_fbt_none/main.js": [
+      "line 2: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/facebookisms/copyProperties.js": [
+      "line 22: copyProperties is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/facebookisms/mergeInto.js": [
+      "line 19: mergeInto is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/facebookisms/test.js": [
+      "line 2: mixin is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/function/rest_type.js": [
+      "line 11: lexer jsx-syntax",
+      "line 11: lexer jsx-syntax",
+      "line 30: lexer jsx-syntax",
+      "line 30: lexer unterminated-jsx",
+      "line 26: lexer unterminated-jsx",
+      "line 23: lexer unterminated-jsx",
+      "line 14: lexer unterminated-jsx",
+      "line 13: lexer unterminated-jsx",
+      "line 11: lexer unterminated-jsx",
+      "line 7: lexer unterminated-jsx",
+      "line 7: lexer unterminated-jsx",
+      "line 5: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/flow-repo/get-def2/react.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/get-imports/c.js": [
+      "line 3: b is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/getters_and_setters_enabled/react.js": [
+      "line 5: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/haste_dupe/requires_dupe.js": [
+      "line 5: Dupe is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/haste_name_reducers_defaults/Module1.js": [
+      "line 3: test is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/haste_name_reducers_defaults/index.js": [
+      "line 3: Module1 is not in yarn.lock",
+      "line 4: Module2 is not in yarn.lock",
+      "line 5: Module3 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/haste_use_name_reducers/dir1/Module1.js": [
+      "line 3: test is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/haste_use_name_reducers/dir2/Module2.ios.js": [
+      "line 3: test2 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/haste_use_name_reducers/index.js": [
+      "line 3: Module1 is not in yarn.lock",
+      "line 4: Module2 is not in yarn.lock",
+      "line 5: Module3 is not in yarn.lock",
+      "line 6: Module4 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/ignore_package/foo.js": [
+      "line 8: underscore is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental/b.js": [
+      "line 5: IncrModuleA is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_basic/tmp1/b.js": [
+      "line 2: ./a is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_basic/tmp3/b.js": [
+      "line 2: ./a is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_cycle/tmp1/B.js": [
+      "line 2: ./A is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_cycle/tmp1/C.js": [
+      "line 2: ./A is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_cycle/tmp2/B.js": [
+      "line 2: ./A is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_cycle/tmp3/B.js": [
+      "line 2: ./A is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_cycle_break/A.js": [
+      "line 6: B is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_cycle_break/B.js": [
+      "line 5: A is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_delete/requires_dupe.js": [
+      "line 5: Dupe is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_delete/requires_unchecked.js": [
+      "line 5: Unchecked is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_haste_blacklist/index.js": [
+      "line 2: A is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_haste_name_reducers_duplicate/index.js": [
+      "line 2: A is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_json/test.js": [
+      "line 4: ./data is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_mixed_naming_cycle/a.js": [
+      "line 7: C is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_mixed_naming_cycle/b.js": [
+      "line 6: A is not in yarn.lock",
+      "line 7: D is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_mixed_naming_cycle/c.js": [
+      "line 6: Root is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_non_flow_move/test.js": [
+      "line 5: Foo is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/incremental_path/dir/a.js": [
+      "line 2: b is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/jsx_intrinsics.builtin/main.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/jsx_intrinsics.builtin/strings.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/jsx_intrinsics.custom/main.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/jsx_intrinsics.custom/strings.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/libdef_ignored_module/test.js": [
+      "line 3: foo is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/misc/B.js": [
+      "line 4: A is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/misc/C.js": [
+      "line 4: B is not in yarn.lock",
+      "line 5: A is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/misc/D.js": [
+      "line 4: A is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/modified_lib/test.js": [
+      "line 3: foo is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/module_not_found_errors/src/index.js": [
+      "line 3: module_completely_absent is not in yarn.lock",
+      "line 7: module_outside_of_root is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/module_redirect/B.js": [
+      "line 6: A is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/module_redirect/C.js": [
+      "line 6: B is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/module_redirect/D.js": [
+      "line 6: A is not in yarn.lock",
+      "line 7: B is not in yarn.lock",
+      "line 8: C is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/more_classes/Bar.js": [
+      "line 4: Qux is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/more_classes/Foo.js": [
+      "line 4: Bar is not in yarn.lock",
+      "line 5: Qux is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/more_react/API.react.js": [
+      "line 2: JSX is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/more_react/App.react.js": [
+      "line 7: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/more_react/InitializedFields.js": [
+      "line 5: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/more_react/JSX.js": [
+      "line 4: react is not in yarn.lock",
+      "line 5: App.react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/more_react/checkPropTypes.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/more_react/propTypes.js": [
+      "line 1: React is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/multiflow/apply.js": [
+      "line 24: lexer jsx-syntax",
+      "line 24: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/FeedUFI.react.js": [
+      "line 10: UFILikeCount.react is not in yarn.lock",
+      "line 11: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/UFILikeCount.react.js": [
+      "line 10: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/bad_default_props.js": [
+      "line 1: React is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/classes.js": [
+      "line 1: React is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/import-react.js": [
+      "line 9: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/new_react.js": [
+      "line 1: react is not in yarn.lock",
+      "line 2: Mixin is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/propTypes.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/props.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/props2.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/props3.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/props4.js": [
+      "line 3: React is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/props5.js": [
+      "line 1: React is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/state.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/state2.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/state3.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/state4.js": [
+      "line 1: React is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/new_react/state5.js": [
+      "line 1: React is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/node_haste/foo/bar/client.js": [
+      "line 1: qux is not in yarn.lock",
+      "line 2: d3 is not in yarn.lock",
+      "line 3: qux is not in yarn.lock",
+      "line 7: annotation is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/node_modules_with_symlinks/root/foo.js": [
+      "line 1: symlink_lib is not in yarn.lock",
+      "line 2: symlink_lib_outside_root is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/node_modules_without_json/test.js": [
+      "line 3: foo is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/node_tests/basic_node__modules/foo.js": [
+      "line 1: bar.js is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/node_tests/basic_node_modules_with_path/foo.js": [
+      "line 1: bar_lib is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/node_tests/basic_package/foo.js": [
+      "line 1: ./bar_lib is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/node_tests/json_file/test.js": [
+      "line 3: ./package/index.json is unresolved (not found)",
+      "line 8: ./package is unresolved (not found)",
+      "line 14: ./json_array is unresolved (not found)",
+      "line 18: ./json_string is unresolved (not found)",
+      "line 19: ./json_number is unresolved (not found)",
+      "line 20: ./json_true is unresolved (not found)",
+      "line 21: ./json_false is unresolved (not found)",
+      "line 22: ./json_null is unresolved (not found)",
+      "line 23: ./json_negative_number is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/node_tests/package_file_node__modules/foo/foo.js": [
+      "line 1: bar_lib is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/node_tests/path_node__modules/foo.js": [
+      "line 1: bar_lib is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/node_tests/path_node_modules_with_short_main/foo.js": [
+      "line 1: bar_lib is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/node_tests/path_node_modules_without_main/foo.js": [
+      "line 1: bar_lib is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/node_tests/path_package/foo.js": [
+      "line 1: bar_lib is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/object_assign/undefined.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/objmap/objmap.js": [
+      "line 2: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/flow-repo/parse_error_haste/Client.js": [
+      "line 8: Foo is not in yarn.lock",
+      "line 9: ./NoProvides is unresolved (not found)",
+      "line 11: ./ParseError is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/parse_error_node/Client.js": [
+      "line 8: ./Imported is unresolved (not found)",
+      "line 10: ./ParseError is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/pure_component/test.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/ArityError.react.js": [
+      "line 4: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/createElementRequiredProp_string.js": [
+      "line 2: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/createElement_string.js": [
+      "line 2: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/create_class.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/create_class_initial_state_sealed.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/create_class_statics_sealed.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/import_react.js": [
+      "line 3: react is not in yarn.lock",
+      "line 4: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/jsx_spread.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_any.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_arrayOf.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_custom_validator.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_func.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_incompatible.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_instanceOf.js": [
+      "line 7: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_missing.js": [
+      "line 16: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_object.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_objectOf.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_oneOf.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_oneOfType.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptype_shape.js": [
+      "line 10: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptypes_builtins.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react/proptypes_sealed.js": [
+      "line 10: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react_functional/test.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react_modules/createclass-callsite.js": [
+      "line 2: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react_modules/createclass-module.js": [
+      "line 2: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react_modules/es6class-proptypes-callsite.js": [
+      "line 2: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react_modules/es6class-proptypes-module.js": [
+      "line 2: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react_modules/es6class-types-callsite.js": [
+      "line 2: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/react_modules/es6class-types-module.js": [
+      "line 2: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/recheck-haste/A3.js": [
+      "line 3: A is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/recheck-haste/B1.js": [
+      "line 5: B2 is not in yarn.lock",
+      "line 6: B3 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/recheck-haste/B3.js": [
+      "line 6: B2 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/recheck-haste/dir1B/B2.js": [
+      "line 6: B3 is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/recheck-haste/tmp2A/A3.js": [
+      "line 3: B is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/recheck/tmp1b/b1.js": [
+      "line 3: ./b0 is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/recheck/tmp1c/c2.js": [
+      "line 3: ./c1 is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/recheck/tmp1e/e2.js": [
+      "line 9: ./e1 is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/require/not_builtin_require.js": [
+      "line 4: not a module name is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/require/require.js": [
+      "line 7: A is not in yarn.lock",
+      "line 17: C is not in yarn.lock",
+      "line 20: ./D is unresolved (not found)",
+      "line 30: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 32: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/format/flow/flow-repo/strict/annot.js": [
+      "line 1: ./unknown_class is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/this_type/lib_client.js": [
+      "line 4: mini-immutable is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/traces/Traces2.js": [
+      "line 3: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/type-at-pos/react.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/unchecked_node_module_vs_lib/test.js": [
+      "line 22: ./buffer is unresolved (not found)",
+      "line 25: ./buffer.js is unresolved (not found)"
+    ],
+    "u:tests/format/flow/flow-repo/union/test.js": [
+      "line 1: test-lib is not in yarn.lock"
+    ],
+    "u:tests/format/flow/function-parentheses/test.js": [
+      "line 45: lexer unterminated-jsx",
+      "line 45: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/function-type-param/extends-bound.js": [
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/function-type-param/issue-5283.js": [
+      "line 7: lexer jsx-syntax",
+      "line 7: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/generic/generic.js": [
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/generic/type.js": [
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/import-require/import-require.js": [
+      "line 3: value-module is not in yarn.lock",
+      "line 6: exported-module is not in yarn.lock",
+      "line 8: a is not in yarn.lock"
+    ],
+    "u:tests/format/flow/import-type-specifier/test.js": [
+      "line 5: ../module is unresolved (not found)",
+      "line 11: ../../helpers/transformRouterContext is unresolved (not found)"
+    ],
+    "u:tests/format/flow/import-type/import-type.js": [
+      "line 3: package-name is not in yarn.lock",
+      "line 4: package-name is not in yarn.lock",
+      "line 5: package-name is not in yarn.lock",
+      "line 6: package-name is not in yarn.lock",
+      "line 7: a is not in yarn.lock",
+      "line 8: package-name is not in yarn.lock",
+      "line 9: package-name is not in yarn.lock",
+      "line 9: package-name is not in yarn.lock"
+    ],
+    "u:tests/format/flow/import/import-as-as.js": [
+      "line 2: foo is not in yarn.lock",
+      "line 3: foo is not in yarn.lock"
+    ],
+    "u:tests/format/flow/import/import-as-as2.js": [
+      "line 2: foo is not in yarn.lock"
+    ],
+    "u:tests/format/flow/import/type-import-as-as.js": [
+      "line 1: foo is not in yarn.lock"
+    ],
+    "u:tests/format/flow/jsx/generic-component.js": [
+      "line 1: lexer jsx-syntax",
+      "line 3: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/range/declare-export-declaration.js": [
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx",
+      "line 4: lexer unterminated-jsx",
+      "line 3: lexer unbalanced"
+    ],
+    "u:tests/format/flow/range/export-assignment.js": [
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/range/type-parameter-declaration.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer jsx-syntax",
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/type-alias/conditional.js": [
+      "line 17: lexer jsx-syntax",
+      "line 17: lexer jsx-syntax",
+      "line 17: lexer jsx-syntax",
+      "line 17: lexer jsx-syntax",
+      "line 17: lexer jsx-syntax",
+      "line 18: lexer jsx-syntax",
+      "line 18: lexer jsx-syntax",
+      "line 19: lexer jsx-syntax",
+      "line 22: lexer jsx-syntax",
+      "line 22: lexer jsx-syntax",
+      "line 22: lexer jsx-syntax",
+      "line 22: lexer jsx-syntax",
+      "line 22: lexer jsx-syntax",
+      "line 25: lexer jsx-syntax",
+      "line 25: lexer jsx-syntax",
+      "line 29: lexer jsx-syntax",
+      "line 32: lexer jsx-syntax",
+      "line 32: lexer unterminated-jsx",
+      "line 29: lexer unterminated-jsx",
+      "line 25: lexer unterminated-jsx",
+      "line 22: lexer unterminated-jsx",
+      "line 19: lexer unterminated-jsx",
+      "line 18: lexer unterminated-jsx",
+      "line 17: lexer unterminated-jsx",
+      "line 13: lexer unterminated-jsx",
+      "line 12: lexer unterminated-jsx",
+      "line 12: lexer unbalanced"
+    ],
+    "u:tests/format/flow/type-parameters/flow-only/const-type-params.js": [
+      "line 8: lexer jsx-syntax",
+      "line 9: lexer jsx-syntax",
+      "line 10: lexer jsx-syntax",
+      "line 11: lexer jsx-syntax",
+      "line 11: lexer unterminated-jsx",
+      "line 10: lexer unterminated-jsx",
+      "line 9: lexer unterminated-jsx",
+      "line 8: lexer unterminated-jsx",
+      "line 5: lexer unterminated-jsx",
+      "line 4: lexer unterminated-jsx"
+    ],
+    "u:tests/format/flow/typeapp-call/typeapp_call.js": [
+      "line 17: lexer unterminated-jsx",
+      "line 16: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/_errors_/deferred-import-evaluation/no-default.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/_errors_/deferred-import-evaluation/no-named.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/_errors_/import-attributes/import-attributes-with-parens.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/_errors_/import-attributes/module-attributes.js": [
+      "line 1: foo.json is not in yarn.lock"
+    ],
+    "u:tests/format/js/_errors_/import/static-import-source-should-not-has-extra-token.js": [
+      "line 4: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/arrow-function/call.js": [
+      "line 69: ../SearchSource is unresolved (not found)"
+    ],
+    "u:tests/format/js/arrow-function/curried.js": [
+      "line 194: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/format/js/await-expression/nested2.js": [
+      "line 4: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/format/js/babel-plugins/deferred-import-evaluation.js": [
+      "line 5: dep is not in yarn.lock"
+    ],
+    "u:tests/format/js/babel-plugins/import-sync.js": [
+      "line 5: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/babel-plugins/namespace-import-filter.js": [
+      "line 5: dep is not in yarn.lock"
+    ],
+    "u:tests/format/js/babel-plugins/source-phase-imports.js": [
+      "line 5: ./x is unresolved (not found)"
+    ],
+    "u:tests/format/js/bind-expression/bind_parens.js": [
+      "line 36: foo is not in yarn.lock",
+      "line 37: foo is not in yarn.lock",
+      "line 38: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/bind-expression/method_chain.js": [
+      "line 1: rxjs is not in yarn.lock",
+      "line 2: rxjs is not in yarn.lock",
+      "line 3: rxjs is not in yarn.lock",
+      "line 4: rxjs is not in yarn.lock",
+      "line 5: rxjs is not in yarn.lock",
+      "line 6: rxjs is not in yarn.lock"
+    ],
+    "u:tests/format/js/comments/dynamic_imports.js": [
+      "line 1: something is not in yarn.lock",
+      "line 3: something is not in yarn.lock",
+      "line 5: something is not in yarn.lock",
+      "line 7: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 9: something is not in yarn.lock",
+      "line 16: something is not in yarn.lock"
+    ],
+    "u:tests/format/js/comments/export-and-import.js": [
+      "line 3: foo is not in yarn.lock",
+      "line 20: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/comments/export.js": [
+      "line 26: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/comments/first-argument/first-argument.js": [
+      "line 47: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 49: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 52: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 54: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 57: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 59: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/format/js/comments/issue-3532.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/comments/multi-comments.js": [
+      "line 3: react-native-maps is not in yarn.lock"
+    ],
+    "u:tests/format/js/conditional-expression/comments.js": [
+      "line 36: ./configureProdStore is unresolved (not found)",
+      "line 37: ./configureDevStore is unresolved (not found)"
+    ],
+    "u:tests/format/js/cursor/cursor-13.js": [
+      "line 1: ./lib.js is unresolved (not found)"
+    ],
+    "u:tests/format/js/cursor/file-start-with-comment-3.js": [
+      "line 3: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/cursor/range-0.js": [
+      "line 3: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/cursor/range-1.js": [
+      "line 3: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/cursor/range-2.js": [
+      "line 3: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/cursor/range-3.js": [
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/cursor/range-4.js": [
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer unterminated-jsx",
+      "line 5: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/cursor/range-5.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/cursor/range-6.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/cursor/range-7.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/cursor/range-8.js": [
+      "line 3: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/decorators/mobx.js": [
+      "line 1: mobx is not in yarn.lock"
+    ],
+    "u:tests/format/js/deferred-import-evaluation/dynamic-import-attributes-expression.js": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/deferred-import-evaluation/dynamic-import.js": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/deferred-import-evaluation/import-defer-attributes-declaration.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/deferred-import-evaluation/import-defer.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/directives/newline.js": [
+      "line 5: a is not in yarn.lock"
+    ],
+    "u:tests/format/js/empty-paren-comment/empty_paren_comment.js": [
+      "line 17: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/format/js/eol/cursor-and-range.js": [
+      "line 4: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/eol/range-1.js": [
+      "line 4: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/eol/range-and-cursor-1.js": [
+      "line 5: lexer unterminated-jsx",
+      "line 4: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/export-default/escaped/import.js": [
+      "line 1: async is not in yarn.lock"
+    ],
+    "u:tests/format/js/export-default/export-default-from/export.js": [
+      "line 1: mod is not in yarn.lock",
+      "line 5: mod is not in yarn.lock",
+      "line 6: fooooooooooooooooooooooooooooo is not in yarn.lock",
+      "line 8: fooooooooooooooooooooooooooooo is not in yarn.lock"
+    ],
+    "u:tests/format/js/export-star/export-star-as-default.js": [
+      "line 1: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/export-star/export-star-as-reserved-word.js": [
+      "line 1: foo is not in yarn.lock",
+      "line 2: foo is not in yarn.lock",
+      "line 3: foo is not in yarn.lock",
+      "line 4: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/export-star/export-star-as-string.js": [
+      "line 1: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/export-star/export-star-as-string2.js": [
+      "line 1: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/export-star/export-star-as.js": [
+      "line 1: mod is not in yarn.lock"
+    ],
+    "u:tests/format/js/export-star/export-star.js": [
+      "line 1: mod is not in yarn.lock"
+    ],
+    "u:tests/format/js/export/blank-line-between-specifiers.js": [
+      "line 1: mod is not in yarn.lock"
+    ],
+    "u:tests/format/js/export/empty.js": [
+      "line 2: . is unresolved (not found)"
+    ],
+    "u:tests/format/js/export/same-local-and-exported.js": [
+      "line 1: a is not in yarn.lock",
+      "line 2: b is not in yarn.lock",
+      "line 3: c is not in yarn.lock"
+    ],
+    "u:tests/format/js/export/test.js": [
+      "line 1: exports is not in yarn.lock",
+      "line 3: mod is not in yarn.lock",
+      "line 5: ./baz is unresolved (not found)"
+    ],
+    "u:tests/format/js/filtered-namespaces/bracket-spacing/bracket-spacing.js": [
+      "line 1: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/dangling-comments.js": [
+      "line 1: x is not in yarn.lock",
+      "line 2: x is not in yarn.lock",
+      "line 4: x is not in yarn.lock",
+      "line 6: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/import-expression.js": [
+      "line 1: my-library is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/namespace-import-filter.js": [
+      "line 1: x is not in yarn.lock",
+      "line 2: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/object-wrap/object-wrap.js": [
+      "line 1: foo is not in yarn.lock",
+      "line 2: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/comments-trailing-comma.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/comments.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/export-duplicate-export.js": [
+      "line 1: y is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/filtered-namespaces.js": [
+      "line 1: x is not in yarn.lock",
+      "line 2: x is not in yarn.lock",
+      "line 3: x is not in yarn.lock",
+      "line 4: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/import-attributes.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/import-default.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/import-defer.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/import-duplicate-binding.js": [
+      "line 1: x is not in yarn.lock",
+      "line 2: y is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/import-duplicate.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/import-empty.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/import-module-export-names.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/import-newline-as.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/import-not-bindings.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/import-rename.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/import-source-phase.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/parse/named-import-duplicate-binding.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/quote/quote.js": [
+      "line 1: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/filtered-namespaces/trailing-comma/comma.js": [
+      "line 1: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/functional-composition/redux_compose.js": [
+      "line 1: redux is not in yarn.lock",
+      "line 2: redux-thunk is not in yarn.lock",
+      "line 3: ./containers/DevTools is unresolved (not found)",
+      "line 4: ../reducers is unresolved (not found)"
+    ],
+    "u:tests/format/js/functional-composition/reselect_createselector.js": [
+      "line 1: reselect is not in yarn.lock"
+    ],
+    "u:tests/format/js/functional-composition/rxjs_pipe.js": [
+      "line 1: rxjs is not in yarn.lock",
+      "line 2: rxjs is not in yarn.lock"
+    ],
+    "u:tests/format/js/ignore/semi/statements-without-semicolon.js": [
+      "line 33: foo is not in yarn.lock",
+      "line 35: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-assertions/bracket-spacing/dynamic-import.js": [
+      "line 1: ./foo.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-assertions/bracket-spacing/empty.js": [
+      "line 1: bar.json is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-assertions/bracket-spacing/re-export.js": [
+      "line 1: foo.json is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-assertions/bracket-spacing/static-import.js": [
+      "line 1: ./foo.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-assertions/dynamic-import.js": [
+      "line 1: ./foo.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-assertions/empty.js": [
+      "line 1: foo.json is not in yarn.lock",
+      "line 2: bar.json is not in yarn.lock",
+      "line 3: baz.json is not in yarn.lock",
+      "line 5: foo.json is not in yarn.lock",
+      "line 6: bar.json is not in yarn.lock",
+      "line 7: baz.json is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-assertions/keyword-detect.js": [
+      "line 1: ./test.json is unresolved (not found)",
+      "line 2: ./test.json is unresolved (not found)",
+      "line 4: ./test.json is unresolved (not found)",
+      "line 6: ./test.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-assertions/multi-types.js": [
+      "line 1: ./foo.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-assertions/non-type.js": [
+      "line 1: foo.json is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-assertions/not-import-assertions.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-assertions/re-export.js": [
+      "line 1: foo.json is not in yarn.lock",
+      "line 2: foo.json is not in yarn.lock",
+      "line 3: foo.json is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-assertions/static-import.js": [
+      "line 1: ./foo.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-assertions/without-from.js": [
+      "line 1: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-attributes/bracket-spacing/dynamic-import.js": [
+      "line 1: ./foo.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-attributes/bracket-spacing/empty.js": [
+      "line 1: bar.json is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-attributes/bracket-spacing/re-export.js": [
+      "line 1: foo.json is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-attributes/bracket-spacing/static-import.js": [
+      "line 1: ./foo.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-attributes/dynamic-import.js": [
+      "line 1: ./foo.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-attributes/empty.js": [
+      "line 1: foo.json is not in yarn.lock",
+      "line 2: bar.json is not in yarn.lock",
+      "line 3: baz.json is not in yarn.lock",
+      "line 5: foo.json is not in yarn.lock",
+      "line 6: bar.json is not in yarn.lock",
+      "line 7: baz.json is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-attributes/keyword-detect.js": [
+      "line 1: ./test.json is unresolved (not found)",
+      "line 2: ./test.json is unresolved (not found)",
+      "line 4: ./test.json is unresolved (not found)",
+      "line 6: ./test.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-attributes/long-sources.js": [
+      "line 1: ./aaaaaaaaaa.json is unresolved (not found)",
+      "line 3: ./aaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 4: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 5: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 6: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 7: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 8: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 10: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 13: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 17: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 22: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 27: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 31: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 36: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 40: ./aaaaaaaaaa.json is unresolved (not found)",
+      "line 41: ./aaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 42: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 43: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 44: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 45: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 46: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)",
+      "line 47: ./aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-attributes/multi-types.js": [
+      "line 1: ./foo.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-attributes/multiple.js": [
+      "line 1: @babel/plugin-syntax-import-assertions is not in yarn.lock",
+      "line 5: foo is not in yarn.lock",
+      "line 8: foo is not in yarn.lock",
+      "line 10: foo is not in yarn.lock",
+      "line 12: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-attributes/non-type.js": [
+      "line 1: foo.json is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-attributes/quote-props/quoted-keys.js": [
+      "line 1: ./mod.js is unresolved (not found)",
+      "line 2: ./mod.js is unresolved (not found)",
+      "line 3: ./mod.js is unresolved (not found)",
+      "line 4: ./mod.js is unresolved (not found)",
+      "line 5: ./mod.js is unresolved (not found)",
+      "line 6: ./mod.js is unresolved (not found)",
+      "line 7: ./mod.js is unresolved (not found)",
+      "line 8: ./mod.js is unresolved (not found)",
+      "line 9: ./mod.js is unresolved (not found)",
+      "line 10: ./mod.js is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-attributes/re-export.js": [
+      "line 1: foo.json is not in yarn.lock",
+      "line 2: foo.json is not in yarn.lock",
+      "line 3: foo.json is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-attributes/static-import.js": [
+      "line 1: ./foo.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-attributes/without-from.js": [
+      "line 1: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-expression/assertions.js": [
+      "line 1: ./foo.json is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-expression/import-phase.js": [
+      "line 1: lexer unrecognized-import",
+      "line 5: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/import-expression/template-literal.js": [
+      "line 5: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/format/js/import-expression/test.js": [
+      "line 1: module.js is not in yarn.lock",
+      "line 2: module.js is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-statement/brackets.js": [
+      "line 1: . is unresolved (not found)",
+      "line 11: . is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-statement/comments.js": [
+      "line 1:  is unresolved (invalid package name)",
+      "line 6:  is unresolved (invalid package name)",
+      "line 13:  is unresolved (invalid package name)",
+      "line 19:  is unresolved (invalid package name)",
+      "line 24: ./module is unresolved (not found)",
+      "line 42: z is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-statement/empty-import/empty-import-2.js": [
+      "line 1: a is not in yarn.lock",
+      "line 3: a is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-statement/empty-import/empty-import.js": [
+      "line 1: @types/googlemaps is not in yarn.lock",
+      "line 2: a is not in yarn.lock",
+      "line 3: a is not in yarn.lock",
+      "line 4: a is not in yarn.lock",
+      "line 6: a is not in yarn.lock",
+      "line 7: a is not in yarn.lock",
+      "line 8: a is not in yarn.lock",
+      "line 9: a is not in yarn.lock",
+      "line 10: a is not in yarn.lock",
+      "line 11: a is not in yarn.lock",
+      "line 14: a is not in yarn.lock",
+      "line 16: a is not in yarn.lock",
+      "line 19: a is not in yarn.lock",
+      "line 22: a is not in yarn.lock",
+      "line 32: a is not in yarn.lock",
+      "line 34: a is not in yarn.lock",
+      "line 36: a is not in yarn.lock",
+      "line 37: a is not in yarn.lock",
+      "line 39: a is not in yarn.lock",
+      "line 41: a is not in yarn.lock",
+      "line 43: a is not in yarn.lock",
+      "line 44: a is not in yarn.lock",
+      "line 46: a is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-statement/inline.js": [
+      "line 1: somethingSuperLongsomethingSuperLongsomethingSuperLong is not in yarn.lock",
+      "line 2: somethingSuperLongsomethingSuperLongsomethingSuperLong is not in yarn.lock",
+      "line 3: somethingSuperLongsomethingSuperLongsomethingSuperLong is not in yarn.lock",
+      "line 4: somethingSuperLongsomethingSuperLongsomethingSuperLong is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-statement/long-line.js": [
+      "line 1: ../../../../utils/someCoolUtilWithARatherLongName is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-statement/long-module-name/import-defer.js": [
+      "line 1: lexer unrecognized-import",
+      "line 2: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/import-statement/long-module-name/import-expression.js": [
+      "line 1: ./a/long/long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)",
+      "line 2: ./a/long/long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)",
+      "line 6: ./a/long/long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)"
+    ],
+    "u:tests/format/js/import-statement/long-module-name/import-source.js": [
+      "line 1: lexer unrecognized-import",
+      "line 2: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/import-statement/multiple-standalones.js": [
+      "line 1: a is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-statement/same-local-and-imported.js": [
+      "line 1: a is not in yarn.lock",
+      "line 2: b is not in yarn.lock",
+      "line 3: c is not in yarn.lock"
+    ],
+    "u:tests/format/js/import-sync/comments.js": [
+      "line 2: lexer unrecognized-import",
+      "line 11: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/import-sync/import-sync.js": [
+      "line 1: lexer unrecognized-import",
+      "line 3: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/import-sync/long-module-name.js": [
+      "line 1: lexer unrecognized-import",
+      "line 2: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/import-sync/trailing-comma.js": [
+      "line 1: lexer unrecognized-import",
+      "line 3: lexer unrecognized-import",
+      "line 5: lexer unrecognized-import",
+      "line 7: lexer unrecognized-import",
+      "line 9: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/last-argument-expansion/break-parent.js": [
+      "line 3: autoprefixer is not in yarn.lock",
+      "line 6: postcss-url is not in yarn.lock"
+    ],
+    "u:tests/format/js/line/windows.js": [
+      "line 1: vscode is not in yarn.lock",
+      "line 2: ./utils is unresolved (not found)"
+    ],
+    "u:tests/format/js/method-chain/issue-4125.js": [
+      "line 12: 2 is not in yarn.lock"
+    ],
+    "u:tests/format/js/module-block/quote-props/worker.js": [
+      "line 3: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 10: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 17: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 24: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 31: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/format/js/module-block/range.js": [
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/module-string-names/module-string-names-export.js": [
+      "line 1: ./emojis.js is unresolved (not found)",
+      "line 2: ./emojis.js is unresolved (not found)",
+      "line 3: ./emojis.js is unresolved (not found)",
+      "line 4: ./emojis.js is unresolved (not found)",
+      "line 5: Confucius is not in yarn.lock",
+      "line 6: ./emojis.js is unresolved (not found)"
+    ],
+    "u:tests/format/js/module-string-names/module-string-names-import.js": [
+      "line 1: Confucius is not in yarn.lock",
+      "line 2: module-a is not in yarn.lock",
+      "line 3: Confucius is not in yarn.lock"
+    ],
+    "u:tests/format/js/multiparser-graphql/graphql-tag.js": [
+      "line 1: graphql-tag is not in yarn.lock"
+    ],
+    "u:tests/format/js/multiparser-graphql/react-relay.js": [
+      "line 1: react-relay is not in yarn.lock"
+    ],
+    "u:tests/format/js/multiparser-html/lit-html.js": [
+      "line 1: @polymer/lit-element is not in yarn.lock"
+    ],
+    "u:tests/format/js/new-expression/parentheses.js": [
+      "line 1: foo is not in yarn.lock",
+      "line 2: foo is not in yarn.lock",
+      "line 3: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/new-target/range.js": [
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/no-semi/imports.js": [
+      "line 2: foo is not in yarn.lock",
+      "line 17: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/non-strict/keywords.js": [
+      "line 1: ../package is unresolved (not found)"
+    ],
+    "u:tests/format/js/range/array.js": [
+      "line 6: lexer jsx-syntax",
+      "line 6: lexer jsx-syntax",
+      "line 6: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/boundary-2.js": [
+      "line 6: lexer jsx-syntax",
+      "line 6: lexer jsx-syntax",
+      "line 6: lexer unterminated-jsx",
+      "line 6: lexer unterminated-jsx",
+      "line 2: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/boundary-3.js": [
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx",
+      "line 4: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/boundary.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/class-declaration.js": [
+      "line 4: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/different-levels.js": [
+      "line 4: lexer unterminated-jsx",
+      "line 4: lexer unbalanced",
+      "line 2: lexer unterminated-jsx",
+      "line 2: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/directive.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/function-body.js": [
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/function-declaration.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/issue-12540.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/issue-19795-2.js": [
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/issue-19795-3.js": [
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/issue-19795.js": [
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/issue-20163-2.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/issue-20163-3.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/issue-20163.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/issue-3789-1.js": [
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/issue-3789-2.js": [
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/issue-4206-1.js": [
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/issue-4206-2.js": [
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/issue-4206-3.js": [
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/issue-4206-4.js": [
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/issue-7082.js": [
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/large-dict.js": [
+      "line 6: lexer jsx-syntax",
+      "line 6: lexer jsx-syntax",
+      "line 6: lexer unterminated-jsx",
+      "line 4: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/module-export1.js": [
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 3: lexer unrecognized-import",
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/range/module-export2.js": [
+      "line 6: lexer jsx-syntax",
+      "line 6: lexer jsx-syntax",
+      "line 6: lexer unterminated-jsx",
+      "line 4: lexer unterminated-jsx",
+      "line 1: x is not in yarn.lock",
+      "line 3: d is not in yarn.lock"
+    ],
+    "u:tests/format/js/range/module-export3.js": [
+      "line 8: lexer jsx-syntax",
+      "line 8: lexer jsx-syntax",
+      "line 8: lexer unterminated-jsx",
+      "line 8: lexer unterminated-jsx",
+      "line 1: x is not in yarn.lock",
+      "line 3: d is not in yarn.lock"
+    ],
+    "u:tests/format/js/range/module-import.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/range/multiple-statements.js": [
+      "line 10: lexer jsx-syntax",
+      "line 10: lexer jsx-syntax",
+      "line 10: lexer unterminated-jsx",
+      "line 6: lexer unterminated-jsx",
+      "line 5: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/multiple-statements2.js": [
+      "line 12: lexer jsx-syntax",
+      "line 12: lexer jsx-syntax",
+      "line 12: lexer unterminated-jsx",
+      "line 4: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/nested-print-width.js": [
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/nested.js": [
+      "line 4: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/nested2.js": [
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/nested3.js": [
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/object-expression.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/object-expression2.js": [
+      "line 9: lexer jsx-syntax",
+      "line 9: lexer jsx-syntax",
+      "line 9: lexer unterminated-jsx",
+      "line 5: lexer unterminated-jsx",
+      "line 2: lexer unbalanced"
+    ],
+    "u:tests/format/js/range/range-end.js": [
+      "line 9: lexer jsx-syntax",
+      "line 9: lexer jsx-syntax",
+      "line 9: lexer unterminated-jsx",
+      "line 6: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/range-start.js": [
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/reversed-range.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/start-equals-end.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/try-catch.js": [
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer unterminated-jsx",
+      "line 2: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/range/whitespace.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/js/require-amd/require.js": [
+      "line 1: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/format/js/require/comments.js": [
+      "line 1: foo is not in yarn.lock",
+      "line 5: foo is not in yarn.lock"
+    ],
+    "u:tests/format/js/require/long-module-name.js": [
+      "line 1: ./a/long/long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)",
+      "line 2: ./a/long/long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)"
+    ],
+    "u:tests/format/js/require/require.js": [
+      "line 1: ./my-utils is unresolved (not found)",
+      "line 2: ./my-utils is unresolved (not found)",
+      "line 4: MyReallyExtrememlyLongModuleName is not in yarn.lock",
+      "line 6: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 12: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 19: ./a/long/long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)"
+    ],
+    "u:tests/format/js/source-phase-imports/default-binding.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/source-phase-imports/import-source-attributes-declaration.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/source-phase-imports/import-source-attributes-expression.js": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/source-phase-imports/import-source-binding-from.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/source-phase-imports/import-source-binding-source.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/source-phase-imports/import-source-dynamic-import.js": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:tests/format/js/source-phase-imports/import-source.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/source-phase-imports/no-named.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/source-phase-imports/no-namespace.js": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/js/structs/parse/invalid-struct-declaration-left-brace.js": [
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/structs/parse/invalid-struct-declaration-right-brace.js": [
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/js/trailing-comma/dynamic-import.js": [
+      "line 1: myreallylongdynamicallyloadedmodulenamemyreallylongdynamicallyloadedmodulename is not in yarn.lock"
+    ],
+    "u:tests/format/js/variable-declarator/multiple.js": [
+      "line 2: ../lookup is unresolved (not found)",
+      "line 4: elo-bar is not in yarn.lock",
+      "line 5: foo is not in yarn.lock",
+      "line 6: other-thing is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/cursor/after-last-jsx-text.js": [
+      "line 6: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/jsx/cursor/after-tag.js": [
+      "line 2: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/jsx/cursor/before-first-jsx-text.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/jsx/cursor/before-tag.js": [
+      "line 5: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx"
+    ],
+    "u:tests/format/jsx/cursor/in-jsx-text.js": [
+      "line 3: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/jsx/cursor/in-tag.js": [
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer jsx-syntax"
+    ],
+    "u:tests/format/jsx/single-attribute-per-line/single-attribute-per-line.js": [
+      "line 1: react is not in yarn.lock"
+    ],
+    "u:tests/format/misc/plugins/embed-async-printer/format.test.js": [
+      "line 5: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/format/misc/require-pragma/js/range-with-pragma.js": [
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 4: lexer unterminated-jsx",
+      "line 4: lexer unterminated-jsx"
+    ],
+    "u:tests/format/misc/require-pragma/js/range-without-pragma.js": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/typescript/_errors_/import-attributes/module-attributes-static.ts": [
+      "line 1: foo.json is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/_errors_/import-reflection/valid-flow-default-import.mts": [
+      "line 1: ./module.wasm is unresolved (not found)",
+      "line 2: ./module.wasm is unresolved (not found)"
+    ],
+    "u:tests/format/typescript/_errors_/import-reflection/valid-ts-default-import.mts": [
+      "line 1: ./module.wasm is unresolved (not found)",
+      "line 2: ./module.wasm is unresolved (not found)"
+    ],
+    "u:tests/format/typescript/angular-component-examples/15934-computed.component.ts": [
+      "line 1: @angular/core is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/angular-component-examples/15934.component.ts": [
+      "line 1: @angular/core is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/angular-component-examples/15969-computed.component.ts": [
+      "line 1: @angular/core is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/cast/18406.ts": [
+      "line 1: ./webpack/plugins/next-trace-entrypoints-plugin is unresolved (not found)",
+      "line 6: ./webpack/plugins/next-trace-entrypoints-plugin is unresolved (not found)",
+      "line 11: ./webpack/plugins/next-trace-entrypoints-plugin is unresolved (not found)"
+    ],
+    "u:tests/format/typescript/comments/consistent-with-flow/after-jsx-generic.tsx": [
+      "line 3: lexer jsx-syntax",
+      "line 4: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 6: lexer jsx-syntax",
+      "line 8: lexer jsx-syntax",
+      "line 11: lexer jsx-syntax",
+      "line 15: lexer jsx-syntax",
+      "line 19: lexer jsx-syntax"
+    ],
+    "u:tests/format/typescript/comments/first-argument/first-argument.ts": [
+      "line 1: a is not in yarn.lock",
+      "line 4: a is not in yarn.lock",
+      "line 8: a is not in yarn.lock",
+      "line 11: a is not in yarn.lock",
+      "line 15: a is not in yarn.lock",
+      "line 17: a is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/compiler/privacyGloImport.ts": [
+      "line 113: glo_M2_public is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/conformance/types/importEqualsDeclaration/importEqualsDeclaration.ts": [
+      "line 1: glo_m4 is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/decorators/mobx.ts": [
+      "line 1: mobx is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/export/export-as-ns.ts": [
+      "line 1: ./utilities.js is unresolved (not found)"
+    ],
+    "u:tests/format/typescript/filtered-namespaces/typescript-type-modifier.ts": [
+      "line 1: x is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/import-export/empty-import.ts": [
+      "line 2: a is not in yarn.lock",
+      "line 3: a is not in yarn.lock",
+      "line 4: a is not in yarn.lock",
+      "line 32: a is not in yarn.lock",
+      "line 41: a is not in yarn.lock",
+      "line 43: a is not in yarn.lock",
+      "line 44: a is not in yarn.lock",
+      "line 46: a is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/import-export/type-modifier.ts": [
+      "line 8: ./foo is unresolved (not found)",
+      "line 17: foo is not in yarn.lock",
+      "line 18: foo is not in yarn.lock",
+      "line 20: foo is not in yarn.lock",
+      "line 21: foo is not in yarn.lock",
+      "line 23: foo is not in yarn.lock",
+      "line 24: foo is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/import-require/comments.ts": [
+      "line 1: ./a/long/long/long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)",
+      "line 2: ./a/long/long/long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)",
+      "line 4: b is not in yarn.lock",
+      "line 7: b is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/import-require/import-require.ts": [
+      "line 1: vs is not in yarn.lock",
+      "line 2: vs is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/import-require/type-imports.ts": [
+      "line 2: A is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/import-type/attributes/import-type-attributes.ts": [
+      "line 1: foo is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/import-type/comma/comma.ts": [
+      "line 1: foo is not in yarn.lock",
+      "line 4: foo is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/import-type/import-type.ts": [
+      "line 3: ./foo is unresolved (not found)",
+      "line 5: ./foo2 is unresolved (not found)",
+      "line 7: ./foo2 is unresolved (not found)",
+      "line 12: immutable is not in yarn.lock",
+      "line 15: B is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/import-type/long-module-name/long-module-name.ts": [
+      "line 2: @babel/plugin-transform-react-jsx is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/import-type/long-module-name/long-module-name2.ts": [
+      "line 2: @babel/plugin-transform-react-jsx is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/import-type/long-module-name/long-module-name3.ts": [
+      "line 1: ../../../../scripts/babel-plugin-bit-decorator/types.d.ts is unresolved (not found)"
+    ],
+    "u:tests/format/typescript/import-type/long-module-name/long-module-name4.ts": [
+      "line 2: ./long/long/long/long/long/path/to/rules/arrow-parens is unresolved (not found)",
+      "line 3: ./long/long/long/long/long/path/to/rules/consistent-return is unresolved (not found)",
+      "line 4: ./long/long/long/long/long/path/to/rules/dot-notation is unresolved (not found)",
+      "line 5: ./long/long/long/long/long/path/to/rules/init-declarations is unresolved (not found)",
+      "line 6: ./long/long/long/long/long/path/to/rules/max-params is unresolved (not found)",
+      "line 7: ./long/long/long/long/long/path/to/rules/no-dupe-args is unresolved (not found)",
+      "line 8: ./long/long/long/long/long/path/to/rules/no-dupe-class-members is unresolved (not found)",
+      "line 9: ./long/long/long/long/long/path/to/rules/no-empty-function is unresolved (not found)",
+      "line 10: ./long/long/long/long/long/path/to/rules/no-implicit-globals is unresolved (not found)",
+      "line 11: ./long/long/long/long/long/path/to/rules/no-invalid-this is unresolved (not found)",
+      "line 12: ./long/long/long/long/long/path/to/rules/no-loop-func is unresolved (not found)",
+      "line 13: ./long/long/long/long/long/path/to/rules/no-loss-of-precision is unresolved (not found)",
+      "line 14: ./long/long/long/long/long/path/to/rules/no-magic-numbers is unresolved (not found)",
+      "line 15: ./long/long/long/long/long/path/to/rules/no-restricted-globals is unresolved (not found)",
+      "line 16: ./long/long/long/long/long/path/to/rules/no-restricted-imports is unresolved (not found)",
+      "line 17: ./long/long/long/long/long/path/to/rules/no-undef is unresolved (not found)",
+      "line 18: ./long/long/long/long/long/path/to/rules/no-unused-expressions is unresolved (not found)",
+      "line 19: ./long/long/long/long/long/path/to/rules/no-useless-constructor is unresolved (not found)",
+      "line 20: ./long/long/long/long/long/path/to/rules/prefer-const is unresolved (not found)",
+      "line 21: ./long/long/long/long/long/path/to/rules/prefer-destructuring is unresolved (not found)",
+      "line 22: ./long/long/long/long/long/path/to/rules/prefer-destructuring is unresolved (not found)",
+      "line 27: ./long/long/long/long/long/path/to/rules/prefer-destructuring is unresolved (not found)",
+      "line 29: ./long/long/long/long/long/path/to/rules/strict is unresolved (not found)"
+    ],
+    "u:tests/format/typescript/import-type/long-module-name/long-module-name5.ts": [
+      "line 1: ./long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)",
+      "line 2: ./long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)",
+      "line 3: ./long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)",
+      "line 5: ./long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)"
+    ],
+    "u:tests/format/typescript/new/parentheses.ts": [
+      "line 1: foo is not in yarn.lock",
+      "line 2: foo is not in yarn.lock",
+      "line 3: foo is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/tsx/attribute-blank-lines.tsx": [
+      "line 2: lexer jsx-syntax",
+      "line 2: lexer unterminated-jsx",
+      "line 1: lexer unbalanced"
+    ],
+    "u:tests/format/typescript/tsx/generic-component.tsx": [
+      "line 1: lexer jsx-syntax",
+      "line 3: lexer jsx-syntax",
+      "line 5: lexer jsx-syntax",
+      "line 5: lexer unterminated-jsx",
+      "line 3: lexer unterminated-jsx",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/typescript/type-arguments-bit-shift-left-like/5.tsx": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:tests/format/typescript/type-only-module-specifiers/basic.ts": [
+      "line 1: foo is not in yarn.lock",
+      "line 2: foo is not in yarn.lock",
+      "line 3: foo is not in yarn.lock",
+      "line 4: foo is not in yarn.lock",
+      "line 6: foo is not in yarn.lock",
+      "line 7: foo is not in yarn.lock",
+      "line 8: foo is not in yarn.lock",
+      "line 9: foo is not in yarn.lock"
+    ],
+    "u:tests/integration/__tests__/bundle.js": [
+      "line 33: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 36: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 216: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/integration/__tests__/cache.js": [
+      "line 6: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/integration/__tests__/config-invalid.js": [
+      "line 115: ../cli/config/invalid/broken-package-json/package.json is unresolved (not found)"
+    ],
+    "u:tests/integration/__tests__/config-resolution.js": [
+      "line 9: ../cli/config/external-overrides/file.js is unresolved (not found)",
+      "line 14: ../cli/config/external-overrides/file.ts is unresolved (not found)",
+      "line 127: ../cli/config/editorconfig/tab_width=unset.js is unresolved (not found)",
+      "line 196: ../cli/config/editorconfig/repo-root-git/.git is unresolved (not found)",
+      "line 216: ../cli/config/editorconfig/repo-root-git/.git is unresolved (not found)",
+      "line 241: ../cli/config/reload-module-config/working-directory/ is unresolved (not found)",
+      "line 289: ../cli/config/dot-overrides/.foo.json is unresolved (not found)",
+      "line 309: ../cli/config/overrides-exclude-files/foo is unresolved (not found)",
+      "line 318: ../cli/config/overrides-exclude-files/single-quote.js is unresolved (not found)",
+      "line 327: ../cli/config/overrides-exclude-files/double-quote.js is unresolved (not found)",
+      "line 565: ../cli/config/package-yaml/file.ts is unresolved (not found)"
+    ],
+    "u:tests/integration/__tests__/experimental-cli.js": [
+      "line 29: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 30: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 65: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/integration/__tests__/file-info.js": [
+      "line 143: a url import with a non-literal specifier is unresolved (non-literal)",
+      "line 196: a url import with a non-literal specifier is unresolved (non-literal)",
+      "line 226: ../cli/ignore-path/file-info-test/ignored-by-customignore.js is unresolved (not found)",
+      "line 306: ../cli/with-node-modules/node_modules/file.js is unresolved (not found)",
+      "line 407: ../cli/file-info/empty-config/foo.js is unresolved (not found)",
+      "line 417: ../cli/file-info/empty-config/foo.js is unresolved (not found)",
+      "line 424: ../cli/file-info/config-with-parser/foo.js is unresolved (not found)",
+      "line 431: ../cli/file-info/config-with-plugin/file.foo is unresolved (not found)",
+      "line 447: ../cli/file-info/empty-config/file.bar is unresolved (not found)",
+      "line 457: ../cli/ignore-path/file-info-test/ignored-by-customignore.js is unresolved (not found)"
+    ],
+    "u:tests/integration/__tests__/ignore-path.js": [
+      "line 10: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/integration/__tests__/infer-parser.js": [
+      "line 264: foo.unknown is unresolved (not found)"
+    ],
+    "u:tests/integration/__tests__/mockable.js": [
+      "line 5: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/integration/__tests__/plugin-name.js": [
+      "line 19: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/integration/__tests__/resolve-config-file.js": [
+      "line 12: ../cli/config/filepath/foo.js is unresolved (not found)"
+    ],
+    "u:tests/integration/cli-worker.js": [
+      "line 25: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 30: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 106: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/integration/env.js": [
+      "line 8: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:tests/unit/syntax-transform.js": [
+      "line 7: ../../src/__dummy.js is unresolved (not found)"
+    ],
+    "u:website/docusaurus.config.js": [
+      "line 5: prism-react-renderer is not in yarn.lock",
+      "line 20: a url import with a non-literal specifier is unresolved (non-literal)",
+      "line 111: react-tweet is not in yarn.lock"
+    ],
+    "u:website/playground/Playground.jsx": [
+      "line 1: vue is not in yarn.lock"
+    ],
+    "u:website/playground/PrettierFormat.js": [
+      "line 1: vue is not in yarn.lock"
+    ],
+    "u:website/playground/buttons.jsx": [
+      "line 1: clipboard is not in yarn.lock",
+      "line 2: vue is not in yarn.lock"
+    ],
+    "u:website/playground/composables/playground-settings.js": [
+      "line 1: vue is not in yarn.lock"
+    ],
+    "u:website/playground/composables/use-theme.js": [
+      "line 1: vue is not in yarn.lock"
+    ],
+    "u:website/playground/composables/use-version.js": [
+      "line 1: vue is not in yarn.lock"
+    ],
+    "u:website/playground/index.jsx": [
+      "line 3: vue is not in yarn.lock"
+    ],
+    "u:website/playground/panel/language.js": [
+      "line 77: cm6-graphql is not in yarn.lock",
+      "line 83: @xiechao/codemirror-lang-handlebars is not in yarn.lock",
+      "line 88: @codemirror/language-data is not in yarn.lock"
+    ],
+    "u:website/playground/panels.jsx": [
+      "line 1: @catppuccin/codemirror is not in yarn.lock",
+      "line 2: @codemirror/autocomplete is not in yarn.lock",
+      "line 3: @codemirror/commands is not in yarn.lock",
+      "line 9: @codemirror/language is not in yarn.lock",
+      "line 17: @codemirror/state is not in yarn.lock",
+      "line 23: @codemirror/view is not in yarn.lock",
+      "line 29: vue is not in yarn.lock"
+    ],
+    "u:website/playground/urlHash.js": [
+      "line 1: lz-string is not in yarn.lock"
+    ],
+    "u:website/scripts/collect-dependencies.mjs": [
+      "line 2: package-dependencies-tree is not in yarn.lock"
+    ],
+    "u:website/scripts/update-stable-docs.mjs": [
+      "line 49: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:website/src/pages/help/index.jsx": [
+      "line 1: @docusaurus/Link is not in yarn.lock",
+      "line 2: @theme/Heading is not in yarn.lock",
+      "line 3: @theme/Layout is not in yarn.lock"
+    ],
+    "u:website/src/pages/index.jsx": [
+      "line 1: @docusaurus/Link is not in yarn.lock",
+      "line 2: @docusaurus/useDocusaurusContext is not in yarn.lock",
+      "line 3: @sandhose/prettier-animated-logo is not in yarn.lock",
+      "line 4: @theme/Heading is not in yarn.lock",
+      "line 5: @theme/Layout is not in yarn.lock",
+      "line 6: clsx is not in yarn.lock",
+      "line 7: react is not in yarn.lock",
+      "line 8: react-markdown is not in yarn.lock"
+    ],
+    "u:website/src/pages/users/index.jsx": [
+      "line 1: @docusaurus/Link is not in yarn.lock",
+      "line 2: @docusaurus/useDocusaurusContext is not in yarn.lock",
+      "line 3: @theme/Admonition is not in yarn.lock",
+      "line 4: @theme/Heading is not in yarn.lock",
+      "line 5: @theme/Layout is not in yarn.lock",
+      "line 6: clsx is not in yarn.lock"
+    ],
+    "u:website/static/prettier-plugin-doc-explorer.mjs": [
+      "line 74: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:website/static/service-worker.mjs": [
+      "line 1: https://cdnjs.cloudflare.com/ajax/libs/sw-toolbox/3.6.0/sw-toolbox.js is unresolved (remote module)",
+      "line 3: ./lib/next/package-manifest.mjs is unresolved (not found)",
+      "line 4: ./lib/stable/package-manifest.mjs is unresolved (not found)"
+    ],
+    "u:website/static/worker.mjs": [
+      "line 28: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 33: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 67: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:website/vite.config.mjs": [
+      "line 1: @vitejs/plugin-vue is not in yarn.lock",
+      "line 2: @vitejs/plugin-vue-jsx is not in yarn.lock",
+      "line 3: rollup-plugin-visualizer is not in yarn.lock",
+      "line 4: vite is not in yarn.lock"
+    ]
+  }
+}
