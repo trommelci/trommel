@@ -181,6 +181,27 @@ describe('workspaceMembers', () => {
     ]);
   });
 
+  it('takes the root of a package.json workspace when a workspace depends on its name with the workspace: protocol', () => {
+    // Yarn Berry's root is a workspace, linked for `"<root>": "workspace:^"` (es-toolkit's benchmarks
+    // and type tests). A version range installs a copy instead (prettier's "prettier": "3.10.1").
+    const tree = (field: string, range: string): Record<string, string> => ({
+      'package.json': '{"name":"root","workspaces":["packages/*"]}',
+      'packages/a/package.json': JSON.stringify({ name: 'a', [field]: { root: range } }),
+    });
+    const withRoot = [
+      ['a', 'packages/a'],
+      ['root', ''],
+    ];
+    expect(members(tree('dependencies', 'workspace:^'))).toEqual(withRoot);
+    expect(members(tree('devDependencies', 'workspace:*'))).toEqual(withRoot);
+    expect(members(tree('optionalDependencies', 'workspace:.'))).toEqual(withRoot);
+    expect(members(tree('peerDependencies', 'workspace:~'))).toEqual(withRoot);
+    expect(members(tree('dependencies', '1.0.0'))).toEqual([['a', 'packages/a']]);
+    expect(members(tree('scripts', 'workspace:^'))).toEqual([['a', 'packages/a']]);
+    expect(members({ 'package.json': '{"name":"root","devDependencies":{"root":"workspace:."}}' })).toEqual([['root', '']]);
+    expect(members({ 'package.json': '{"name":"prettier","devDependencies":{"prettier":"3.10.1"}}' })).toEqual([]);
+  });
+
   it('reads both files, and sorts by name', () => {
     expect(
       members({
