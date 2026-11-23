@@ -169,6 +169,11 @@ export function workspaceMembers(tree: Vfs): Map<string, string> {
   // Yarn Berry's root is a workspace too, and an install links it for a workspace that names it with
   // `workspace:` (pnpm's root is a member already). Without that, nothing links the root's name: a copy
   // installed under it is what loads, as prettier's "prettier": "3.10.1" is, so the root stays out.
+  // Only the root's and the members' package.json files count. The root, once a member, is linked for
+  // the whole repository, as every member is. That is deliberate: it is a superset of what any install
+  // links. So the oracle cannot see a workspace or root name that an installed copy shadows in some
+  // package scope (the foundation review's M6, probe 6): such a name shows only in `shadowedWorkspaces`,
+  // until the §8.1 fix makes Trommel add the installed copy's p: edge from every package scope.
   const rootName = objectOf(tree.read('package.json'))?.['name'];
   if (
     typeof rootName === 'string' &&

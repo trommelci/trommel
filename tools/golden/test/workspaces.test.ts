@@ -202,6 +202,30 @@ describe('workspaceMembers', () => {
     expect(members({ 'package.json': '{"name":"prettier","devDependencies":{"prettier":"3.10.1"}}' })).toEqual([]);
   });
 
+  it("keeps pnpm's root once when members name it with workspace: (hono's shape)", () => {
+    expect(
+      members({
+        'package.json': named('hono'),
+        'pnpm-workspace.yaml': "packages:\n  - '.'\n  - 'adapters/*'\n",
+        'adapters/node/package.json': JSON.stringify({ name: '@hono/node', devDependencies: { hono: 'workspace:*' } }),
+      }),
+    ).toEqual([
+      ['@hono/node', 'adapters/node'],
+      ['hono', ''],
+    ]);
+  });
+
+  it('counts a workspace: dependency on the root only in the root and member package.json files', () => {
+    expect(
+      members({
+        'package.json': '{"name":"root","workspaces":["packages/*"]}',
+        'packages/a/package.json': named('a'),
+        'packages/a/node_modules/x/package.json': JSON.stringify({ name: 'x', dependencies: { root: 'workspace:^' } }),
+        'fixtures/f/package.json': JSON.stringify({ name: 'f', dependencies: { root: 'workspace:^' } }),
+      }),
+    ).toEqual([['a', 'packages/a']]);
+  });
+
   it('reads both files, and sorts by name', () => {
     expect(
       members({
