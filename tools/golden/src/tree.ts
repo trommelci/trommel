@@ -50,13 +50,21 @@ async function holdsPin(dir: string, pin: Pin): Promise<boolean> {
   }
 }
 
+/** The repository directory `<cacheDir>/<dirName>` when it holds the pinned commit with the pinned
+ * tree, else null. Never fetches. */
+export async function verifyPin(pin: Pin, cacheDir: string): Promise<string | null> {
+  const dir = join(cacheDir, dirName(pin));
+  return existsSync(dir) && (await holdsPin(dir, pin)) ? dir : null;
+}
+
 /** Returns `<cacheDir>/<dirName>` holding the pinned commit, fetching it from `from` (a directory of
  * clones) or from the pin's URL only when the cache does not already hold it with the pinned tree. */
 export async function fetchPin(pin: Pin, cacheDir: string, from: string | null): Promise<string> {
-  const dir = join(cacheDir, dirName(pin));
-  if (existsSync(dir) && (await holdsPin(dir, pin))) {
-    return dir;
+  const held = await verifyPin(pin, cacheDir);
+  if (held !== null) {
+    return held;
   }
+  const dir = join(cacheDir, dirName(pin));
   // The cache is tool-owned: whatever is in the way is replaced.
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
