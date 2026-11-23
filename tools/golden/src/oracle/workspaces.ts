@@ -172,8 +172,9 @@ export function workspaceMembers(tree: Vfs): Map<string, string> {
   // Only the root's and the members' package.json files count. The root, once a member, is linked for
   // the whole repository, as every member is. That is deliberate: it is a superset of what any install
   // links. So the oracle cannot see a workspace or root name that an installed copy shadows in some
-  // package scope (the foundation review's M6, probe 6): such a name shows only in `shadowedWorkspaces`,
-  // until the §8.1 fix makes Trommel add the installed copy's p: edge from every package scope.
+  // package scope (the foundation review's M6, probe 6). Such a name shows only in `shadowedWorkspaces`
+  // until §8.1's fix lands, which adds the copy's `p:` edge "when `locate` finds it nearer than the
+  // workspace link".
   const rootName = objectOf(tree.read('package.json'))?.['name'];
   if (
     typeof rootName === 'string' &&
