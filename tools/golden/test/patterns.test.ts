@@ -176,5 +176,33 @@ describe('knownGapPatterns', () => {
     it('is zero without members', () => {
       expect(count(new Map(), {}, NO_MEMBERS, { 'p:pnpm:b@1.0.0': 'h' }, 'pnpm').shadowedWorkspaces).toBe(0);
     });
+
+    it("counts the root package's name, which Trommel claims whether or not anything links it (prettier's shape)", () => {
+      const root = { 'package.json': '{"name":"prettier","devDependencies":{"prettier":"3.10.1"}}' };
+      const nodes = {
+        'p:npm:node_modules/prettier': SHA,
+        'p:yarn:prettier@npm:3.10.1': 'h1',
+        'p:yarn:prettier@workspace:.': 'h2',
+        'p:yarn:prettier@*': 'h3',
+      };
+      expect(count(new Map(), root, NO_MEMBERS, nodes, 'yarn-berry').shadowedWorkspaces).toBe(1);
+      expect(count(new Map(), { 'package.json': '{"name":"foo"}' }, NO_MEMBERS, { 'p:npm:node_modules/foo': 'sha512-abc' }, 'npm').shadowedWorkspaces).toBe(1);
+    });
+
+    it("counts the root once when it is also a member (hono's shape)", () => {
+      const members = new Map([
+        ['@hono/node', 'adapters/node'],
+        ['hono', ''],
+      ]);
+      expect(count(new Map(), { 'package.json': '{"name":"hono"}' }, members, { 'p:pnpm:hono@4.13.9': 'h' }, 'pnpm').shadowedWorkspaces).toBe(1);
+    });
+
+    it('does not count a root name the lockfile does not install, a root with no name, or one that does not parse', () => {
+      const workspaceOnly = { 'p:yarn:es-toolkit@workspace:.': 'h1', 'p:yarn:es-toolkit@*': 'h2' };
+      expect(count(new Map(), { 'package.json': '{"name":"es-toolkit"}' }, NO_MEMBERS, workspaceOnly, 'yarn-berry').shadowedWorkspaces).toBe(0);
+      for (const text of ['{"private":true}', '{"name":""}', '{"name":7}', 'not json', '["name"]']) {
+        expect(count(new Map(), { 'package.json': text }, NO_MEMBERS, { 'p:pnpm:b@1.0.0': 'h' }, 'pnpm').shadowedWorkspaces, text).toBe(0);
+      }
+    });
   });
 });

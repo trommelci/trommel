@@ -84,6 +84,19 @@ function installedNames(map: TrommelMap): Set<string> {
   return names;
 }
 
+/** The root package.json's name, or null. Trommel's resolver claims it as a workspace at the root
+ * whether or not an install links it, so it can be shadowed like any member's (M6, probe 6). */
+function rootName(tree: Vfs): string | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(tree.read('package.json') ?? '');
+  } catch {
+    return null;
+  }
+  const name = isRecord(json) ? json['name'] : undefined;
+  return typeof name === 'string' && name !== '' ? name : null;
+}
+
 /** `@scope/x@…` → `@scope/x`; `x@…` → `x`. */
 function nameOfId(id: string): string {
   const slash = id.indexOf('/');
@@ -117,8 +130,11 @@ export function knownGapPatterns(sites: ReadonlyMap<string, SiteScan>, tree: Vfs
   }
 
   const installed = installedNames(map);
+  const root = rootName(tree);
+  // The members' names and the root's, once each: a root that is also a member counts once.
+  const names = new Set([...members.keys(), ...(root === null ? [] : [root])]);
   let shadowedWorkspaces = 0;
-  for (const name of members.keys()) {
+  for (const name of names) {
     shadowedWorkspaces += installed.has(name) ? 1 : 0;
   }
   return { unlexedImports, fileLinks, createRequireSites, globBars, shadowedWorkspaces };
