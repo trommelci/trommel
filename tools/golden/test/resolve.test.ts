@@ -69,6 +69,20 @@ describe('Resolutions.land', () => {
     expect(r.land('src/a.ts', site('static', '@x/d'))).toEqual([]);
   });
 
+  it('lands the root workspace that a member names with workspace:, through its exports, and nothing for a version range', () => {
+    const tree = (range: string): Record<string, string> => ({
+      'package.json': '{ "name": "root", "workspaces": ["bench"], "exports": { ".": "./src/index.ts", "./array/*": "./src/array/*.ts" } }',
+      'src/index.ts': '',
+      'src/array/chunk.ts': '',
+      'bench/package.json': JSON.stringify({ name: 'bench', dependencies: { root: range } }),
+      'bench/a.ts': '',
+    });
+    const linked = make(tree('workspace:^'));
+    expect(files(linked.land('bench/a.ts', site('static', 'root')))).toEqual(['src/index.ts']);
+    expect(files(linked.land('bench/a.ts', site('static', 'root/array/chunk')))).toEqual(['src/array/chunk.ts']);
+    expect(make(tree('1.0.0')).land('bench/a.ts', site('static', 'root'))).toEqual([]);
+  });
+
   it('lands an extensionless ./e from a "type": "module" package in bundler but not in node16', () => {
     const r = make({ 'packages/m/package.json': '{ "name": "m", "type": "module" }', 'packages/m/src/i.ts': '', 'packages/m/src/e.ts': '' });
     const landings = r.land('packages/m/src/i.ts', site('static', './e'));

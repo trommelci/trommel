@@ -29,6 +29,21 @@ const objectOf = (text: string | null): Record<string, unknown> | null => {
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
 
+const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const;
+
+/** Whether a package.json declares `name` with the `workspace:` protocol, which links the workspace of that name. */
+const declaresWorkspace = (text: string | null, name: string): boolean => {
+  const json = objectOf(text);
+  return (
+    json !== null &&
+    DEPENDENCY_FIELDS.some((field) => {
+      const declared = json[field];
+      const range = typeof declared === 'object' && declared !== null && !Array.isArray(declared) ? (declared as Record<string, unknown>)[name] : undefined;
+      return typeof range === 'string' && range.startsWith('workspace:');
+    })
+  );
+};
+
 /** `workspaces`, as an array or as `{ packages: [...] }`. */
 const packageJsonPatterns = (text: string | null): string[] => {
   const field = objectOf(text)?.['workspaces'];
@@ -136,7 +151,8 @@ const admitted = (dirs: readonly string[], patterns: readonly string[], ignored:
 /** From package name to member directory, sorted by name. A member is a directory with a
  * package.json that has a name, admitted by the package.json list or by the pnpm list: matched by
  * one of its patterns, and by none of its `!` patterns or default ignores. pnpm also takes the
- * root. Two members with one name throw a WorkspaceError that names each directory. */
+ * root, and so does a workspace that depends on the root's name with the `workspace:` protocol.
+ * Two members with one name throw a WorkspaceError that names each directory. */
 export function workspaceMembers(tree: Vfs): Map<string, string> {
   const candidates = tree
     .files()
@@ -149,9 +165,20 @@ export function workspaceMembers(tree: Vfs): Map<string, string> {
       // pnpm always takes the workspace root as a project.
       ...(tree.kind('pnpm-workspace.yaml') === 'file' ? ['.'] : []),
     ]),
-  ]
-    .map((dir) => (dir === '.' ? '' : dir))
-    .sort(compare);
+  ].map((dir) => (dir === '.' ? '' : dir));
+  // Yarn Berry's root is a workspace too, and an install links it for a workspace that names it with
+  // `workspace:` (pnpm's root is a member already). Without that, nothing links the root's name: a copy
+  // installed under it is what loads, as prettier's "prettier": "3.10.1" is, so the root stays out.
+  const rootName = objectOf(tree.read('package.json'))?.['name'];
+  if (
+    typeof rootName === 'string' &&
+    rootName !== '' &&
+    !dirs.includes('') &&
+    ['', ...dirs].some((dir) => declaresWorkspace(tree.read(dir === '' ? 'package.json' : `${dir}/package.json`), rootName))
+  ) {
+    dirs.push('');
+  }
+  dirs.sort(compare);
   const byName = new Map<string, string[]>();
   for (const dir of dirs) {
     const name = objectOf(tree.read(dir === '' ? 'package.json' : `${dir}/package.json`))?.['name'];
