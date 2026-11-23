@@ -1,6 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { canonicalJsonPretty } from '@trommel/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyAccepted } from '../src/accepted.ts';
@@ -144,12 +146,13 @@ describe('golden fetch, update and check', () => {
   });
 
   it('exits 2 naming the config the CLI rejects, and writes no summary', async () => {
-    const s = setup(FILES, '{"version":1,"projects":[{"name":"x","runner":"bogus"}]}\n');
+    const s = setup(FILES, '{"version":1,"projects":[{"name":"x","runner":"bogus","include":["a"],"exclude":["b"]}]}\n');
     await fetched(s);
     const result = await update(s);
     expect(result.code).toBe(2);
     expect(result.err).toContain('acme/widget');
-    expect(result.err).toContain('trommel.config.json');
+    expect(result.err).toContain(join('repos', 'acme__widget', 'trommel.config.json'));
+    expect(result.err).toContain('exited with');
     expect(existsSync(summaryPath(s))).toBe(false);
   });
 
@@ -158,7 +161,7 @@ describe('golden fetch, update and check', () => {
     await fetched(s);
     const result = await update(s);
     expect(result.code).toBe(2);
-    expect(result.err).toContain('trommel.config.json');
+    expect(result.err).toContain(join('repos', 'acme__widget', 'trommel.config.json'));
     expect(result.err).toContain('exclude');
     expect(existsSync(summaryPath(s))).toBe(false);
   });
@@ -188,6 +191,63 @@ describe('golden fetch, update and check', () => {
   });
 });
 
+
+describe('golden robustness', () => {
+  it('reports a malformed committed summary as drift and still reports the other pins', async () => {
+    const s = setup();
+    await fetched(s);
+    await update(s);
+    writeFileSync(summaryPath(s), '<<<<<<< HEAD\n{}\n=======\n');
+    const result = await check(s);
+    expect(result.code).toBe(1);
+    expect(result.out).toContain('differs');
+    expect(result.out).toContain('run update');
+    writeFileSync(summaryPath(s), '{"repo":"acme/widget"}');
+    expect((await check(s)).code).toBe(1);
+  });
+
+  it('exits 2 when two workspace members share a name', async () => {
+    const s = setup({
+      ...FILES,
+      'package.json': '{"name":"widget","workspaces":["packages/*"]}\n',
+      'packages/one/package.json': '{"name":"same"}\n',
+      'packages/two/package.json': '{"name":"same"}\n',
+    });
+    await fetched(s);
+    const result = await update(s);
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('acme/widget');
+    expect(existsSync(summaryPath(s))).toBe(false);
+  });
+
+  it('fails fast on a bad project before building anything', async () => {
+    const s = setup(FILES, '{"version":1,"projects":[{"name":"d","runner":"vitest","include":["a"]}]}\n');
+    await fetched(s);
+    const result = await update(s);
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('exclude');
+    expect(result.err).not.toContain('exited with');
+  });
+});
+
+describe('golden as a program', () => {
+  const entry = join(fileURLToPath(new URL('../src', import.meta.url)), 'main.ts');
+  const spawn = (file: string) => spawnSync(process.execPath, [file], { encoding: 'utf8' });
+
+  it('runs when executed directly', () => {
+    const result = spawn(entry);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('usage');
+  });
+
+  it('runs when executed through a link to its directory', () => {
+    const link = join(scratch(), 'link');
+    symlinkSync(join(entry, '..'), link, 'junction');
+    const result = spawn(join(link, 'main.ts'));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('usage');
+  });
+});
 
 describe('report', () => {
   const finding = (file: string, specifier: string): Disagreement => ({ check: 'imports', file, line: 3, specifier, detail: 'missing' });

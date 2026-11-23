@@ -9,6 +9,7 @@ import { GitVfs, lexImportsFromBytes, dialectOf, lsTree, readBlobs, TreeIndex } 
 import { applyAccepted } from './accepted.ts';
 import type { Accepted, Applied } from './accepted.ts';
 import { buildGolden } from './build.ts';
+import type { Built } from './build.ts';
 import { checkConfigs, checkImports, checkPackages, checkResolution, checkTests, evidenceOf, pickFiles } from './check.ts';
 import type { Disagreement } from './check.ts';
 import { GlobError, globMatcher } from './oracle/glob.ts';
@@ -57,19 +58,30 @@ export function sortFindings(found: readonly Disagreement[]): Disagreement[] {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
+interface Planned {
+  readonly root: string;
+  readonly inside: readonly ((path: string) => boolean)[];
+  readonly outside: readonly ((path: string) => boolean)[];
+}
+
 /**
- * The files the golden config's patterns match (check 5): for each project Trommel plans, the tree's
- * files below its `root` whose path relative to it matches some `include` and no `exclude`. Every
- * project must name both, so the check never relies on a default it did not read.
+ * The projects of the golden config that Trommel plans, read before anything is built so that a bad
+ * config fails fast. Every project must name `include` and `exclude`, so check 5 never relies on a
+ * default it did not read.
  */
-function matchedTests(pin: Pin, configPath: string, config: Uint8Array, files: readonly string[]): string[] {
+function plannedProjects(pin: Pin, configPath: string, config: Uint8Array): Planned[] {
   const where = `${pin.name}: ${configPath}`;
-  const parsed: unknown = JSON.parse(new TextDecoder().decode(config));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(config));
+  } catch (error) {
+    throw new SetupError(`${where}: not valid JSON (${(error as Error).message})`);
+  }
   const projects = isRecord(parsed) ? parsed['projects'] : undefined;
   if (!Array.isArray(projects) || projects.length === 0) {
     throw new SetupError(`${where}: needs a "projects" array whose every project names include and exclude`);
   }
-  const matched = new Set<string>();
+  const planned: Planned[] = [];
   projects.forEach((project: unknown, i) => {
     const entry = isRecord(project) ? project : {};
     const name = typeof entry['name'] === 'string' ? entry['name'] : `projects[${i}]`;
@@ -82,8 +94,15 @@ function matchedTests(pin: Pin, configPath: string, config: Uint8Array, files: r
       return;
     }
     const root = (typeof entry['root'] === 'string' ? entry['root'] : '').replace(/\/+$/, '');
-    const inside = include.map((pattern) => globMatcher(pattern));
-    const outside = exclude.map((pattern) => globMatcher(pattern));
+    planned.push({ root, inside: include.map((pattern) => globMatcher(pattern)), outside: exclude.map((pattern) => globMatcher(pattern)) });
+  });
+  return planned;
+}
+
+/** The tree's files each planned project's patterns match (check 5): below its `root`, some `include` and no `exclude`. */
+function matchedTests(planned: readonly Planned[], files: readonly string[]): string[] {
+  const matched = new Set<string>();
+  for (const { root, inside, outside } of planned) {
     for (const file of files) {
       if (root !== '' && !file.startsWith(`${root}/`)) {
         continue;
@@ -93,7 +112,7 @@ function matchedTests(pin: Pin, configPath: string, config: Uint8Array, files: r
         matched.add(file);
       }
     }
-  });
+  }
   return [...matched].sort(compare);
 }
 
@@ -105,14 +124,19 @@ export async function analyzePin(pin: Pin, repoDir: string, config: Uint8Array, 
     if (error instanceof TreeError || error instanceof WorkspaceError || error instanceof GlobError) {
       throw new SetupError(`${pin.name}: ${error.message}`);
     }
-    throw error;
+    if (error instanceof SetupError) {
+      throw error;
+    }
+    // Anything else (git failing on a corrupt cache, say) is a setup problem too: exit 1 means drift only.
+    throw new SetupError(`${pin.name}: ${(error as Error).message}`);
   }
 }
 
 async function analyze(pin: Pin, repoDir: string, config: Uint8Array, configPath: string, accepted: readonly Accepted[]): Promise<PinResult> {
+  const planned = plannedProjects(pin, configPath, config);
   const golden = await goldenCommit(repoDir, pin, config);
   const scratch = mkdtempSync(join(tmpdir(), 'golden-scratch-'));
-  let built;
+  let built: Built;
   try {
     built = await buildGolden(repoDir, golden.commit, scratch);
   } catch (error) {
@@ -158,7 +182,7 @@ async function analyze(pin: Pin, repoDir: string, config: Uint8Array, configPath
       ...checkPackages(path, scan, landings, map),
     );
   }
-  found.push(...checkTests(matchedTests(pin, configPath, config, vfs.files()), map));
+  found.push(...checkTests(matchedTests(planned, vfs.files()), map));
 
   const sorted = sortFindings(found);
   const applied = applyAccepted(sorted, accepted);
