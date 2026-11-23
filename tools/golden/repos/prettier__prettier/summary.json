@@ -59,7 +59,7 @@
     "createRequireSites": 22,
     "fileLinks": 0,
     "globBars": 0,
-    "shadowedWorkspaces": 0,
+    "shadowedWorkspaces": 1,
     "unlexedImports": 6
   },
   "repo": "prettier/prettier",
