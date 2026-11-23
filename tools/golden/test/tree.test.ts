@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Pin } from '../src/pins.ts';
-import { fetchPin, goldenCommit, TreeError } from '../src/tree.ts';
+import { fetchPin, goldenCommit, TreeError, verifyPin } from '../src/tree.ts';
 import { makeRepo, removeDir } from './repo.ts';
 
 const made: string[] = [];
@@ -108,5 +108,16 @@ describe('goldenCommit', () => {
     const error = await goldenCommit(dir, pin, CONFIG).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(TreeError);
     expect((error as Error).message).toContain('acme/widget');
+  });
+});
+
+describe('verifyPin', () => {
+  it('gives the directory of a cache that holds the pin, and null for none or another tree', async () => {
+    const { clones, cache, pin } = fixture();
+    expect(await verifyPin(pin, cache)).toBeNull();
+    await fetchPin(pin, cache, clones);
+    expect(await verifyPin(pin, cache)).toBe(join(cache, 'acme__widget'));
+    expect(await verifyPin({ ...pin, tree: 'f'.repeat(40) }, cache)).toBeNull();
+    expect(existsSync(join(cache, 'acme__widget'))).toBe(true);
   });
 });
