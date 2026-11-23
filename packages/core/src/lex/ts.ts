@@ -946,6 +946,29 @@ function recognize(s: Scanner): ImportRecord[] {
   const isImportMetaUrl = (k: number): boolean =>
     isIdent(k, 'import') && isPunct(k + 1, '.') && isIdent(k + 2, 'meta') && isPunct(k + 3, '.') && isIdent(k + 4, 'url');
 
+  /** `new URL(…, import.meta.url)` whose open paren is `open`: is the second top-level argument exactly `import.meta.url`? */
+  const isModuleRelativeUrl = (open: number): boolean => {
+    const close = matchingParen(open);
+    if (close < 0) {
+      return false;
+    }
+    let depth = 0;
+    for (let k = open + 1; k < close; k = after(k)) {
+      if (kinds[k] !== T_PUNCT) {
+        continue;
+      }
+      const t = texts[k];
+      if (t === '(' || t === '[' || t === '{') {
+        depth++;
+      } else if (t === ')' || t === ']' || t === '}') {
+        depth--;
+      } else if (t === ',' && depth === 0) {
+        return isImportMetaUrl(k + 1) && (k + 6 === close || (isPunct(k + 6, ',') && k + 7 === close));
+      }
+    }
+    return false;
+  };
+
   /** Index of the first token of `createRequire`'s receiver (`m.createRequire`), or of the word itself. */
   const receiverStart = (i: number): number => (afterDot(i) && isIdent(i - 2) ? i - 2 : i);
   /** The name `X` of `const|let|var X = createRequire(…)`, with `createRequire` at `i`, or -1 (at the name's token). */
@@ -1102,6 +1125,8 @@ function recognize(s: Scanner): ImportRecord[] {
           const next = after(arg);
           if (arg < n && (kinds[arg] === T_STRING || kinds[arg] === T_TEMPLATE || kinds[arg] === T_TEMPLATE_SUBST) && isPunct(next, ',') && isImportMetaUrl(next + 1)) {
             push('url', i, kinds[arg] === T_TEMPLATE_SUBST ? null : arg);
+          } else if (isModuleRelativeUrl(i + 2)) {
+            push('url', i, null); // a computed path: it may load any file
           }
         }
         break;

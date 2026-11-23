@@ -1154,3 +1154,19 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - Lint and typecheck are clean.
 - **Not done.**
   - **A coarse record where a precise one is possible.** A `createRequire` result held in a typed binding (`const r: NodeRequire = createRequire(…)`), a destructuring or a re-export gives a non-literal record and its calls give none: the file is uncertain, which is safe. Names are file-wide, so a same-named parameter or property reads as a call to `require`.
+
+## 42. A module-relative URL with a computed path is a non-literal record (2026-11-23)
+
+- **Context.** The check of golden graphs (HANDOFF §8) found a missed import in prettier, at `eslint.config.js:16` and `website/scripts/update-stable-docs.mjs:49`. `new URL(x, import.meta.url)`, where the first argument is an identifier or any other non-literal, gave no record and no uncertainty. The lexer's `new` branch recorded `new URL(…)` only when the first argument was a string or a template, so a file that loads a module-relative file computed at runtime read as having no such dependency, and a test reaching it could be skipped when the loaded file changed.
+- **Decision.** In `recognize` (`lex/ts.ts`), a `new URL(<first>, import.meta.url)` whose first argument is neither a string literal nor a template gives a `url` record with a `null` specifier, so the file is uncertain (uncertainty means run).
+  - **The second top-level argument must be exactly `import.meta.url`** (a trailing comma is allowed). The comma that ends the first argument is the first one at the call's own depth, so `f(1, 2)`, `[1, 2]` and `{ a, b }` inside the first argument do not end it, and a template's interpolation is skipped.
+  - **The literal cases are unchanged:** a string gives its specifier, a template without substitutions gives its text, and a template with substitutions already gave a `null` record.
+  - **No record** for `new URL(x)` and `new URL(x, base)`: they are not module-relative loads.
+  - **The engine stays `trommel-static-4`** (entry 26's rule). A map from the older builder lacks only an uncertainty that was missing anyway, so planning from it is no less safe than before. Neither golden hash moved: `lex/golden.test.ts` changed only by the new line in `glob.ts`, and `graph/golden.test.ts` and `smap/golden.test.ts` pass unchanged.
+- **Evidence.**
+  - **Tests.** 6 new: 4 in `lexer.test.ts` (a computed path; the argument's own nesting depth; the literal cases; no record for one argument or another base), one line in the `glob.ts` fixture (line 12, `new URL(file, import.meta.url)`, expected `url` with a `null` specifier), and one in `static.test.ts` where such a file is in `map.uncertain`. Before the fix 4 failed (the two lexer tests of the non-literal case, the fixture and the builder test). 1,250 pass on Windows 11; lint and typecheck are clean.
+  - **A hand mutant** that made the non-literal branch push nothing fails those 4 tests, and only them.
+  - **This repository's last 70 non-merge commits** (`graph --rev <c>^`, then `plan --mode shadow --static --head <c>`), planned by this branch before and after the change, are identical in the tests that would run (`run` minus `wouldSkip`), the affected tests, the forced tests, the escalations and the uncertain files on all 70: 629 test-file runs of 3,284. This repository has no computed `new URL(x, import.meta.url)`. Against `main`'s CLI, 14 commits differ, all by entry 41's `createRequire` change (`tools/golden/src/summary.ts` and `summary.test.ts` hold a call through a `createRequire` result with a non-literal argument), not by this one.
+- **Not done.**
+  - **A coarse record where a precise one is possible.** `new URL(path.join('a', 'b.json'), import.meta.url)` and a constant held in a variable are not resolved: the file is uncertain, which is safe.
+  - **Not yet seen in CI.**
