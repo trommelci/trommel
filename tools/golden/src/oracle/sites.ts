@@ -116,6 +116,9 @@ export const importSites =(path: string, text: string): SiteScan => {
   };
 
   const readCall = (node: ts.CallExpression): void => {
+    // With no argument nothing is loaded: require() and its kin throw, and import() is a syntax error.
+    // A spread counts as an argument, so require(...names) is still a non-literal load.
+    if (node.arguments.length === 0) return;
     const callee = node.expression;
     const first = node.arguments[0];
     if (callee.kind === ts.SyntaxKind.ImportKeyword) { add(node, 'dynamic', literalOf(first)); return; }
