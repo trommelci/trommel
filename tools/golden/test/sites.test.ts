@@ -87,6 +87,13 @@ describe('importSites', () => {
     ).toEqual([['require', null]]);
   });
 
+  it('still reads the sites inside a call with no arguments', () => {
+    expect(kinds("require('dotenv').config();\n(await import('./x')).default();", 'a.mjs')).toEqual([
+      ['require', 'dotenv'],
+      ['dynamic', './x'],
+    ]);
+  });
+
   it('takes the first argument when import and require.resolve carry options', () => {
     expect(kinds("import('./x', { with: { type: 'json' } });\nrequire.resolve('y', { paths: [] });")).toEqual([
       ['dynamic', './x'],

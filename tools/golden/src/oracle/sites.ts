@@ -116,8 +116,10 @@ export const importSites =(path: string, text: string): SiteScan => {
   };
 
   const readCall = (node: ts.CallExpression): void => {
-    // With no argument nothing is loaded: require() and its kin throw, and import() is a syntax error.
-    // A spread counts as an argument, so require(...names) is still a non-literal load.
+    // With no argument nothing is loaded: require() and its kin throw, import() is a syntax error, and
+    // import.meta.resolve() resolves no repository file, since Node looks up the bare name "undefined".
+    // A spread counts as an argument, so require(...names) is still a non-literal load. The walk still
+    // descends into the call, so require('x').config() keeps its inner site.
     if (node.arguments.length === 0) return;
     const callee = node.expression;
     const first = node.arguments[0];
