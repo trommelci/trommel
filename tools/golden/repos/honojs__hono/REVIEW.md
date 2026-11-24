@@ -97,7 +97,7 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 | 11 | `f:adapters/aws-lambda/src/conninfo.test.ts` | `g:workspaces` | 1 | right | Line 1 imports `hono`. A bare name is looked up in the workspace map, so the map's set of names is evidence. |
 | 12 | `f:adapters/aws-lambda/test/index.test.ts` | `g:inputs.global` | 4 | right | A test of `@hono/aws-lambda` (the default include under `adapters/aws-lambda`). Every test depends on the global inputs. |
 | 13 | `f:adapters/aws-lambda/test/stream-backpressure.test.ts` | `u:adapters/aws-lambda/test/stream-backpressure.test.ts` | 1 | right | Line 2 imports `hono`. It goes through the workspace link to the root, whose `exports["."]` names only `./dist/index.js` and `./dist/cjs/index.js`, build output that is not in git. |
-| 14 | `f:adapters/bun/src/ssg.ts` | `f:dist/cjs/helper/ssg/index.js` | 1 | right | Line 2 imports `hono/ssg`. The root's `exports["./ssg"]` names `./dist/cjs/helper/ssg/index.js` for `require`; it is absent (⊥), so the file is uncertain. Line 3 is `import type`. |
+| 14 | `f:adapters/bun/src/ssg.ts` | `f:dist/cjs/helper/ssg/index.js` | 1 | right | Line 2 imports `hono/ssg`. The root's `exports["./ssg"]` names `./dist/helper/ssg/index.js` for `import` and `./dist/cjs/helper/ssg/index.js` for `require`. The resolver takes the targets of every condition but `types`, since the runner decides which applies, so both are probed and both edges are in the map; the sample holds the `require` one. Both are absent (⊥), so the file is uncertain. Line 3 is `import type`. |
 | 15 | `f:adapters/cloudflare-workers/src/websocket.test.ts` | `u:adapters/cloudflare-workers/src/websocket.test.ts` | 1 | right | Line 1 imports `hono`, as in 13. |
 | 16 | `f:adapters/cloudflare-workers/src/websocket.ts` | `c:adapters/cloudflare-workers/src` | 1 | right | Every lexed file links its own directory's config hub. Line 1's bare `hono/ws` reads the same hub for `paths`. |
 | 17 | `f:adapters/cloudflare-workers/src/websocket.ts` | `u:adapters/cloudflare-workers/src/websocket.ts` | 1 | right | Line 1 imports `hono/ws`. `exports["./ws"]` names only `dist/` files. |
@@ -250,7 +250,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
    - `package.json` and the 13 `**/{vite,vitest}.config.*` files are inputs of every test. Of the 13, `adapters/bun/vite.config.ts` configures no Vitest run, the root `vite.config.ts` has no `test` block, and each other adapter's config configures only its own tests.
    - A version bump in the root `package.json` reruns every test (HANDOFF §11).
    - The configs carry their packages to every test too. Through the eight adapter configs, every test reaches `vite-plus`'s name node (sample 90), which changes when any copy of `vite-plus` or any package that depends on it changes (HANDOFF §11). Each such change reruns all 147.
-   - A golden config cannot narrow these: `rulesOf` adds the defaults to the config's own.
+   - A golden config cannot narrow these: `rulesOf` (`packages/cli/src/config.ts`) adds the defaults to the config's own.
 5. **A file depends on its whole nearest `package.json`.**
    - A version bump in an adapter's `package.json` reruns all of that adapter's tests.
    - Today that adds 2 tests beyond item 1, the two `@hono/cloudflare-workers` tests it does not force.
@@ -298,7 +298,8 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
   - `build/jsx-types.test.ts:12` runs tsc on `build/fixtures/jsx-types/tsconfig.json` (the URL at line 7). tsc reads `index.tsx` beside it, and the declarations of `hono/jsx` in `dist/types`, built from `src/jsx`. The map has the URL's edge to the tsconfig only.
   - `build/declaration-emit.test.ts` does the same with its fixture and `dist/types`. It reaches every file (Precision costs, item 3) and always runs.
 - **Why not blocking M1:** a path handed to a tool at run time is none of the import kinds the engine models. Like a fixture read through `fs`, what static analysis cannot see by design does not block M1 (spec §2): each such skip is an unproven would-skip, and M2's records close it.
+- **Live today:** on hono these three would-skips are live and unproven. None of the three tests reaches an uncertain file, so nothing forces them. vuejs/core's e2e and typescript-eslint's integration-tests differ: every test there reaches an uncertain file, so uncertainty hides their would-skips.
 - **Worth knowing:** DECISIONS 29's backstop does not catch these on hono.
   - `build/declaration-emit.test.ts:11` makes every file a node that one test reaches, and its glob `g:glob:**` matches every added file, so no changed or added file is ever unreached.
   - Without that line, an edit to `runtime-tests/workerd/index.ts`, which no other test reaches, would be an unmapped input and escalate the root package.
-- **Status:** not blocking M1 (spec §2); M2's records close it.
+- **Status:** not blocking M1 (spec §2): static analysis cannot see it by design; labelled unproven; M2's records close it
