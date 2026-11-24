@@ -72,7 +72,10 @@ The tree has exactly 154 files that the include matches, and the exclude removes
 
 **Names under `@excalidraw/` that no alias matches.** `@excalidraw/mermaid-to-excalidraw` (6 sites) and `@excalidraw/random-username` (2) are installed packages (`yarn.lock:1484`, `:1498` and `:1503`). No alias and no `paths` entry matches them, so Vite and Trommel both take the package. Trommel's edge is to its `p:` node.
 
-**The root `tsconfig.json`'s two extra `paths`,** `@excalidraw/excalidraw/common/*` → `packages/common/src/*` and `@excalidraw/excalidraw/element/*` → `packages/element/src/*`, have no alias. Vite would send `@excalidraw/excalidraw/common/x` to `packages/excalidraw/common/x`, which does not exist. No file imports either prefix, so no resolution differs on this pin. An import of one from a root-governed file would land in `packages/common/src/` or `packages/element/src/` for Trommel and in `packages/excalidraw/common/` or `packages/excalidraw/element/` for Vite: a mismatch, and unsafe.
+**The root `tsconfig.json`'s two extra `paths`,** `@excalidraw/excalidraw/common/*` → `packages/common/src/*` and `@excalidraw/excalidraw/element/*` → `packages/element/src/*`, have no alias. Vite would send `@excalidraw/excalidraw/common/x` to `packages/excalidraw/common/x`, which does not exist.
+- Three imports use the `element/` prefix, all `import type` in `examples/with-script-in-browser`: `components/ExampleApp.tsx:13-16` (`@excalidraw/excalidraw/element/types`) and `initialData.tsx:1` and `:2` (`…/element/transform`, `…/element/types`). They are not runtime imports, and the root `paths` do not govern them: that package's own `tsconfig.json` has no `paths`.
+- No runtime import, and no import from a file the root `tsconfig.json` governs, uses either prefix (`git grep -n -E "@excalidraw/excalidraw/(common|element)" 2c3dcc0` finds only these three, `packages/excalidraw/README.md` and the root `tsconfig.json` itself). So no resolution differs on this pin.
+- An import of one from a root-governed file would land in `packages/common/src/` or `packages/element/src/` for Trommel and in `packages/excalidraw/common/` or `packages/excalidraw/element/` for Vite: a mismatch, and unsafe.
 
 **The nested configs' aliases.**
 - `excalidraw-app/vite.config.mts` has 12: the root's entries 1 to 11 and 13, with replacements written `../packages/…` from `excalidraw-app`, so the same files. It lacks entries 12 and 14, which have no site anywhere.
@@ -271,7 +274,7 @@ The five counts of spec §6, from `summary.json`'s `patterns`:
 
 | Pattern | Count | Where it falls |
 |---|---|---|
-| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 94 | 87 `.scss` and 7 `.css` imports in 89 files: 79 in `packages/excalidraw`, 4 in `excalidraw-app` and 11 in `dev-docs` and `examples`. 8 of them are in uncertain files, and none is in a test file. Finding 2. |
+| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 94 | 87 `.scss` and 7 `.css` imports: 79 in `packages/excalidraw`, 4 in `excalidraw-app` and 11 in `dev-docs` and `examples`. They are in 89 files: 74, 4 and 11. 8 of the imports, one per file, are in uncertain files, and none is in a test file. Finding 2. |
 | `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: no `package.json` has a `file:` dependency. |
 | `createRequireSites` | 0 | Nowhere: `git grep -w createRequire 2c3dcc0` finds nothing. |
 | `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: excalidraw has no `import.meta.glob`. |
@@ -338,7 +341,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
   - Today every test runs anyway (Uncertain causes).
 - **Why unsafe in general:** a file kind that can import, whose imports are never followed and never flagged (HANDOFF §11). A runner that processes stylesheets loads files that the graph does not link.
 - **The planned fix:** §8.1, "File kinds that can import but are not lexed" (M6, probe 3). The review recommends making the importer uncertain. For stylesheets §8.1 allows following `@import` instead: here uncertainty would add 81 uncertain files, 73 in `packages/excalidraw`, 4 in `excalidraw-app` and 4 in `examples`.
-- **Status:** `open`.
+- **Status:** `open`. The status follows M1's fix list, not a live risk on this suite: the foundation review's known gaps are fixed in M1 whether or not the six exercise them (spec §2 and §8.1, Ojas, 2026-11-21).
 
 ### 3. Tests that read repository files at run time
 
