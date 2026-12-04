@@ -482,3 +482,27 @@ describe('determinism', () => {
     expect(() => build({ ...repo, sources: new Map() })).toThrow(/src\/a\.ts/);
   });
 });
+
+describe('createRequire', () => {
+  it('links a test that resolves through createRequire to the package', () => {
+    const lock = JSON.stringify({
+      lockfileVersion: 3,
+      packages: { '': { name: 'app' }, 'node_modules/typescript': { version: '5.0.0', integrity: 'sha512-T' } },
+    });
+    const repo = fakeRepo({
+      'package.json': '{"name":"app"}',
+      'package-lock.json': lock,
+      'test/a.test.ts': "import { createRequire } from 'node:module';\nconst tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc');\n",
+    });
+    const map = build(repo);
+    expect(edgesFrom(map, 'f:test/a.test.ts')['p:npm:node_modules/typescript']).toBe(STATIC);
+    expect(map.uncertain['u:test/a.test.ts']).toBeUndefined();
+  });
+});
+
+describe('module-relative URL', () => {
+  it('a file with new URL(x, import.meta.url) is uncertain', () => {
+    const map = build(fakeRepo({ 'package-lock.json': LOCK, 'src/a.ts': 'const u = new URL(x, import.meta.url);\n' }));
+    expect(map.uncertain['u:src/a.ts']).toBeDefined();
+  });
+});

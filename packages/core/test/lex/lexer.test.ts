@@ -124,3 +124,85 @@ describe('generated programs', () => {
     );
   });
 });
+
+describe('createRequire', () => {
+  const specs = (src: string) => lexImports(src, 'js').imports.map((r) => [r.kind, r.specifier]);
+
+  it('records calls through a bound name (the review probe)', () => {
+    expect(specs("const load = createRequire(import.meta.url);\nload('./x.cjs');\nload.resolve('./y.cjs');")).toEqual([['require', './x.cjs'], ['require-resolve', './y.cjs']]);
+  });
+  it('records a call chained on createRequire (hono, vuejs/core)', () => {
+    expect(specs("createRequire(import.meta.url).resolve('typescript/bin/tsc');")).toEqual([['require-resolve', 'typescript/bin/tsc']]);
+    expect(specs("createRequire(import.meta.url)('../package.json').version;")).toEqual([['require', '../package.json']]);
+  });
+  it('treats module.createRequire and m.createRequire alike', () => {
+    expect(specs("const load = m.createRequire(__filename);\nload('./z');")).toEqual([['require', './z']]);
+  });
+  it('gives a non-literal record for a non-literal call (es-toolkit SDK)', () => {
+    expect(specs('const absRequire = createRequire(p);\nabsRequire(p2).setup();')).toEqual([['require', null]]);
+  });
+  it('gives a non-literal record when the function escapes', () => {
+    expect(specs('const r = createRequire(u);\nuse(r);')).toEqual([['require', null]]);
+    expect(specs('module.exports = createRequire(import.meta.url);')).toEqual([['require', null]]);
+  });
+  it('leaves `const require = createRequire(…)` as it was', () => {
+    expect(specs("const require = createRequire(import.meta.url);\nrequire('./a');")).toEqual([['require', './a']]);
+  });
+  it('ignores an import of createRequire that is never called', () => {
+    expect(specs("import { createRequire } from 'node:module';")).toEqual([['static', 'node:module']]);
+  });
+  it('gives a non-literal record for an exported binding, and keeps literal records for calls in the same file', () => {
+    expect(specs("export const load = createRequire(import.meta.url);\nload('./a');")).toEqual([['require', null], ['require', './a']]);
+    expect(specs("export let load = createRequire(import.meta.url);\nload('./a');")).toEqual([['require', null], ['require', './a']]);
+  });
+  it('follows createRequire imported under another name', () => {
+    const imp = "import { createRequire as cr } from 'node:module';\n";
+    expect(specs(imp + "const load = cr(import.meta.url);\nload('./x.cjs');")).toEqual([['static', 'node:module'], ['require', './x.cjs']]);
+    expect(specs(imp + "cr(import.meta.url).resolve('./y.cjs');")).toEqual([['static', 'node:module'], ['require-resolve', './y.cjs']]);
+  });
+  it('gives a non-literal record for any other reference to createRequire', () => {
+    expect(specs("const cr = createRequire;\ncr(u)('./x');")).toContainEqual(['require', null]);
+    expect(specs('use(createRequire);')).toEqual([['require', null]]);
+    expect(specs('const cr = m.createRequire;')).toEqual([['require', null]]);
+  });
+  it('gives literal records only when the base is import.meta.url, import.meta.filename or __filename', () => {
+    expect(specs("createRequire(import.meta.filename)('./a');")).toEqual([['require', './a']]);
+    expect(specs("createRequire(__filename).resolve('./b');")).toEqual([['require-resolve', './b']]);
+    expect(specs("createRequire(other)('./a');")).toEqual([['require', null]]);
+    expect(specs("const load = createRequire(base);\nload('./c');")).toEqual([['require', null]]);
+    expect(specs("const load = createRequire(base);\nload.resolve('./c');")).toEqual([['require-resolve', null]]);
+    expect(specs("import { createRequire as cr } from 'node:module';\ncr(base)('./a');")).toEqual([['static', 'node:module'], ['require', null]]);
+    expect(specs("const require = createRequire(base);\nrequire('./a');")).toEqual([['require', null]]);
+  });
+});
+
+describe('new URL(…, import.meta.url)', () => {
+  const specs = (src: string) => lexImports(src, 'js').imports.map((r) => [r.kind, r.specifier]);
+
+  it('gives a non-literal record for a computed path (prettier eslint.config.js)', () => {
+    expect(specs('new URL(x, import.meta.url);')).toEqual([['url', null]]);
+    expect(specs("new URL(a + '/b.json', import.meta.url);")).toEqual([['url', null]]);
+  });
+  it('ends the first argument at its own nesting depth', () => {
+    expect(specs('new URL(f(1, 2), import.meta.url);')).toEqual([['url', null]]);
+    expect(specs('new URL(g([1, 2], { a: 1, b: 2 }), import.meta.url);')).toEqual([['url', null]]);
+  });
+  it('is not fooled by a comma inside type arguments', () => {
+    const ts = (src: string) => lexImports(src, 'ts').imports.map((r) => [r.kind, r.specifier]);
+    expect(ts('new URL(f<A, B>(x), import.meta.url);')).toEqual([['url', null]]);
+    expect(ts('new URL(x as Map<A, B>, import.meta.url);')).toEqual([['url', null]]);
+  });
+  it('allows a trailing comma, a line break and a comment between the arguments', () => {
+    expect(specs('new URL(x, import.meta.url,);')).toEqual([['url', null]]);
+    expect(specs('new URL(\n  x, // the path\n  /* base */ import.meta.url,\n);')).toEqual([['url', null]]);
+  });
+  it('keeps the literal cases', () => {
+    expect(specs("new URL('./c.json', import.meta.url);")).toEqual([['url', './c.json']]);
+    expect(specs('new URL(`./c/${x}.json`, import.meta.url);')).toEqual([['url', null]]);
+  });
+  it('gives nothing for a call that is not module-relative', () => {
+    expect(specs('new URL(x);')).toEqual([]);
+    expect(specs('new URL(x, base);')).toEqual([]);
+    expect(specs('new URL(f(1, import.meta.url), base);')).toEqual([]);
+  });
+});
