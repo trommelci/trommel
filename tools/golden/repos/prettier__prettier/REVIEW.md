@@ -408,13 +408,13 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 
 - **What:** `eslint.config.js:16`, `const toPath = (file) => url.fileURLToPath(new URL(file, import.meta.url))`, whose callers pass ESLint globs, and `website/scripts/update-stable-docs.mjs:49`, `return new URL(path, import.meta.url)`, whose callers pass paths that `fs` reads and writes. The lexer recorded `new URL(` only when the first argument began with a string or a template; any other expression gave no record and no uncertainty. The check reported both (check 1, a non-literal site with no record). Three more such sites were in files uncertain for other reasons: `scripts/tools/eslint-plugin-prettier-internal-rules/index.js:23`, `tests/config/browser-prettier/server.js:13` and `website/docusaurus.config.js:20`.
 - **The fix:** a module-relative URL with a computed path is a non-literal record (DECISIONS 42), so both files are uncertain, and the check no longer compares them. prettier's uncertain files rose from 512 to 514, and its tests that reach one stayed at 1,610. The engine stays `trommel-static-4`.
-- **Status:** `fixed in 5261d5c and 00cf6e6`.
+- **Status:** `fixed in 11d7d01 and 49cf54e`.
 
 ### 7. A call with no argument counted as an import site (Task 10's class B, an oracle bug)
 
 - **What:** `tests/format/js/call-expression/no-argument/special-cases.js:1`, `require(/* comment */)`, a format fixture. The oracle counted it as a non-literal site, and the lexer, rightly, as no load (DECISIONS 14): `require()` throws `ERR_INVALID_ARG_TYPE`. No map changed.
 - **The fix:** a call with no argument is no site for the oracle; a spread still counts as an argument.
-- **Status:** `fixed in 5c28774`.
+- **Status:** `fixed in f7da2e2`.
 
 ### 8. Tests that read fixtures, run the CLI or run TypeScript at run time
 

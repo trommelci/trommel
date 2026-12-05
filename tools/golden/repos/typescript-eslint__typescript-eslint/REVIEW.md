@@ -379,7 +379,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 
 - **What:** `packages/ast-spec/src/expression/ImportExpression/fixtures/_error_/no-arguments/fixture.ts:1`, `import();`, a fixture of invalid syntax. The oracle counted it as a non-literal site, and the lexer, rightly, as no load (DECISIONS 14): `import()` with no argument is a syntax error. It was typescript-eslint's one disagreement in Task 10's first update. No map changed.
 - **The fix:** a call with no argument is no site for the oracle; a spread still counts as an argument. The check's sites fell from 2,068 to 2,067.
-- **Status:** `fixed in 5c28774`.
+- **Status:** `fixed in f7da2e2`.
 
 ### 5. Tests that pack, install and lint the packages, or read fixtures, snapshots and docs at run time
 
