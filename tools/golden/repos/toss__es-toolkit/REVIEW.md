@@ -309,7 +309,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **What:** Task 10's first update reported 437 findings of check 4 ("no package edge"): 418 in `benchmarks/performance/*.bench.ts` and 19 in `tests/types/*.spec-d.ts`, such as `benchmarks/performance/Queue.bench.ts:1`, `import { Queue as QueueToolkit } from 'es-toolkit'`, and `tests/types/subpath.spec-d.ts:3`, `import { chunk } from 'es-toolkit/array/chunk'`. Both workspaces declare `"es-toolkit": "workspace:^"`, which `yarn.lock` resolves to `es-toolkit@workspace:.` (line 8541).
 - **Who was wrong:** the oracle. Trommel landed on `src/index.ts`, `src/compat/index.ts` and `src/array/chunk.ts`, the root's `exports` targets, which is right. TypeScript landed nowhere, because the oracle took the root as a workspace member for pnpm only. No map changed.
 - **The fix:** the oracle links the root when any workspace, the root included, declares its name with `workspace:`. The check then compared these imports too: 25,732 resolutions where there were 23,984, and 0 findings.
-- **Status:** `fixed in df3b246`.
+- **Status:** `fixed in 18559be`.
 
 ### 6. A test that builds, packs and installs the package at run time
 
