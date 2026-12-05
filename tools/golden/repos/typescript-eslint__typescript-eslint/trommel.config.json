@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "name": "ast-spec",
+      "runner": "vitest",
+      "root": "packages/ast-spec/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "eslint-plugin",
+      "runner": "vitest",
+      "root": "packages/eslint-plugin/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "eslint-plugin-internal",
+      "runner": "vitest",
+      "root": "packages/eslint-plugin-internal/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "integration-tests",
+      "runner": "vitest",
+      "root": "packages/integration-tests/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "parser",
+      "runner": "vitest",
+      "root": "packages/parser/tests/lib",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "project-service",
+      "runner": "vitest",
+      "root": "packages/project-service/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "rule-schema-to-typescript-types",
+      "runner": "vitest",
+      "root": "packages/rule-schema-to-typescript-types/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "rule-tester",
+      "runner": "vitest",
+      "root": "packages/rule-tester/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "scope-manager",
+      "runner": "vitest",
+      "root": "packages/scope-manager/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "tsconfig-utils",
+      "runner": "vitest",
+      "root": "packages/tsconfig-utils/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "type-utils",
+      "runner": "vitest",
+      "root": "packages/type-utils/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "typescript-eslint",
+      "runner": "vitest",
+      "root": "packages/typescript-eslint/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "typescript-estree",
+      "runner": "vitest",
+      "root": "packages/typescript-estree/tests/lib",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "utils",
+      "runner": "vitest",
+      "root": "packages/utils/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "visitor-keys",
+      "runner": "vitest",
+      "root": "packages/visitor-keys/tests",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "tools",
+      "runner": "vitest",
+      "root": "tools/scripts",
+      "include": ["**/*.test.{ts,cts,mts,tsx,ctsx,mtsx}"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    }
+  ],
+  "inputs": {
+    "global": [
+      "packages/ast-spec/tests/util/setupVitest.mts",
+      "packages/ast-spec/tests/util/custom-matchers/custom-matchers.ts",
+      "packages/integration-tests/tools/pack-packages.ts",
+      "packages/scope-manager/tests/test-utils/serializers/index.ts",
+      "packages/scope-manager/tests/test-utils/custom-matchers/custom-matchers.ts",
+      "packages/type-utils/tests/test-utils/custom-matchers/custom-matchers.ts",
+      "packages/typescript-estree/tests/test-utils/custom-matchers/custom-matchers.ts",
+      "packages/typescript-estree/tests/test-utils/tsgo-backend.mts"
+    ]
+  }
+}

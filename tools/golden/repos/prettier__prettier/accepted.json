@@ -1,0 +1,9 @@
+[
+  {
+    "check": "packages",
+    "file": "scripts/release/run.js",
+    "specifier": "prettier/package.json",
+    "class": "open",
+    "reason": "Trommel resolves prettier/package.json to the repository's own package.json through the root name claim (packages/core/src/resolve/resolver.ts:718-720). Node loads the installed copy instead: the importer's package scope, scripts/release/package.json, has no name, so there is no self-reference, and the node_modules walk reaches node_modules/prettier, which yarn.lock installs as prettier@npm:3.10.1 from the devDependency \"prettier\": \"3.10.1\". So the map has no p: edge for that entry. Planned fix, §8.1: a workspace package shadowed by a nearer installed copy (M6 probe 6) adds the installed copy's p: edge. That fix must also cover Trommel's unconditional root claim (resolver.ts:718-720) for importers outside the root's package scope, where Node does no self-reference and no workspace link exists."
+  }
+]

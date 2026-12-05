@@ -1,0 +1,802 @@
+{
+  "causes": {
+    "<name> is not in pnpm-lock.yaml": 37,
+    "<name> is unresolved (not found)": 46,
+    "<name> is unresolved (virtual module)": 11,
+    "a dynamic import with a non-literal specifier is unresolved (non-literal)": 3
+  },
+  "check": {
+    "accepted": 0,
+    "disagreements": 0,
+    "files": 386,
+    "open": 0,
+    "resolutions": 3151,
+    "sites": 795,
+    "unparsed": 0
+  },
+  "commit": "75ff8e3ea18485589816881c6278bc9783e56602",
+  "config": "e58c37e4b30c43e8ce11770bc7d44778c050620e",
+  "counts": {
+    "edges": {
+      "declared": 161,
+      "dynamic": 0,
+      "static": 4817
+    },
+    "files": 586,
+    "lexed": 458,
+    "nodes": {
+      "c": 112,
+      "d": 22,
+      "f": 608,
+      "g": 6,
+      "p": 1132,
+      "r": 209,
+      "u": 72
+    },
+    "tests": 147,
+    "testsReachingUncertain": 24,
+    "uncertainFiles": 72
+  },
+  "engine": "trommel-static-4",
+  "goldenTree": "3470e395d0f048073645b100ebc5c0d262869239",
+  "map": {
+    "jsonSha256": "3cafd987ded2140de38bbf6ecae5046baefa7fc0e36f8e17f6cbdc64ceda9155",
+    "smapLength": 125132,
+    "smapSha256": "f99eb3a47baa29adc4cedbc6250231c158dbc19eb3f9ed1331c7319507c827d7"
+  },
+  "patterns": {
+    "createRequireSites": 2,
+    "fileLinks": 0,
+    "globBars": 0,
+    "shadowedWorkspaces": 1,
+    "unlexedImports": 0
+  },
+  "repo": "honojs/hono",
+  "sample": [
+    [
+      "c:adapters/aws-lambda",
+      "f:adapters/aws-lambda/tsconfig.json",
+      1
+    ],
+    [
+      "c:adapters/bun",
+      "f:adapters/bun/tsconfig.json",
+      1
+    ],
+    [
+      "c:adapters/netlify",
+      "f:adapters/netlify/package.json",
+      1
+    ],
+    [
+      "c:benchmarks/fetch",
+      "f:benchmarks/fetch/package.json",
+      1
+    ],
+    [
+      "c:benchmarks/jsx-dom",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:benchmarks/jsx/src",
+      "f:benchmarks/jsx/tsconfig.json",
+      1
+    ],
+    [
+      "c:src",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:src/helper/accepts",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:src/middleware/context-storage",
+      "f:package.json",
+      1
+    ],
+    [
+      "c:src/router/pattern-router",
+      "f:package.json",
+      1
+    ],
+    [
+      "f:adapters/aws-lambda/src/conninfo.test.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:adapters/aws-lambda/test/index.test.ts",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:adapters/aws-lambda/test/stream-backpressure.test.ts",
+      "u:adapters/aws-lambda/test/stream-backpressure.test.ts",
+      1
+    ],
+    [
+      "f:adapters/bun/src/ssg.ts",
+      "f:dist/cjs/helper/ssg/index.js",
+      1
+    ],
+    [
+      "f:adapters/cloudflare-workers/src/websocket.test.ts",
+      "u:adapters/cloudflare-workers/src/websocket.test.ts",
+      1
+    ],
+    [
+      "f:adapters/cloudflare-workers/src/websocket.ts",
+      "c:adapters/cloudflare-workers/src",
+      1
+    ],
+    [
+      "f:adapters/cloudflare-workers/src/websocket.ts",
+      "u:adapters/cloudflare-workers/src/websocket.ts",
+      1
+    ],
+    [
+      "f:adapters/lambda-edge/src/conninfo.test.ts",
+      "c:adapters/lambda-edge/src",
+      1
+    ],
+    [
+      "f:adapters/lambda-edge/src/handler.test.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:adapters/vercel/src/handler.test.ts",
+      "u:adapters/vercel/src/handler.test.ts",
+      1
+    ],
+    [
+      "f:adapters/vercel/vite.config.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:benchmarks/fetch/bench.mts",
+      "f:src/helper/conninfo/index.ts",
+      1
+    ],
+    [
+      "f:benchmarks/fetch/bench.mts",
+      "f:src/utils/stream.ts",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/benchmark.ts",
+      "p:npm:node_modules/node-html-parser",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/nano.ts",
+      "p:npm:node_modules/nano-jsx",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/nano.ts",
+      "u:benchmarks/jsx/src/nano.ts",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/react-jsx/benchmark.ts",
+      "d:benchmarks/jsx/__mocks__",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/react-jsx/benchmark.ts",
+      "u:benchmarks/jsx/src/react-jsx/benchmark.ts",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/react-jsx/preact.ts",
+      "p:npm:node_modules/preact-render-to-string",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/react.ts",
+      "p:npm:node_modules/react",
+      1
+    ],
+    [
+      "f:benchmarks/routers-deno/src/bench.mts",
+      "c:benchmarks/routers-deno/src",
+      1
+    ],
+    [
+      "f:benchmarks/routers-deno/src/koa-tree-router.mts",
+      "u:benchmarks/routers-deno/src/koa-tree-router.mts",
+      1
+    ],
+    [
+      "f:benchmarks/routers/src/bench.mts",
+      "f:package.json",
+      1
+    ],
+    [
+      "f:benchmarks/routers/src/koa-router.mts",
+      "d:benchmarks/routers/__mocks__",
+      1
+    ],
+    [
+      "f:benchmarks/routers/src/koa-router.mts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:build/declaration-emit.test.ts",
+      "f:adapters/service-worker/src/types.ts",
+      1
+    ],
+    [
+      "f:build/declaration-emit.test.ts",
+      "f:benchmarks/jsx/src/page.tsx",
+      1
+    ],
+    [
+      "f:build/declaration-emit.test.ts",
+      "f:src/http-exception.test.ts",
+      1
+    ],
+    [
+      "f:build/declaration-emit.test.ts",
+      "f:src/jsx/dom/server.ts",
+      1
+    ],
+    [
+      "f:build/dts-plugins.ts",
+      "p:npm:node_modules/rolldown",
+      1
+    ],
+    [
+      "f:build/fixtures/declaration-emit/index.ts",
+      "f:dist/helper/testing/index.js",
+      1
+    ],
+    [
+      "f:perf-measures/type-check/client.ts",
+      "r:src/client",
+      1
+    ],
+    [
+      "f:runtime-tests/deno-jsx/jsx.test.tsx",
+      "p:npm:node_modules/@std/assert",
+      1
+    ],
+    [
+      "f:runtime-tests/deno/middleware.test.tsx",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:runtime-tests/deno/middleware.test.tsx",
+      "u:runtime-tests/deno/middleware.test.tsx",
+      1
+    ],
+    [
+      "f:runtime-tests/deno/stream.test.ts",
+      "u:runtime-tests/deno/stream.test.ts",
+      1
+    ],
+    [
+      "f:runtime-tests/node/vitest.config.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:src/adapter/aws-lambda/types.ts",
+      "c:src/adapter/aws-lambda",
+      1
+    ],
+    [
+      "f:src/adapter/service-worker/handler.ts",
+      "c:src/adapter/service-worker",
+      1
+    ],
+    [
+      "f:src/client/client.test.ts",
+      "p:npm:node_modules/vitest",
+      1
+    ],
+    [
+      "f:src/client/types.test.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:src/client/utils.test.ts",
+      "p:npm:node_modules/msw",
+      1
+    ],
+    [
+      "f:src/helper/ssg/ssg.ts",
+      "r:src/utils/mime",
+      1
+    ],
+    [
+      "f:src/helper/streaming/sse.test.tsx",
+      "c:src/helper/streaming",
+      1
+    ],
+    [
+      "f:src/helper/streaming/stream.ts",
+      "r:src/utils/stream",
+      1
+    ],
+    [
+      "f:src/http-exception.ts",
+      "c:src",
+      1
+    ],
+    [
+      "f:src/jsx/dom/context.test.tsx",
+      "p:npm:node_modules/jsdom",
+      1
+    ],
+    [
+      "f:src/jsx/index.test.tsx",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:src/jsx/intrinsic-element/components.test.tsx",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:src/middleware/bearer-auth/index.test.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:src/middleware/context-storage/index.test.ts",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:src/middleware/ip-restriction/index.ts",
+      "r:src/utils/ipaddr",
+      1
+    ],
+    [
+      "f:src/middleware/jwk/index.test.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:src/middleware/jwt/index.ts",
+      "r:src/middleware/jwt/jwt",
+      1
+    ],
+    [
+      "f:src/middleware/logger/index.test.ts",
+      "r:src/hono",
+      1
+    ],
+    [
+      "f:src/middleware/method-override/index.test.ts",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:src/middleware/request-id/index.test.ts",
+      "r:src/middleware/request-id",
+      1
+    ],
+    [
+      "f:src/middleware/secure-headers/index.test.ts",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:src/router/linear-router/router.ts",
+      "r:src/utils/url",
+      1
+    ],
+    [
+      "f:src/router/reg-exp-router/index.ts",
+      "c:src/router/reg-exp-router",
+      1
+    ],
+    [
+      "f:src/types.test.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:src/utils/jwt/jwa.ts",
+      "c:src/utils/jwt",
+      1
+    ],
+    [
+      "f:src/utils/jwt/jws.ts",
+      "r:src/utils/encode",
+      1
+    ],
+    [
+      "g:inputs.global",
+      "f:adapters/bun/vite.config.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:adapters/cloudflare-workers/vite.config.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:adapters/lambda-edge/vite.config.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:adapters/service-worker/vite.config.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:adapters/vercel/vite.config.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:runtime-tests/node/vitest.config.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:runtime-tests/workerd/vitest.config.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:vite.config.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:vitest.config.ts",
+      4
+    ],
+    [
+      "p:pnpm:@bytecodealliance/jco-transpile@0.14.0",
+      "p:pnpm:binaryen@130.0.0",
+      1
+    ],
+    [
+      "p:pnpm:@inquirer/editor@5.3.3(@types/node@24.13.6)",
+      "p:pnpm:@types/node@24.13.6",
+      1
+    ],
+    [
+      "p:pnpm:@vitest/browser@5.0.1(@voidzero-dev/vite-plus-core@1.0.0(@types/node@24.13.6)(esbuild@0.27.7)(publint@0.3.15)(typescript@6.0.3))(msw@2.15.0(@types/node@24.13.6)(typescript@6.0.3))(vitest@5.0.1)",
+      "p:pnpm:vitest@5.0.1(@types/node@24.13.6)(@vitest/browser-preview@5.0.1)(@vitest/coverage-v8@5.0.1)(@vitest/ui@5.0.1)(jsdom@22.1.0(supports-color@10.2.2))(msw@2.15.0(@types/node@24.13.6)(typescript@6.0.3))(vite@8.3.0(@types/node@24.13.6)(esbuild@0.27.7))",
+      1
+    ],
+    [
+      "p:pnpm:clipboardy@5.3.2",
+      "p:pnpm:is-wsl@3.1.1",
+      1
+    ],
+    [
+      "p:pnpm:esbuild@0.27.7",
+      "p:pnpm:@esbuild/freebsd-arm64@0.27.7",
+      1
+    ],
+    [
+      "p:pnpm:listr-update-renderer@0.5.0(listr@0.14.3)",
+      "p:pnpm:listr@0.14.3",
+      1
+    ],
+    [
+      "p:pnpm:tough-cookie@4.1.4",
+      "p:pnpm:psl@1.15.0",
+      1
+    ],
+    [
+      "p:pnpm:vite-plus@*",
+      "p:pnpm:vite-plus@1.0.0(@types/node@24.13.6)(@vitest/coverage-v8@5.0.1)(@vitest/ui@5.0.1)(esbuild@0.27.7)(jsdom@22.1.0(supports-color@10.2.2))(msw@2.15.0(@types/node@24.13.6)(typescript@6.0.3))(publint@0.3.15)(typescript@6.0.3)",
+      1
+    ],
+    [
+      "p:pnpm:vite@5.4.21(@types/node@24.13.6)(lightningcss@1.33.0)",
+      "p:pnpm:esbuild@0.21.5",
+      1
+    ],
+    [
+      "r:adapters/cloudflare-workers/src/utils",
+      "f:adapters/cloudflare-workers/src/utils.ts",
+      1
+    ],
+    [
+      "r:benchmarks/jsx/src/nano",
+      "f:benchmarks/jsx/src/nano.ts",
+      1
+    ],
+    [
+      "r:build/dts-plugins",
+      "f:build/dts-plugins.ts",
+      1
+    ],
+    [
+      "r:src/adapter/bun/ssg",
+      "f:src/adapter/bun/ssg.ts",
+      1
+    ],
+    [
+      "r:src/helper/ssg",
+      "f:src/helper/ssg/index.ts",
+      1
+    ],
+    [
+      "r:src/jsx/dom/context",
+      "f:src/jsx/dom/context.ts",
+      1
+    ],
+    [
+      "r:src/jsx/dom/jsx-dev-runtime",
+      "f:src/jsx/dom/jsx-dev-runtime.ts",
+      1
+    ],
+    [
+      "r:src/jsx/dom/server",
+      "f:src/jsx/dom/server.ts",
+      1
+    ],
+    [
+      "r:src/router/utils",
+      "f:src/router/utils.ts",
+      1
+    ]
+  ],
+  "testsSha256": "4da6e5181a5b6cd3f41cf77ac2606494b7f74fdf0f656477aad2316a3fe1e5ce",
+  "tree": "8b92624c4bf568f56ebf8b4532458432b40f7e6b",
+  "uncertain": {
+    "u:adapters/aws-lambda/src/conninfo.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/aws-lambda/src/handler.test.ts": [
+      "line 1: hono is unresolved (not found)",
+      "line 2: hono/body-limit is unresolved (not found)",
+      "line 3: hono/cookie is unresolved (not found)"
+    ],
+    "u:adapters/aws-lambda/src/handler.ts": [
+      "line 4: hono/utils/encode is unresolved (not found)"
+    ],
+    "u:adapters/aws-lambda/test/index.test.ts": [
+      "line 2: hono is unresolved (not found)",
+      "line 3: hono/basic-auth is unresolved (not found)",
+      "line 4: hono/cookie is unresolved (not found)",
+      "line 5: hono/streaming is unresolved (not found)"
+    ],
+    "u:adapters/aws-lambda/test/stream-backpressure.test.ts": [
+      "line 2: hono is unresolved (not found)"
+    ],
+    "u:adapters/aws-lambda/test/stream.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/bun/src/conninfo.test.ts": [
+      "line 1: bun:test is unresolved (virtual module)",
+      "line 2: hono is unresolved (not found)"
+    ],
+    "u:adapters/bun/src/serve-static.ts": [
+      "line 4: hono/serve-static is unresolved (not found)"
+    ],
+    "u:adapters/bun/src/server.test.ts": [
+      "line 1: bun:test is unresolved (virtual module)",
+      "line 2: hono is unresolved (not found)"
+    ],
+    "u:adapters/bun/src/ssg.ts": [
+      "line 2: hono/ssg is unresolved (not found)"
+    ],
+    "u:adapters/bun/src/websocket.test.ts": [
+      "line 1: bun:test is unresolved (virtual module)",
+      "line 2: hono is unresolved (not found)"
+    ],
+    "u:adapters/bun/src/websocket.ts": [
+      "line 2: hono/ws is unresolved (not found)"
+    ],
+    "u:adapters/bun/test/index.test.ts": [
+      "line 1: bun:test is unresolved (virtual module)",
+      "line 4: hono is unresolved (not found)"
+    ],
+    "u:adapters/cloudflare-workers/src/conninfo.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/cloudflare-workers/src/serve-static.test.ts": [
+      "line 2: hono is unresolved (not found)"
+    ],
+    "u:adapters/cloudflare-workers/src/serve-static.ts": [
+      "line 1: hono/serve-static is unresolved (not found)"
+    ],
+    "u:adapters/cloudflare-workers/src/websocket.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/cloudflare-workers/src/websocket.ts": [
+      "line 1: hono/ws is unresolved (not found)"
+    ],
+    "u:adapters/cloudflare-workers/test/worker.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/deno/src/conninfo.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/deno/src/serve-static.ts": [
+      "line 3: hono/serve-static is unresolved (not found)"
+    ],
+    "u:adapters/deno/src/ssg.ts": [
+      "line 1: hono/ssg is unresolved (not found)"
+    ],
+    "u:adapters/deno/src/websocket.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/deno/src/websocket.ts": [
+      "line 2: hono/ws is unresolved (not found)"
+    ],
+    "u:adapters/deno/test/serve-static.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/deno/test/ssg.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/lambda-edge/src/conninfo.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/lambda-edge/src/handler.test.ts": [
+      "line 1: hono is unresolved (not found)",
+      "line 2: hono/body-limit is unresolved (not found)",
+      "line 3: hono/cookie is unresolved (not found)",
+      "line 4: hono/utils/encode is unresolved (not found)"
+    ],
+    "u:adapters/lambda-edge/src/handler.ts": [
+      "line 3: hono/utils/encode is unresolved (not found)"
+    ],
+    "u:adapters/lambda-edge/test/index.test.ts": [
+      "line 1: hono is unresolved (not found)",
+      "line 2: hono/basic-auth is unresolved (not found)"
+    ],
+    "u:adapters/netlify/src/conninfo.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/service-worker/src/handler.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/vercel/src/conninfo.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:adapters/vercel/src/handler.test.ts": [
+      "line 1: hono is unresolved (not found)"
+    ],
+    "u:benchmarks/fetch/bench.mts": [
+      "line 18: mitata is not in pnpm-lock.yaml",
+      "line 27: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 28: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:benchmarks/jsx/src/benchmark.ts": [
+      "line 1: benchmark is not in pnpm-lock.yaml",
+      "line 2: node-html-parser is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/nano.ts": [
+      "line 1: nano-jsx is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/preact.ts": [
+      "line 1: preact is not in pnpm-lock.yaml",
+      "line 2: preact-render-to-string is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/react-jsx/benchmark.ts": [
+      "line 1: benchmark is not in pnpm-lock.yaml",
+      "line 2: node-html-parser is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/react-jsx/nano.ts": [
+      "line 1: nano-jsx is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/react-jsx/preact.ts": [
+      "line 1: preact-render-to-string is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/react-jsx/react.ts": [
+      "line 1: react-dom is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/react.ts": [
+      "line 1: react is not in pnpm-lock.yaml",
+      "line 2: react-dom is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/query-param/src/bench.mts": [
+      "line 1: mitata is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/query-param/src/fast-querystring.mts": [
+      "line 1: fast-querystring is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/query-param/src/qs.mts": [
+      "line 1: qs is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/routers-deno/src/bench.mts": [
+      "line 1: npm:mitata is unresolved (virtual module)"
+    ],
+    "u:benchmarks/routers-deno/src/find-my-way.mts": [
+      "line 2: npm:find-my-way is unresolved (virtual module)"
+    ],
+    "u:benchmarks/routers-deno/src/koa-router.mts": [
+      "line 1: npm:koa-router is unresolved (virtual module)"
+    ],
+    "u:benchmarks/routers-deno/src/koa-tree-router.mts": [
+      "line 1: npm:koa-tree-router is unresolved (virtual module)"
+    ],
+    "u:benchmarks/routers-deno/src/medley-router.mts": [
+      "line 1: npm:@medley/router is unresolved (virtual module)"
+    ],
+    "u:benchmarks/routers-deno/src/trek-router.mts": [
+      "line 1: npm:trek-router is unresolved (virtual module)"
+    ],
+    "u:benchmarks/routers/src/bench-includes-init.mts": [
+      "line 1: @medley/router is not in pnpm-lock.yaml",
+      "line 3: find-my-way is not in pnpm-lock.yaml",
+      "line 4: koa-tree-router is not in pnpm-lock.yaml",
+      "line 5: mitata is not in pnpm-lock.yaml",
+      "line 6: trek-router is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/routers/src/bench.mts": [
+      "line 1: mitata is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/routers/src/express.mts": [
+      "line 1: express is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/routers/src/find-my-way.mts": [
+      "line 2: find-my-way is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/routers/src/koa-router.mts": [
+      "line 1: koa-router is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/routers/src/koa-tree-router.mts": [
+      "line 1: koa-tree-router is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/routers/src/medley-router.mts": [
+      "line 1: @medley/router is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/routers/src/memoirist.mts": [
+      "line 1: memoirist is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/routers/src/radix3.mts": [
+      "line 1: radix3 is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/routers/src/rou3.mts": [
+      "line 1: rou3 is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/routers/src/trek-router.mts": [
+      "line 1: trek-router is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/utils/src/get-path.ts": [
+      "line 1: mitata is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/utils/src/loop.js": [
+      "line 1: mitata is not in pnpm-lock.yaml"
+    ],
+    "u:build/fixtures/declaration-emit/index.ts": [
+      "line 1: hono is unresolved (not found)",
+      "line 2: hono/factory is unresolved (not found)",
+      "line 3: hono/testing is unresolved (not found)"
+    ],
+    "u:runtime-tests/bun/color.test.ts": [
+      "line 1: bun:test is unresolved (virtual module)"
+    ],
+    "u:runtime-tests/deno-jsx/jsx.test.tsx": [
+      "line 2: @std/assert is not in pnpm-lock.yaml"
+    ],
+    "u:runtime-tests/deno/hono.test.ts": [
+      "line 1: @std/assert is not in pnpm-lock.yaml"
+    ],
+    "u:runtime-tests/deno/middleware.test.tsx": [
+      "line 1: @std/assert is not in pnpm-lock.yaml"
+    ],
+    "u:runtime-tests/deno/stream.test.ts": [
+      "line 1: @std/assert is not in pnpm-lock.yaml"
+    ],
+    "u:src/utils/color.ts": [
+      "line 48: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ]
+  }
+}

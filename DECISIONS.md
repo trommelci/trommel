@@ -1170,3 +1170,87 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
 - **Not done.**
   - **A coarse record where a precise one is possible.** `new URL(path.join('a', 'b.json'), import.meta.url)` and a constant held in a variable are not resolved: the file is uncertain, which is safe.
   - **Not yet seen in CI.**
+
+## 43. Golden graphs: six pinned repositories, every import checked against TypeScript (2026-12-05)
+
+- **Context.** One of M1's exit criteria is "Golden graphs for 6 repos reviewed" (roadmap §1), and HANDOFF §8 said that what gets committed was not designed. Ojas approved the design on 2026-11-21: `docs/superpowers/specs/2026-11-21-golden-graphs-design.md`, built by the plan `docs/superpowers/plans/2026-11-21-golden-graphs.md`. The repositories are the six clones of entry 40. T6 is measured on them too.
+  - **The first look** (spec §5, `main`'s CLI with no config, 2026-11-20): on four of the six, most or all tests reach an uncertain file. excalidraw 108 of 154, vuejs/core 198 of 198, typescript-eslint 313 of 332 and prettier 1,515 of 1,515; hono 35 of 161 and es-toolkit 0 of 816. Each is a precision cost: an uncertain file always runs.
+  - **The plan's Task 1 is entry 41,** and the lexer miss that the check found (class C below) is entry 42. Both merged in #31 before this.
+- **Decision.**
+  - **The bar (Ojas, 2026-11-20; spec §2).** An error is unsafe when it could skip a test that should run: a runtime import that the lexer misses without marking the file uncertain, or reads as type-only; an import resolved to the wrong file; a missing edge to a config, a workspace package or a lockfile entry that an import goes through; a phantom dependency. Every unsafe finding is fixed before M1 closes. Every other error is a precision cost, counted and recorded for M4.
+    - **Not blocking M1:** what static analysis cannot see by design, such as fixtures read through `fs`, where each would-skip is labelled unproven and M2's records close it; and the two hoisting cases that the lockfile soundness property tolerates (entry 37).
+  - **HANDOFF §10 item 17 is answered: phantom dependencies block M1** (Ojas, 2026-11-20), **and their fix is coarse and sound** (Ojas, 2026-11-21; spec §8.2). Each lockfile gets one node that every entry and every npm install location depends on. It has an edge to every name node, or for npm to every install location, and its hash covers its outgoing edges, so any change to the resolved lockfile reaches every test that reaches a package. The engine id changes, to `trommel-static-5` unless a fix of spec §8.1 takes it first. The fix gets its own short design and pull request.
+  - **The foundation review's known gaps are fixed in M1** (Ojas, 2026-11-21; spec §8.1), whether or not the six exercise them: M6's file kinds that can import but are not lexed (probe 3), `file:` links outside the workspace (probe 5), a workspace package shadowed by a nearer installed copy (probe 6) and `createRequire` under another name (probe 7, entry 41); and L2, glob keys that collide. This answers HANDOFF §10 item 14 for M6 and L2.
+  - **Approach A (spec §4): TypeScript checks every import, and CI enforces it.** B, the same check on the local clones only, lands a stale golden graph whenever a rerun is forgotten. C, about 100 sampled edges per repository, misses an error class that hits 1% of imports about a third of the time. Only a check of every import supports "nothing unsafe".
+  - **The spec's own calls** (its "my call"), approved with it:
+    - the pins are each clone's HEAD on 2026-11-20;
+    - each golden config is written as a careful user would, from the repository's runner config;
+    - the check decides for itself what it compares: it picks files by extension, not with `isLexed`, and reads workspace members with its own code;
+    - each resolution mode runs with the config's `paths` and `baseUrl`, and without them;
+    - an unsafe finding whose fix needs a design of its own is held by an `open` entry, so `main` never carries a failing golden job;
+    - CI is a workflow of its own, `golden.yml`, so that `ci.yml` stays offline;
+    - the builder writes the first pass of each review, and Ojas's approval to merge is the sign-off;
+    - T6's "incremental" is the map of a commit one edit after the pin, a full rebuild while extraction is not cached, and the edit appends a comment line to the lexed file with the most dependents.
+  - **`tools/golden`** is a workspace, `@trommel/tool-golden`. It depends on `@trommel/core`, `@trommel/cli` and the pinned `typescript` 6.0.3, and on nothing new. It reads the repositories through git only.
+    - **Pins.** `repos.json` holds each repository's URL, commit, tree and object format.
+    - **The golden commit.** `fetch` puts each pinned commit in a fresh repository under `.trommel/golden/` (`git fetch --depth 1 --no-tags`, from GitHub or from `--from <dir>`) and checks its tree against the pin. The golden commit adds `trommel.config.json` to that tree with `git hash-object -w`, `git mktree` and `git commit-tree`, under a fixed author, committer and date, so its id is the same everywhere. The map is `trommel graph --rev <golden commit>`, run through the CLI's `run`.
+    - **The oracle** (`src/oracle/`) shares no lexing or resolution code with the engine. TypeScript's parser finds each file's runtime import sites: the lexer's twelve kinds, and calls through a `createRequire` result. `resolveModuleName` resolves each literal site in `bundler`, `node16` and `node10`, each with and without `paths`, over a host on the golden tree that links each workspace member at `node_modules/<name>`. Globs are matched by a case-exact matcher of the check's own, so both CI OSes give the same bytes.
+    - **The five checks** are containments (spec §7.2). `imports`: each literal site is a runtime lexer record with that specifier, and each non-literal site has a non-literal record, which makes the file uncertain. `resolution`: each repository file that TypeScript lands on is reached from the importer by a direct edge or through `r:` and `c:` hubs. `configs`: each file reaches its nearest `package.json`, its nearest `tsconfig.json` and the `extends` chain. `packages`: each bare import of a name other than a Node builtin, which lands on no repository file, has a `p:` edge, or the importer is uncertain. `tests`: every file that the config's patterns match, by the check's own matcher, is a test of the map. Files that Trommel marks uncertain, and files that TypeScript cannot parse, are not compared.
+    - **The accepted list.** `accepted.json` accepts a disagreement only as `not-runtime`, `builtin` or `oracle-error`. `open` holds an unsafe finding until its designed fix lands: it is printed on every run and does not fail it, and M1 cannot close while one remains. An entry that matches no finding is stale and fails the check.
+    - **The summary.** `summary.json` is canonical JSON, written by `update` only: the pin and the golden tree, the engine id, the config's blob id, the SHA-256 of the map and the length and SHA-256 of its SMAP file, counts, the uncertain table and its causes, the five known-gap patterns, 100 edges sampled by the SHA-256 of `<from>\0<to>` across the kinds of node an edge joins, and the check's totals.
+    - **Commands.** `fetch`, `update` and `check`, each with `--only <name>`, `--cache <dir>` and `--root <dir>` (`tools/golden/README.md`). Exit 0 when clean; 1 on drift, an unaccepted disagreement or a stale entry; 2 on a usage or setup error, such as a tree that is missing or not the pinned one. `update` and `check` never fetch.
+  - **The oracle links each member, and a linked root, for the whole repository,** a superset of what any install links. So it cannot see a workspace or root name that a nearer installed copy shadows (M6, probe 6). The summary's `shadowedWorkspaces` counts such names until the fix of spec §8.1.
+  - **The engine stays `trommel-static-4`.** Nothing here changes `packages/`, and no golden hash moved.
+- **Evidence.**
+  - **The six maps** (`summary.json`, engine `trommel-static-4`). `Files` counts the golden tree, so each is one more than spec §5's count of the pinned tree.
+
+    | Repository | Files | Lexed | Tests | Nodes | Edges | Uncertain files | Tests that reach one |
+    |---|---|---|---|---|---|---|---|
+    | honojs/hono | 586 | 458 | 147 | 2,161 | 4,978 | 72 | 24 |
+    | excalidraw/excalidraw | 1,343 | 722 | 154 | 3,384 | 13,037 | 20 | 154 |
+    | vuejs/core | 705 | 517 | 198 | 1,911 | 8,494 | 44 | 198 |
+    | toss/es-toolkit | 4,880 | 2,027 | 712 | 7,369 | 21,506 | 18 | 0 |
+    | prettier/prettier | 9,806 | 6,057 | 1,610 | 13,870 | 79,010 | 514 | 1,610 |
+    | typescript-eslint/typescript-eslint | 7,400 | 2,814 | 332 | 12,829 | 28,246 | 550 | 332 |
+
+  - **The check's totals:**
+
+    | Repository | Files compared | Unparsed | Sites | Resolutions | Disagreements |
+    |---|---|---|---|---|---|
+    | honojs/hono | 386 | 0 | 795 | 3,151 | 0 |
+    | excalidraw/excalidraw | 702 | 0 | 4,176 | 12,433 | 0 |
+    | vuejs/core | 473 | 0 | 1,727 | 9,095 | 0 |
+    | toss/es-toolkit | 2,009 | 0 | 5,662 | 25,732 | 0 |
+    | prettier/prettier | 4,921 | 622 | 2,575 | 42,863 | 1, `open` |
+    | typescript-eslint/typescript-eslint | 2,213 | 51 | 2,067 | 9,952 | 0 |
+
+  - **The known-gap patterns:**
+
+    | Repository | `unlexedImports` | `fileLinks` | `createRequireSites` | `globBars` | `shadowedWorkspaces` |
+    |---|---|---|---|---|---|
+    | honojs/hono | 0 | 0 | 2 | 0 | 1 |
+    | excalidraw/excalidraw | 94 | 0 | 0 | 0 | 0 |
+    | vuejs/core | 3 | 0 | 8 | 0 | 0 |
+    | toss/es-toolkit | 16 | 0 | 27 | 0 | 0 |
+    | prettier/prettier | 6 | 0 | 22 | 0 | 1 |
+    | typescript-eslint/typescript-eslint | 42 | 0 | 1 | 0 | 7 |
+
+  - **Task 10's triage.** The first `update` found 442 disagreements in four classes: hono 0, excalidraw 0, vuejs/core 0, es-toolkit 437, prettier 4 and typescript-eslint 1.
+    - **A, 437 on es-toolkit: an oracle bug.** Check 4 found no package edge for imports of Yarn Berry's root workspace, such as `import { Queue as QueueToolkit } from 'es-toolkit'` at `benchmarks/performance/Queue.bench.ts:1`, which both importing workspaces declare as `workspace:^`. Trommel lands on the root's `exports` targets under `src/`, which is right. The oracle took the root as a member for pnpm only. Fixed in `18559be`: a root name that any workspace declares with `workspace:` makes the root a member. Check 2 then compared 25,732 resolutions where there were 23,984, with no finding.
+    - **B, 2: an oracle bug.** `require(/* comment */)` in a prettier format fixture and `import();` in a typescript-eslint fixture of invalid syntax counted as non-literal sites. Neither loads anything. Fixed in `f7da2e2`: a call with no argument is no site.
+    - **C, 2 on prettier: an engine miss.** `new URL(<identifier>, import.meta.url)` at `eslint.config.js:16` and `website/scripts/update-stable-docs.mjs:49` gave no record and no uncertainty. Fixed in the lexer (entry 42).
+    - **D, 1 on prettier: an engine miss whose fix needs a design.** `scripts/release/run.js:9` imports `prettier/package.json`. Trommel's root name claim (`packages/core/src/resolve/resolver.ts:718-720`) resolves it to the repository's own `package.json`. Node, in a package scope with no name (`scripts/release/package.json`), loads `node_modules/prettier`, which `yarn.lock` installs as `prettier@npm:3.10.1`, so the map lacks that `p:` edge. It is an instance of M6, probe 6, held by the one `open` entry, in `tools/golden/repos/prettier__prettier/accepted.json`. It skips no test today: all 1,610 prettier tests reach `run.js`, as they reach every file, `yarn.lock` included.
+    - **Not taken:** a check 4 that accepts evidence inside the named package's directory for a self-reference. For the root, that directory is the whole repository, so it would have accepted class D.
+  - **`check` exits 0 on all six,** with prettier's `open` entry printed and nothing unaccepted or stale.
+  - **Tests.** 222 in 14 files under `tools/golden/test`, on small fixture repositories, offline. Each commit that added tests names a hand mutation they caught. 1,258 pass in 60 files on Windows 11 (elsewhere 1,257 pass and 1 is skipped). Lint, typecheck and the zero-dependency check are clean.
+  - **Entry 41's coarse rule cost this repository precision once.** A `Patterns` field named `createRequire` made `tools/golden/src/patterns.ts` uncertain, so the field is `createRequireSites`.
+- **Not done.**
+  - **The golden CI workflow** (`.github/workflows/golden.yml`, plan Task 12) is not built, so CI does not yet hold the summaries. Until it is, a pull request that changes the engine runs `fetch`, `update` and `check` by hand (CONTRIBUTING.md).
+  - **T6 on the six** (plan Task 13) is not measured.
+  - **The first-pass reviews** (spec §10), one `REVIEW.md` per repository, land in the next pull request. Ojas's approval to merge it is the sign-off.
+  - **M1 waits for these fixes,** each its own pull request that regenerates the summaries it moves and says whether the engine id changes:
+    - the known gaps still open: M6's probes 3, 5 and 6 (class D's fix) and L2;
+    - the phantom-dependency node of spec §8.2;
+    - two unsafe engine gaps found while the check was built. No oracle sees them, so no summary shows them:
+      - `require` used as a value (`const r = require; r('./x')`, `foo(require)`) gives no record and no uncertainty. The fix is in the lexer.
+      - Imports that the JSX automatic runtime adds are invisible. On hono, 21 of the 22 `src/**/*.test.tsx` files carry a `@jsxImportSource` pragma such as `/** @jsxImportSource ../../jsx */`, so Vitest loads `src/jsx/jsx-dev-runtime.ts` for each, an edge the map does not have. The fix has a design of its own: tsconfig `jsx` and `jsxImportSource`, and the pragma, become implicit imports of `<source>/jsx-runtime` and `<source>/jsx-dev-runtime`.

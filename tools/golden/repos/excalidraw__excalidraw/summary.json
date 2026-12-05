@@ -1,0 +1,711 @@
+{
+  "causes": {
+    "<name> is not in yarn.lock": 18,
+    "<name> is unresolved (not found)": 7,
+    "<name> is unresolved (virtual module)": 1,
+    "a dynamic import with a non-literal specifier is unresolved (non-literal)": 1,
+    "a require import with a non-literal specifier is unresolved (non-literal)": 7,
+    "lexer jsx-syntax": 52,
+    "lexer unbalanced": 4,
+    "lexer unterminated-jsx": 16
+  },
+  "check": {
+    "accepted": 0,
+    "disagreements": 0,
+    "files": 702,
+    "open": 0,
+    "resolutions": 12433,
+    "sites": 4176,
+    "unparsed": 0
+  },
+  "commit": "2c3dcc06ec807e81ab9437eceb1a8f7a3c590743",
+  "config": "d1df80d0bd4acfe4f72ee0bf7c1dc09060fdff32",
+  "counts": {
+    "edges": {
+      "declared": 163,
+      "dynamic": 0,
+      "static": 12874
+    },
+    "files": 1343,
+    "lexed": 722,
+    "nodes": {
+      "c": 95,
+      "d": 38,
+      "f": 1096,
+      "g": 2,
+      "p": 1509,
+      "r": 624,
+      "u": 20
+    },
+    "tests": 154,
+    "testsReachingUncertain": 154,
+    "uncertainFiles": 20
+  },
+  "engine": "trommel-static-4",
+  "goldenTree": "b6b6f0edb8412e501608035dc71a706ec7d938bf",
+  "map": {
+    "jsonSha256": "df21b1d23d7db32cb79122004c410818bb63e4389ec504780ec8c7f9be3b5433",
+    "smapLength": 225548,
+    "smapSha256": "38cf26b52fe35ccc10fb75f4deef333f89ed7071fd2230bdd6ec672dd623a1bd"
+  },
+  "patterns": {
+    "createRequireSites": 0,
+    "fileLinks": 0,
+    "globBars": 0,
+    "shadowedWorkspaces": 0,
+    "unlexedImports": 94
+  },
+  "repo": "excalidraw/excalidraw",
+  "sample": [
+    [
+      "c:packages/common/src",
+      "f:packages/common/tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/excalidraw",
+      "f:packages/excalidraw/package.json",
+      1
+    ],
+    [
+      "c:packages/excalidraw/actions",
+      "f:packages/excalidraw/package.json",
+      1
+    ],
+    [
+      "c:packages/excalidraw/charts",
+      "f:packages/excalidraw/tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/excalidraw/components/Minimap",
+      "f:packages/excalidraw/tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/excalidraw/components/TTDDialog/utils",
+      "f:packages/excalidraw/tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/excalidraw/components/hoc",
+      "f:packages/tsconfig.base.json",
+      1
+    ],
+    [
+      "c:packages/excalidraw/components/hyperlink",
+      "f:packages/excalidraw/tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/excalidraw/data/ai",
+      "f:packages/tsconfig.base.json",
+      1
+    ],
+    [
+      "c:packages/math/src",
+      "f:packages/math/package.json",
+      1
+    ],
+    [
+      "f:dev-docs/babel.config.js",
+      "u:dev-docs/babel.config.js",
+      1
+    ],
+    [
+      "f:dev-docs/docusaurus.config.js",
+      "u:dev-docs/docusaurus.config.js",
+      1
+    ],
+    [
+      "f:dev-docs/src/components/Homepage/index.js",
+      "u:dev-docs/src/components/Homepage/index.js",
+      1
+    ],
+    [
+      "f:dev-docs/src/pages/index.tsx",
+      "u:dev-docs/src/pages/index.tsx",
+      1
+    ],
+    [
+      "f:dev-docs/src/theme/MDXComponents.js",
+      "u:dev-docs/src/theme/MDXComponents.js",
+      1
+    ],
+    [
+      "f:examples/with-script-in-browser/components/sidebar/ExampleSidebar.tsx",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:examples/with-script-in-browser/utils.ts",
+      "u:examples/with-script-in-browser/utils.ts",
+      1
+    ],
+    [
+      "f:excalidraw-app/components/AppSidebar.tsx",
+      "f:packages/excalidraw/index.tsx",
+      1
+    ],
+    [
+      "f:excalidraw-app/vite.config.mts",
+      "p:npm:excalidraw-app/node_modules/vite-plugin-sitemap",
+      1
+    ],
+    [
+      "f:packages/element/src/shape.ts",
+      "p:yarn:perfect-freehand@*",
+      1
+    ],
+    [
+      "f:packages/element/src/stickyNote.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/element/src/textMeasurements.ts",
+      "f:packages/common/src/index.ts",
+      1
+    ],
+    [
+      "f:packages/element/src/textMeasurements.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/element/tests/cropElement.test.tsx",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:packages/element/tests/delta.test.tsx",
+      "c:packages/element/tests",
+      1
+    ],
+    [
+      "f:packages/element/tests/flowchart.test.tsx",
+      "r:packages/excalidraw/tests/helpers/api",
+      1
+    ],
+    [
+      "f:packages/excalidraw/actions/actionBoundText.tsx",
+      "f:packages/common/dist/prod/index.js",
+      1
+    ],
+    [
+      "f:packages/excalidraw/actions/actionDuplicateSelection.tsx",
+      "c:packages/excalidraw/actions",
+      1
+    ],
+    [
+      "f:packages/excalidraw/actions/actionFlip.ts",
+      "c:packages/excalidraw/actions",
+      1
+    ],
+    [
+      "f:packages/excalidraw/actions/actionToggleViewMode.tsx",
+      "c:packages/excalidraw/actions",
+      1
+    ],
+    [
+      "f:packages/excalidraw/clients.ts",
+      "r:packages/excalidraw/renderer/roundRect",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/App.tsx",
+      "r:packages/excalidraw/actions/actionElementLink",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/App.tsx",
+      "r:packages/excalidraw/components/App.duplicate",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/ColorPicker/ColorPicker.tsx",
+      "p:yarn:react@*",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/ColorPicker/CustomColorList.tsx",
+      "r:packages/excalidraw/components/ColorPicker/colorTopPicksDnD",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/ColorPicker/PickerColorList.tsx",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/CursorHint.tsx",
+      "f:pnpm-workspace.yaml",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/DefaultSidebar.test.tsx",
+      "d:packages/excalidraw/__mocks__",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/DiagramToCodePlugin/DiagramToCodePlugin.tsx",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/ElementCanvasButtons.tsx",
+      "c:packages/excalidraw/components",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/FontPicker/FontPickerList.tsx",
+      "r:packages/excalidraw/components/dropdownMenu/DropdownMenuGroup",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/LockButton.tsx",
+      "d:packages/excalidraw/__mocks__",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/MagicButton.tsx",
+      "c:packages/excalidraw/components",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/PasteChartDialog.tsx",
+      "d:packages/excalidraw/__mocks__",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/ScrollableList.tsx",
+      "d:packages/excalidraw/__mocks__",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/SearchMenu.tsx",
+      "p:yarn:react@*",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/Sidebar/SidebarTabs.tsx",
+      "c:packages/excalidraw/components/Sidebar",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/TTDDialog/TTDDialog.tsx",
+      "d:packages/excalidraw/__mocks__/@excalidraw",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/TTDDialog/mermaid-lang-lite.ts",
+      "p:npm:packages/excalidraw/node_modules/@codemirror/language",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/TTDDialog/useTTDChatStorage.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/dropdownMenu/DropdownMenuItemLink.tsx",
+      "p:yarn:react@*",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/dropdownMenu/DropdownMenuItemLink.tsx",
+      "r:packages/excalidraw/components/dropdownMenu/common",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/dropdownMenu/DropdownMenuTrigger.tsx",
+      "p:npm:packages/excalidraw/node_modules/radix-ui",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/dropdownMenu/dropdownMenuUtils.ts",
+      "d:packages/excalidraw/__mocks__",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/main-menu/MainMenu.tsx",
+      "r:packages/excalidraw/i18n",
+      1
+    ],
+    [
+      "f:packages/excalidraw/fonts/Xiaolai/index.ts",
+      "f:packages/excalidraw/fonts/Xiaolai/Xiaolai-Regular-a7accba310e821da5505f71c03b76bdb.woff2",
+      1
+    ],
+    [
+      "f:packages/excalidraw/hooks/useScrollPosition.ts",
+      "p:yarn:react@*",
+      1
+    ],
+    [
+      "f:packages/excalidraw/hooks/useStable.ts",
+      "f:package.json",
+      1
+    ],
+    [
+      "f:packages/excalidraw/index-node.ts",
+      "u:packages/excalidraw/index-node.ts",
+      1
+    ],
+    [
+      "f:packages/excalidraw/renderer/interactiveScene.ts",
+      "r:packages/excalidraw/renderer/roundRect",
+      1
+    ],
+    [
+      "f:packages/excalidraw/renderer/staticSvgScene.ts",
+      "c:packages/excalidraw/renderer",
+      1
+    ],
+    [
+      "f:packages/excalidraw/tests/MermaidToExcalidraw.test.tsx",
+      "f:packages/math/dist/dev/index.js",
+      1
+    ],
+    [
+      "f:packages/excalidraw/tests/arrowBinding.test.tsx",
+      "f:packages/math/dist/prod/index.js",
+      1
+    ],
+    [
+      "f:packages/excalidraw/tests/colorTargets.test.ts",
+      "f:packages/common/src/index.ts",
+      1
+    ],
+    [
+      "f:packages/excalidraw/tests/minimap.test.tsx",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/excalidraw/tests/queries/dom.ts",
+      "d:packages/excalidraw/__mocks__",
+      1
+    ],
+    [
+      "f:packages/excalidraw/tests/wrap.test.tsx",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:packages/excalidraw/wysiwyg/textWysiwyg.test.tsx",
+      "c:packages/excalidraw/wysiwyg",
+      1
+    ],
+    [
+      "f:packages/utils/src/shape.ts",
+      "d:packages/utils/__mocks__",
+      1
+    ],
+    [
+      "f:scripts/build-locales-coverage.js",
+      "u:scripts/build-locales-coverage.js",
+      1
+    ],
+    [
+      "f:scripts/buildUtils.js",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:scripts/release.js",
+      "u:scripts/release.js",
+      1
+    ],
+    [
+      "f:setupTests.ts",
+      "p:yarn:@testing-library/react@*",
+      1
+    ],
+    [
+      "g:inputs.global",
+      "f:.env.development",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:.env.production",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:.env.test",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:examples/with-script-in-browser/vite.config.mts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:excalidraw-app/vite.config.mts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:package.json",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:scripts/stats/vite.config.mts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:setupTests.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:vitest.config.mts",
+      4
+    ],
+    [
+      "p:yarn:@babel/eslint-parser@7.26.8",
+      "p:yarn:eslint-visitor-keys@2.1.0",
+      1
+    ],
+    [
+      "p:yarn:@babel/plugin-bugfix-v8-static-class-fields-redefine-readonly@7.25.9",
+      "p:yarn:@babel/helper-plugin-utils@7.26.5",
+      1
+    ],
+    [
+      "p:yarn:@sentry-internal/replay@9.0.1",
+      "p:yarn:@sentry/core@9.0.1",
+      1
+    ],
+    [
+      "p:yarn:chalk@4.1.2",
+      "p:yarn:ansi-styles@4.3.0",
+      1
+    ],
+    [
+      "p:yarn:eslint-plugin-react@7.37.4",
+      "p:yarn:object.entries@1.1.8",
+      1
+    ],
+    [
+      "p:yarn:is-array-buffer@3.0.5",
+      "p:yarn:call-bound@1.0.3",
+      1
+    ],
+    [
+      "p:yarn:istanbul-lib-report@3.0.1",
+      "p:yarn:make-dir@4.0.0",
+      1
+    ],
+    [
+      "p:yarn:schema-utils@4.3.0",
+      "p:yarn:ajv-keywords@5.1.0",
+      1
+    ],
+    [
+      "p:yarn:vite-plugin-checker@0.7.2",
+      "p:yarn:vscode-uri@3.1.0",
+      1
+    ],
+    [
+      "r:excalidraw-app/components/EncryptedIcon",
+      "f:excalidraw-app/components/EncryptedIcon.tsx",
+      1
+    ],
+    [
+      "r:packages/excalidraw/components/FontPicker/FontPickerTrigger",
+      "f:packages/excalidraw/components/FontPicker/FontPickerTrigger.tsx",
+      1
+    ],
+    [
+      "r:packages/excalidraw/components/RadioGroup",
+      "f:packages/excalidraw/components/RadioGroup.tsx",
+      1
+    ],
+    [
+      "r:packages/excalidraw/components/Stats/Collapsible",
+      "f:packages/excalidraw/components/Stats/Collapsible.tsx",
+      1
+    ],
+    [
+      "r:packages/excalidraw/components/Trans",
+      "f:packages/excalidraw/components/Trans.tsx",
+      1
+    ],
+    [
+      "r:packages/excalidraw/components/dropdownMenu/DropdownMenuSeparator",
+      "f:packages/excalidraw/components/dropdownMenu/DropdownMenuSeparator.tsx",
+      1
+    ],
+    [
+      "r:packages/excalidraw/fonts",
+      "f:packages/excalidraw/fonts/index.ts",
+      1
+    ],
+    [
+      "r:packages/excalidraw/fonts/Emoji",
+      "f:packages/excalidraw/fonts/Emoji/index.ts",
+      1
+    ],
+    [
+      "r:packages/utils/src",
+      "f:packages/utils/src/index.ts",
+      1
+    ]
+  ],
+  "testsSha256": "33f309ed1da9b1e6b841f4b6d87be0976bc12d402f75c1741b0ae307c78d6c7c",
+  "tree": "879e10749e4dbfb941b24e862f9ba000564ae803",
+  "uncertain": {
+    "u:dev-docs/babel.config.js": [
+      "line 2: @docusaurus/core is not in yarn.lock"
+    ],
+    "u:dev-docs/docusaurus.config.js": [
+      "line 126: prism-react-renderer is not in yarn.lock"
+    ],
+    "u:dev-docs/src/components/Homepage/index.js": [
+      "line 9: @site/static is not in yarn.lock",
+      "line 16: @site/static is not in yarn.lock",
+      "line 26: @site/static is not in yarn.lock"
+    ],
+    "u:dev-docs/src/components/Homepage/index.tsx": [
+      "line 15: @site/static is not in yarn.lock",
+      "line 25: @site/static is not in yarn.lock",
+      "line 35: @site/static is not in yarn.lock"
+    ],
+    "u:dev-docs/src/pages/index.tsx": [
+      "line 1: @docusaurus/Link is not in yarn.lock",
+      "line 2: @docusaurus/useDocusaurusContext is not in yarn.lock",
+      "line 3: @site/src is not in yarn.lock",
+      "line 4: @theme/Layout is not in yarn.lock"
+    ],
+    "u:dev-docs/src/theme/MDXComponents.js": [
+      "line 2: @site/src is not in yarn.lock",
+      "line 3: @theme-original/MDXComponents is not in yarn.lock"
+    ],
+    "u:dev-docs/src/theme/ReactLiveScope/index.js": [
+      "line 2: @docusaurus/ExecutionEnvironment is not in yarn.lock",
+      "line 3: @site/src is not in yarn.lock",
+      "line 4: @docusaurus/theme-common is not in yarn.lock",
+      "line 6: @excalidraw/excalidraw/index.css is unresolved (not found)",
+      "line 10: @excalidraw/excalidraw is unresolved (not found)"
+    ],
+    "u:examples/with-nextjs/src/excalidrawWrapper.tsx": [
+      "line 2: @excalidraw/excalidraw is unresolved (not found)",
+      "line 3: @excalidraw/excalidraw is unresolved (not found)",
+      "line 5: @excalidraw/excalidraw/index.css is unresolved (not found)"
+    ],
+    "u:examples/with-script-in-browser/index.tsx": [
+      "line 4: @excalidraw/excalidraw/index.css is unresolved (not found)"
+    ],
+    "u:examples/with-script-in-browser/utils.ts": [
+      "line 1: @excalidraw/excalidraw is unresolved (not found)"
+    ],
+    "u:excalidraw-app/index.tsx": [
+      "line 3: virtual:pwa-register is unresolved (virtual module)"
+    ],
+    "u:packages/excalidraw/actions/actionProperties.tsx": [
+      "line 737: lexer jsx-syntax",
+      "line 774: lexer jsx-syntax",
+      "line 774: lexer jsx-syntax",
+      "line 774: lexer jsx-syntax",
+      "line 774: lexer jsx-syntax",
+      "line 886: lexer jsx-syntax",
+      "line 910: lexer jsx-syntax",
+      "line 910: lexer jsx-syntax",
+      "line 910: lexer jsx-syntax",
+      "line 910: lexer jsx-syntax",
+      "line 964: lexer jsx-syntax",
+      "line 964: lexer jsx-syntax",
+      "line 964: lexer jsx-syntax",
+      "line 964: lexer jsx-syntax",
+      "line 1007: lexer jsx-syntax",
+      "line 1007: lexer jsx-syntax",
+      "line 1007: lexer jsx-syntax",
+      "line 1007: lexer jsx-syntax",
+      "line 1152: lexer jsx-syntax",
+      "line 1153: lexer jsx-syntax",
+      "line 1154: lexer jsx-syntax",
+      "line 1154: lexer jsx-syntax",
+      "line 1154: lexer jsx-syntax",
+      "line 1155: lexer jsx-syntax",
+      "line 1155: lexer jsx-syntax",
+      "line 1155: lexer jsx-syntax",
+      "line 1156: lexer jsx-syntax",
+      "line 1156: lexer jsx-syntax",
+      "line 1156: lexer jsx-syntax",
+      "line 1157: lexer jsx-syntax",
+      "line 1157: lexer jsx-syntax",
+      "line 1157: lexer jsx-syntax",
+      "line 1604: lexer jsx-syntax",
+      "line 1604: lexer jsx-syntax",
+      "line 1703: lexer jsx-syntax",
+      "line 1703: lexer jsx-syntax",
+      "line 1764: lexer jsx-syntax",
+      "line 1764: lexer jsx-syntax",
+      "line 1764: lexer jsx-syntax",
+      "line 1764: lexer jsx-syntax",
+      "line 1764: lexer jsx-syntax",
+      "line 2077: lexer unterminated-jsx",
+      "line 1960: lexer unterminated-jsx",
+      "line 1764: lexer unterminated-jsx",
+      "line 1701: lexer unterminated-jsx",
+      "line 1698: lexer unbalanced",
+      "line 1663: lexer unterminated-jsx",
+      "line 1601: lexer unterminated-jsx",
+      "line 1596: lexer unbalanced",
+      "line 1561: lexer unterminated-jsx",
+      "line 1168: lexer unterminated-jsx",
+      "line 1151: lexer unterminated-jsx",
+      "line 1007: lexer unterminated-jsx",
+      "line 964: lexer unterminated-jsx",
+      "line 909: lexer unterminated-jsx",
+      "line 883: lexer unterminated-jsx",
+      "line 851: lexer unbalanced",
+      "line 828: lexer unterminated-jsx",
+      "line 774: lexer unterminated-jsx",
+      "line 734: lexer unterminated-jsx",
+      "line 716: lexer unbalanced"
+    ],
+    "u:packages/excalidraw/components/main-menu/DefaultItems.tsx": [
+      "line 455: lexer jsx-syntax",
+      "line 455: lexer jsx-syntax",
+      "line 455: lexer jsx-syntax",
+      "line 455: lexer jsx-syntax",
+      "line 455: lexer jsx-syntax",
+      "line 455: lexer jsx-syntax",
+      "line 488: lexer jsx-syntax",
+      "line 488: lexer jsx-syntax",
+      "line 488: lexer jsx-syntax",
+      "line 488: lexer jsx-syntax",
+      "line 488: lexer jsx-syntax"
+    ],
+    "u:packages/excalidraw/i18n.ts": [
+      "line 101: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:packages/excalidraw/index-node.ts": [
+      "line 5: canvas is not in yarn.lock"
+    ],
+    "u:packages/excalidraw/subset/woff2/woff2-bindings.ts": [
+      "line 94: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 97: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/build-locales-coverage.js": [
+      "line 24: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/buildWasm.js": [
+      "line 33: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/release.js": [
+      "line 78: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 113: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/updateChangelog.js": [
+      "line 7: a require import with a non-literal specifier is unresolved (non-literal)"
+    ]
+  }
+}

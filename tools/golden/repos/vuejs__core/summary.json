@@ -1,0 +1,740 @@
+{
+  "causes": {
+    "<name> is unresolved (not found)": 48,
+    "a dynamic import with a non-literal specifier is unresolved (non-literal)": 1,
+    "a require import with a non-literal specifier is unresolved (non-literal)": 4,
+    "a url import with a non-literal specifier is unresolved (non-literal)": 2,
+    "lexer jsx-syntax": 13,
+    "lexer unbalanced": 1,
+    "lexer unterminated-jsx": 19
+  },
+  "check": {
+    "accepted": 0,
+    "disagreements": 0,
+    "files": 473,
+    "open": 0,
+    "resolutions": 9095,
+    "sites": 1727,
+    "unparsed": 0
+  },
+  "commit": "7de9e41b61b2d890fd4be408068da75cbeb05709",
+  "config": "47333e637959394ec8a7d08efb26d2dd075a2a57",
+  "counts": {
+    "edges": {
+      "declared": 204,
+      "dynamic": 0,
+      "static": 8290
+    },
+    "files": 705,
+    "lexed": 517,
+    "nodes": {
+      "c": 72,
+      "d": 28,
+      "f": 736,
+      "g": 4,
+      "p": 753,
+      "r": 274,
+      "u": 44
+    },
+    "tests": 198,
+    "testsReachingUncertain": 198,
+    "uncertainFiles": 44
+  },
+  "engine": "trommel-static-4",
+  "goldenTree": "413e47a9138fe26968bbc5e1f57b213e164d02f6",
+  "map": {
+    "jsonSha256": "24f5779cdbf3ed8143604ee4ca80a0be981041ba7cfc9487b90601ad054e8b31",
+    "smapLength": 123790,
+    "smapSha256": "6c31c0f677d98453b861992f951fadcde22b444af629a6f78c1ffde6af8689ab"
+  },
+  "patterns": {
+    "createRequireSites": 8,
+    "fileLinks": 0,
+    "globBars": 0,
+    "shadowedWorkspaces": 0,
+    "unlexedImports": 3
+  },
+  "repo": "vuejs/core",
+  "sample": [
+    [
+      "c:packages-private/sfc-playground/src/download",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/compiler-core/src/compat",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/compiler-dom/src",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/runtime-core/__tests__/helpers",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/runtime-test/src",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/server-renderer",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/vue-compat/__tests__",
+      "f:packages/vue-compat/package.json",
+      1
+    ],
+    [
+      "c:packages/vue/compiler-sfc",
+      "f:packages/vue/compiler-sfc/package.json",
+      1
+    ],
+    [
+      "c:packages/vue/jsx-runtime",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/vue/src",
+      "f:tsconfig.json",
+      1
+    ],
+    [
+      "f:packages-private/dts-test/component.test-d.ts",
+      "f:package.json",
+      1
+    ],
+    [
+      "f:packages-private/dts-test/extractProps.test-d.ts",
+      "u:packages-private/dts-test/extractProps.test-d.ts",
+      1
+    ],
+    [
+      "f:packages-private/dts-test/reactivity.test-d.ts",
+      "f:packages/vue/dist/vue.cjs.js",
+      1
+    ],
+    [
+      "f:packages-private/dts-test/ref.test-d.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages-private/dts-test/tsx.test-d.tsx",
+      "u:packages-private/dts-test/tsx.test-d.tsx",
+      1
+    ],
+    [
+      "f:packages-private/template-explorer/src/index.ts",
+      "f:packages/compiler-dom/dist/compiler-dom.cjs.js",
+      1
+    ],
+    [
+      "f:packages/compiler-core/__tests__/scopeId.spec.ts",
+      "c:packages/compiler-core/__tests__",
+      1
+    ],
+    [
+      "f:packages/compiler-core/__tests__/testUtils.ts",
+      "c:packages/compiler-core/__tests__",
+      1
+    ],
+    [
+      "f:packages/compiler-core/src/codegen.ts",
+      "p:npm:packages/compiler-core/node_modules/source-map-js",
+      1
+    ],
+    [
+      "f:packages/compiler-core/src/tokenizer.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:packages/compiler-dom/index.js",
+      "u:packages/compiler-dom/index.js",
+      1
+    ],
+    [
+      "f:packages/compiler-dom/src/parserOptions.ts",
+      "c:packages/compiler-dom/src",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/__tests__/compileScript/definePropsDestructure.spec.ts",
+      "f:packages/compiler-core/dist/compiler-core.esm-bundler.js",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/__tests__/compileStyle.spec.ts",
+      "r:packages/compiler-sfc/src/compileStyle",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/__tests__/parse.spec.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/src/cache.ts",
+      "p:npm:packages/compiler-sfc/node_modules/lru-cache",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/src/parse.ts",
+      "d:__mocks__/@babel",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/src/parse.ts",
+      "f:packages/shared/dist/shared.esm-bundler.js",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/src/script/context.ts",
+      "f:packages/shared/dist/shared.cjs.prod.js",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/src/script/defineOptions.ts",
+      "r:packages/compiler-sfc/src/script/defineSlots",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/src/script/definePropsDestructure.ts",
+      "p:npm:packages/compiler-sfc/node_modules/estree-walker",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/src/script/normalScript.ts",
+      "d:packages/compiler-sfc/__mocks__",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/src/script/normalScript.ts",
+      "p:npm:packages/compiler-sfc/node_modules/magic-string",
+      1
+    ],
+    [
+      "f:packages/compiler-sfc/src/style/preprocessors.ts",
+      "p:npm:packages/compiler-sfc/node_modules/sass",
+      1
+    ],
+    [
+      "f:packages/compiler-ssr/__tests__/ssrVFor.spec.ts",
+      "c:packages/compiler-ssr/__tests__",
+      1
+    ],
+    [
+      "f:packages/compiler-ssr/src/transforms/ssrTransformTeleport.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/compiler-ssr/src/transforms/ssrTransformTransitionGroup.ts",
+      "c:packages/compiler-ssr/src/transforms",
+      1
+    ],
+    [
+      "f:packages/reactivity/__benchmarks__/computed.bench.ts",
+      "d:packages/reactivity/__mocks__",
+      1
+    ],
+    [
+      "f:packages/reactivity/__benchmarks__/computed.bench.ts",
+      "u:packages/reactivity/__benchmarks__/computed.bench.ts",
+      1
+    ],
+    [
+      "f:packages/reactivity/__benchmarks__/reactiveArray.bench.ts",
+      "u:packages/reactivity/__benchmarks__/reactiveArray.bench.ts",
+      1
+    ],
+    [
+      "f:packages/reactivity/__benchmarks__/ref.bench.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:packages/reactivity/index.js",
+      "u:packages/reactivity/index.js",
+      1
+    ],
+    [
+      "f:packages/reactivity/src/watch.ts",
+      "c:packages/reactivity/src",
+      1
+    ],
+    [
+      "f:packages/runtime-core/__tests__/apiCreateApp.spec.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/runtime-core/__tests__/apiWatch.bench.ts",
+      "p:pnpm:vitest@*",
+      1
+    ],
+    [
+      "f:packages/runtime-core/__tests__/helpers/toHandlers.spec.ts",
+      "c:packages/runtime-core/__tests__/helpers",
+      1
+    ],
+    [
+      "f:packages/runtime-core/__tests__/helpers/withMemo.spec.ts",
+      "c:packages/runtime-core/__tests__/helpers",
+      1
+    ],
+    [
+      "f:packages/runtime-core/__tests__/scopeId.spec.ts",
+      "c:packages/runtime-core/__tests__",
+      1
+    ],
+    [
+      "f:packages/runtime-core/src/componentOptions.ts",
+      "r:packages/shared/src",
+      1
+    ],
+    [
+      "f:packages/runtime-core/src/componentPublicInstance.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/runtime-core/src/components/BaseTransition.ts",
+      "r:packages/runtime-core/src/hmr",
+      1
+    ],
+    [
+      "f:packages/runtime-core/src/helpers/withMemo.ts",
+      "r:packages/shared/src",
+      1
+    ],
+    [
+      "f:packages/runtime-core/src/hydrationStrategies.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/runtime-core/src/index.ts",
+      "r:packages/runtime-core/src/helpers/resolveAssets",
+      1
+    ],
+    [
+      "f:packages/runtime-dom/__tests__/directives/vOn.spec.ts",
+      "c:packages/runtime-dom/__tests__/directives",
+      1
+    ],
+    [
+      "f:packages/runtime-dom/__tests__/directives/vShow.spec.ts",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:packages/runtime-dom/__tests__/helpers/useCssModule.spec.ts",
+      "r:packages/runtime-test/index",
+      1
+    ],
+    [
+      "f:packages/runtime-test/src/triggerEvent.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/shared/index.js",
+      "u:packages/shared/index.js",
+      1
+    ],
+    [
+      "f:packages/vue-compat/__tests__/global.spec.ts",
+      "r:packages/reactivity/src",
+      1
+    ],
+    [
+      "f:packages/vue-compat/src/createCompatVue.ts",
+      "r:packages/vue-compat/src/dev",
+      1
+    ],
+    [
+      "f:packages/vue/compiler-sfc/index.browser.js",
+      "f:packages/compiler-sfc/package.json",
+      1
+    ],
+    [
+      "f:packages/vue/compiler-sfc/index.browser.js",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/vue/index.js",
+      "u:packages/vue/index.js",
+      1
+    ],
+    [
+      "f:rollup.config.js",
+      "d:",
+      1
+    ],
+    [
+      "f:rollup.config.js",
+      "f:packages/compiler-core/__tests__/transforms/vFor.spec.ts",
+      1
+    ],
+    [
+      "f:rollup.config.js",
+      "f:packages/shared/src/typeUtils.ts",
+      1
+    ],
+    [
+      "f:rollup.config.js",
+      "p:npm:node_modules/@vue/consolidate",
+      1
+    ],
+    [
+      "f:rollup.config.js",
+      "u:rollup.config.js",
+      1
+    ],
+    [
+      "f:rollup.dts.config.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:rollup.dts.config.js",
+      "d:__mocks__/@babel",
+      1
+    ],
+    [
+      "f:scripts/aliases.js",
+      "f:packages/runtime-core/__tests__/hmr.spec.ts",
+      1
+    ],
+    [
+      "f:scripts/inline-enums.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:scripts/size-report.js",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:scripts/size-report.js",
+      "p:npm:node_modules/markdown-table",
+      1
+    ],
+    [
+      "f:scripts/usage-size.js",
+      "p:npm:node_modules/picocolors",
+      1
+    ],
+    [
+      "g:inputs.global",
+      "f:package.json",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:packages-private/sfc-playground/src/download/template/vite.config.js",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:packages-private/sfc-playground/vite.config.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:packages-private/vite-debug/vite.config.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:scripts/setup-vitest.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:vitest.config.ts",
+      4
+    ],
+    [
+      "p:pnpm:@rollup/pluginutils@5.1.0(rollup@4.68.7)",
+      "p:pnpm:rollup@4.68.7",
+      1
+    ],
+    [
+      "p:pnpm:@typescript-eslint/typescript-estree@8.70.0(supports-color@7.2.0)(typescript@6.0.3)",
+      "p:pnpm:typescript@6.0.3",
+      1
+    ],
+    [
+      "p:pnpm:@typescript-eslint/visitor-keys@8.70.0",
+      "p:pnpm:@typescript-eslint/types@8.70.0",
+      1
+    ],
+    [
+      "p:pnpm:cacheable@2.5.0",
+      "p:pnpm:hookified@1.15.1",
+      1
+    ],
+    [
+      "p:pnpm:eslint-plugin-import-x@4.18.1(@typescript-eslint/utils@8.70.0)(eslint@10.15.0)(supports-color@7.2.0)",
+      "p:pnpm:debug@4.4.3(supports-color@7.2.0)",
+      1
+    ],
+    [
+      "p:pnpm:merge-source-map@1.1.0",
+      "p:pnpm:source-map@0.6.1",
+      1
+    ],
+    [
+      "p:pnpm:sass@1.108.2",
+      "p:pnpm:@parcel/watcher@2.4.1",
+      1
+    ],
+    [
+      "p:pnpm:serve-handler@6.1.7",
+      "p:pnpm:content-disposition@0.5.2",
+      1
+    ],
+    [
+      "p:pnpm:wrap-ansi@9.0.0",
+      "p:pnpm:string-width@7.2.0",
+      1
+    ],
+    [
+      "r:packages/compiler-core/src/babelUtils",
+      "f:packages/compiler-core/src/babelUtils.ts",
+      1
+    ],
+    [
+      "r:packages/compiler-sfc/src/script/resolveType",
+      "f:packages/compiler-sfc/src/script/resolveType.ts",
+      1
+    ],
+    [
+      "r:packages/compiler-ssr/src/runtimeHelpers",
+      "f:packages/compiler-ssr/src/runtimeHelpers.ts",
+      1
+    ],
+    [
+      "r:packages/compiler-ssr/src/transforms/ssrTransformTransition",
+      "f:packages/compiler-ssr/src/transforms/ssrTransformTransition.ts",
+      1
+    ],
+    [
+      "r:packages/compiler-ssr/src/transforms/ssrTransformTransitionGroup",
+      "f:packages/compiler-ssr/src/transforms/ssrTransformTransitionGroup.ts",
+      1
+    ],
+    [
+      "r:packages/runtime-core/src/apiLifecycle",
+      "f:packages/runtime-core/src/apiLifecycle.ts",
+      1
+    ],
+    [
+      "r:packages/runtime-core/src/devtools",
+      "f:packages/runtime-core/src/devtools.ts",
+      1
+    ],
+    [
+      "r:packages/runtime-core/src/h",
+      "f:packages/runtime-core/src/h.ts",
+      1
+    ],
+    [
+      "r:packages/server-renderer/src/renderToStream",
+      "f:packages/server-renderer/src/renderToStream.ts",
+      1
+    ]
+  ],
+  "testsSha256": "8a3feb04f4b26ab2fddf989a761122a6494f7ace26bcda632e9e0eb9664e85ef",
+  "tree": "9476c4bea6f1f7ab22e9cb00a24dfbef35035fd3",
+  "uncertain": {
+    "u:packages-private/dts-test/appDirective.test-d.ts": [
+      "line 2: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/built.test-d.ts": [
+      "line 2: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/compiler.test-d.ts": [
+      "line 12: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/component.test-d.ts": [
+      "line 14: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/componentInstance.test-d.tsx": [
+      "line 8: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/componentTypeExtensions.test-d.tsx": [
+      "line 2: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/defineComponent.test-d.tsx": [
+      "line 1493: lexer jsx-syntax",
+      "line 1539: lexer jsx-syntax",
+      "line 1787: lexer jsx-syntax",
+      "line 1788: lexer jsx-syntax",
+      "line 1788: lexer jsx-syntax",
+      "line 1788: lexer jsx-syntax",
+      "line 1797: lexer jsx-syntax",
+      "line 2121: lexer jsx-syntax",
+      "line 2122: lexer jsx-syntax",
+      "line 2135: lexer jsx-syntax",
+      "line 2136: lexer jsx-syntax",
+      "line 2143: lexer jsx-syntax",
+      "line 2144: lexer jsx-syntax",
+      "line 2142: lexer unterminated-jsx",
+      "line 2141: lexer unterminated-jsx",
+      "line 2134: lexer unterminated-jsx",
+      "line 2120: lexer unterminated-jsx",
+      "line 1797: lexer unterminated-jsx",
+      "line 1786: lexer unterminated-jsx",
+      "line 1545: lexer unterminated-jsx",
+      "line 1543: lexer unterminated-jsx",
+      "line 1541: lexer unterminated-jsx",
+      "line 1539: lexer unterminated-jsx",
+      "line 1539: lexer unterminated-jsx",
+      "line 1537: lexer unterminated-jsx",
+      "line 1527: lexer unterminated-jsx",
+      "line 1515: lexer unterminated-jsx",
+      "line 1503: lexer unterminated-jsx",
+      "line 1499: lexer unterminated-jsx",
+      "line 1497: lexer unterminated-jsx",
+      "line 1495: lexer unterminated-jsx",
+      "line 1493: lexer unterminated-jsx",
+      "line 1425: lexer unbalanced",
+      "line 18: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/defineCustomElement.test-d.ts": [
+      "line 6: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/directives.test-d.ts": [
+      "line 2: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/extractProps.test-d.ts": [
+      "line 2: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/functionalComponent.test-d.tsx": [
+      "line 8: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/h.test-d.ts": [
+      "line 14: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/inject.test-d.ts": [
+      "line 10: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/reactivity.test-d.ts": [
+      "line 10: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/ref.test-d.ts": [
+      "line 25: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/scheduler.test-d.ts": [
+      "line 2: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/setupHelpers.test-d.ts": [
+      "line 18: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/tsx.test-d.tsx": [
+      "line 10: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/dts-test/watch.test-d.ts": [
+      "line 13: ./utils is unresolved (not found)"
+    ],
+    "u:packages-private/sfc-playground/src/download/template/main.js": [
+      "line 2: ./App.vue is unresolved (not found)"
+    ],
+    "u:packages-private/sfc-playground/src/vue-dev-proxy-prod.ts": [
+      "line 2: vue/dist/vue.runtime.esm-browser.prod.js is unresolved (not found)"
+    ],
+    "u:packages/compiler-core/index.js": [
+      "line 4: ./dist/compiler-core.cjs.prod.js is unresolved (not found)",
+      "line 6: ./dist/compiler-core.cjs.js is unresolved (not found)"
+    ],
+    "u:packages/compiler-dom/index.js": [
+      "line 4: ./dist/compiler-dom.cjs.prod.js is unresolved (not found)",
+      "line 6: ./dist/compiler-dom.cjs.js is unresolved (not found)"
+    ],
+    "u:packages/reactivity/__benchmarks__/computed.bench.ts": [
+      "line 3: ../dist/reactivity.esm-browser.prod is unresolved (not found)"
+    ],
+    "u:packages/reactivity/__benchmarks__/effect.bench.ts": [
+      "line 3: ../dist/reactivity.esm-browser.prod is unresolved (not found)"
+    ],
+    "u:packages/reactivity/__benchmarks__/reactiveArray.bench.ts": [
+      "line 2: ../dist/reactivity.esm-browser.prod is unresolved (not found)"
+    ],
+    "u:packages/reactivity/__benchmarks__/reactiveMap.bench.ts": [
+      "line 3: ../dist/reactivity.esm-browser.prod is unresolved (not found)"
+    ],
+    "u:packages/reactivity/__benchmarks__/reactiveObject.bench.ts": [
+      "line 2: ../dist/reactivity.esm-browser.prod is unresolved (not found)"
+    ],
+    "u:packages/reactivity/__benchmarks__/ref.bench.ts": [
+      "line 2: ../dist/reactivity.esm-browser.prod is unresolved (not found)"
+    ],
+    "u:packages/reactivity/index.js": [
+      "line 4: ./dist/reactivity.cjs.prod.js is unresolved (not found)",
+      "line 6: ./dist/reactivity.cjs.js is unresolved (not found)"
+    ],
+    "u:packages/runtime-core/index.js": [
+      "line 4: ./dist/runtime-core.cjs.prod.js is unresolved (not found)",
+      "line 6: ./dist/runtime-core.cjs.js is unresolved (not found)"
+    ],
+    "u:packages/runtime-dom/index.js": [
+      "line 4: ./dist/runtime-dom.cjs.prod.js is unresolved (not found)",
+      "line 6: ./dist/runtime-dom.cjs.js is unresolved (not found)"
+    ],
+    "u:packages/runtime-test/index.js": [
+      "line 4: ./dist/runtime-test.cjs.prod.js is unresolved (not found)",
+      "line 6: ./dist/runtime-test.cjs.js is unresolved (not found)"
+    ],
+    "u:packages/server-renderer/index.js": [
+      "line 4: ./dist/server-renderer.cjs.prod.js is unresolved (not found)",
+      "line 6: ./dist/server-renderer.cjs.js is unresolved (not found)"
+    ],
+    "u:packages/shared/index.js": [
+      "line 4: ./dist/shared.cjs.prod.js is unresolved (not found)",
+      "line 6: ./dist/shared.cjs.js is unresolved (not found)"
+    ],
+    "u:packages/vue-compat/index.js": [
+      "line 4: ./dist/vue.cjs.prod.js is unresolved (not found)",
+      "line 6: ./dist/vue.cjs.js is unresolved (not found)"
+    ],
+    "u:packages/vue/__tests__/e2e/e2eBrowserUtils.ts": [
+      "line 6: ../../dist/vue.global.js is unresolved (not found)"
+    ],
+    "u:packages/vue/index.js": [
+      "line 4: ./dist/vue.cjs.prod.js is unresolved (not found)",
+      "line 6: ./dist/vue.cjs.js is unresolved (not found)"
+    ],
+    "u:rollup.config.js": [
+      "line 45: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/aliases.js": [
+      "line 31: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/dev.js": [
+      "line 63: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 98: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/pre-dev-sfc.js": [
+      "line 17: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/size-report.js": [
+      "line 114: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/utils.js": [
+      "line 18: a require import with a non-literal specifier is unresolved (non-literal)"
+    ]
+  }
+}
