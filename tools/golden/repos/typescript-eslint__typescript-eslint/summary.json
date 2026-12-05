@@ -1,0 +1,2319 @@
+{
+  "causes": {
+    " is unresolved (invalid package name)": 5,
+    "<name> is not in pnpm-lock.yaml": 134,
+    "<name> is unresolved (not found)": 473,
+    "<name> is unresolved (virtual module)": 2,
+    "a a is not in pnpm-lock.yaml": 1,
+    "a dynamic import with a non-literal specifier is unresolved (non-literal)": 3,
+    "a import-equals import with a non-literal specifier is unresolved (non-literal)": 2,
+    "a is not in pnpm-lock.yaml": 4,
+    "a require import with a non-literal specifier is unresolved (non-literal)": 4,
+    "a require-resolve import with a non-literal specifier is unresolved (non-literal)": 1,
+    "lexer jsx-syntax": 2,
+    "lexer unrecognized-import": 16,
+    "lexer unterminated-jsx": 2
+  },
+  "check": {
+    "accepted": 0,
+    "disagreements": 0,
+    "files": 2213,
+    "open": 0,
+    "resolutions": 9952,
+    "sites": 2067,
+    "unparsed": 51
+  },
+  "commit": "c4bddb15e6c019470db5ac00eed6a0a5bcff7996",
+  "config": "e7110d3fc772358f50cc8735fe8841bdc4b465aa",
+  "counts": {
+    "edges": {
+      "declared": 360,
+      "dynamic": 0,
+      "static": 27886
+    },
+    "files": 7400,
+    "lexed": 2814,
+    "nodes": {
+      "c": 1366,
+      "d": 73,
+      "f": 7420,
+      "g": 5,
+      "p": 2416,
+      "r": 999,
+      "u": 550
+    },
+    "tests": 332,
+    "testsReachingUncertain": 332,
+    "uncertainFiles": 550
+  },
+  "engine": "trommel-static-4",
+  "goldenTree": "5952ac0b200c74bfc9c99be5b1dd6958f6ed765d",
+  "map": {
+    "jsonSha256": "5e1e4ebb7cdba1154a2d958edc2b7ad3cb230d4ca4dd8781d4c6f90d9045ad1d",
+    "smapLength": 977975,
+    "smapSha256": "c3cde9040dcd13e3adeed608c06c85122b22e072c57003538eed984d084d8582"
+  },
+  "patterns": {
+    "createRequireSites": 1,
+    "fileLinks": 0,
+    "globBars": 0,
+    "shadowedWorkspaces": 7,
+    "unlexedImports": 42
+  },
+  "repo": "typescript-eslint/typescript-eslint",
+  "sample": [
+    [
+      "c:packages/ast-spec/src/declaration/ExportNamedDeclaration/fixtures/_error_/braced-number-literal-with-source",
+      "f:packages/ast-spec/package.json",
+      1
+    ],
+    [
+      "c:packages/ast-spec/src/declaration/VariableDeclaration/fixtures/const-destructure-type-init",
+      "f:packages/ast-spec/tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/ast-spec/src/expression/TSSatisfiesExpression/fixtures/chained-satisfies",
+      "f:packages/ast-spec/tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/ast-spec/src/jsx/JSXAttribute/fixtures/fragment-with-children",
+      "f:packages/ast-spec/tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/ast-spec/src/jsx/JSXMemberExpression",
+      "f:packages/ast-spec/package.json",
+      1
+    ],
+    [
+      "c:packages/ast-spec/src/legacy-fixtures/basics/fixtures/private-fields-in-in",
+      "f:tsconfig.base.json",
+      1
+    ],
+    [
+      "c:packages/ast-spec/src/legacy-fixtures/types/fixtures/constructor",
+      "f:packages/ast-spec/package.json",
+      1
+    ],
+    [
+      "c:packages/ast-spec/src/legacy-fixtures/types/fixtures/optional-variance-in-and-out",
+      "f:packages/ast-spec/package.json",
+      1
+    ],
+    [
+      "c:packages/ast-spec/src/type/TSMappedType/fixtures/readonly-minus",
+      "f:packages/ast-spec/tsconfig.json",
+      1
+    ],
+    [
+      "c:packages/scope-manager/tests/fixtures/type-declaration",
+      "f:packages/scope-manager/package.json",
+      1
+    ],
+    [
+      "f:eslint.config.mjs",
+      "f:packages/ast-spec/src/declaration/ExportNamedDeclaration/fixtures/_error_/assertion/fixture.ts",
+      1
+    ],
+    [
+      "f:eslint.config.mjs",
+      "f:packages/ast-spec/src/declaration/VariableDeclaration/fixtures/const-id-init/snapshots/2-TSESTree-Tokens.shot",
+      1
+    ],
+    [
+      "f:eslint.config.mjs",
+      "f:packages/ast-spec/src/legacy-fixtures/basics/fixtures/arrow-function-with-type-parameters/snapshots/4-Babel-Tokens.shot",
+      1
+    ],
+    [
+      "f:eslint.config.mjs",
+      "f:packages/ast-spec/src/legacy-fixtures/basics/fixtures/class-with-accessibility-modifiers/fixture.ts",
+      1
+    ],
+    [
+      "f:eslint.config.mjs",
+      "f:packages/ast-spec/src/legacy-fixtures/errorRecovery/fixtures/_error_/empty-type-parameters-in-method-signature/snapshots/1-TSESTree-Error.shot",
+      1
+    ],
+    [
+      "f:eslint.config.mjs",
+      "f:packages/typescript-estree/tests/fixtures/nativeProject/jsdoc.js",
+      1
+    ],
+    [
+      "f:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/named-identifier-aliased-to-string-literal/fixture.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/namespace-and-default/fixture.ts",
+      "p:npm:node_modules/mod",
+      1
+    ],
+    [
+      "f:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/namespace-and-named/fixture.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/default-and-named-none/fixture.ts",
+      "d:packages/ast-spec/__mocks__",
+      1
+    ],
+    [
+      "f:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/defer/fixture.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/ast-spec/src/declaration/TSModuleDeclaration/fixtures/_error_/namespace-invalid-id/fixture.ts",
+      "c:packages/ast-spec/src/declaration/TSModuleDeclaration/fixtures/_error_/namespace-invalid-id",
+      1
+    ],
+    [
+      "f:packages/ast-spec/src/legacy-fixtures/basics/fixtures/unknown-type-annotation/fixture.ts",
+      "c:packages/ast-spec/src/legacy-fixtures/basics/fixtures/unknown-type-annotation",
+      1
+    ],
+    [
+      "f:packages/ast-spec/tests/fixtures.test.ts",
+      "u:packages/ast-spec/tests/fixtures.test.ts",
+      1
+    ],
+    [
+      "f:packages/ast-spec/tests/util/parsers/babel.ts",
+      "r:packages/ast-spec/tests/util/parsers/parser-types.js",
+      1
+    ],
+    [
+      "f:packages/ast-spec/vitest.config.mts",
+      "d:packages/ast-spec/__mocks__",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin-internal/src/rules/debug-namespace.ts",
+      "c:packages/eslint-plugin-internal/src/rules",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/src/rules/naming-convention-utils/validator.ts",
+      "f:package.json",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/src/rules/no-deprecated.ts",
+      "p:npm:packages/eslint-plugin/node_modules/ts-api-utils",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/src/rules/no-dupe-class-members.ts",
+      "u:packages/eslint-plugin/src/rules/no-dupe-class-members.ts",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/src/rules/no-restricted-imports.ts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/src/rules/no-shadow.ts",
+      "r:packages/eslint-plugin/src/util/isTypeImport",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/src/rules/no-unsafe-call.ts",
+      "f:pnpm-workspace.yaml",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/src/rules/no-wrapper-object-types.ts",
+      "u:packages/eslint-plugin/src/rules/no-wrapper-object-types.ts",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/src/rules/unbound-method.ts",
+      "u:packages/eslint-plugin/src/rules/unbound-method.ts",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/src/util/getOperatorPrecedence.ts",
+      "p:npm:packages/eslint-plugin/node_modules/typescript",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/src/util/referenceContainsTypeQuery.ts",
+      "u:packages/eslint-plugin/src/util/referenceContainsTypeQuery.ts",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/tests/eslint-rules/arrow-parens.test.ts",
+      "u:packages/eslint-plugin/tests/eslint-rules/arrow-parens.test.ts",
+      1
+    ],
+    [
+      "f:packages/eslint-plugin/tests/rules/naming-convention/cases/parameterProperty.test.ts",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:packages/eslint-plugin/tests/rules/naming-convention/naming-convention.test.ts",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:packages/integration-tests/fixtures/recommended-does-not-require-program/index.ts",
+      "c:packages/integration-tests/fixtures/recommended-does-not-require-program",
+      1
+    ],
+    [
+      "f:packages/parser/tests/lib/services.test.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/rule-schema-to-typescript-types/src/printAST.ts",
+      "u:packages/rule-schema-to-typescript-types/src/printAST.ts",
+      1
+    ],
+    [
+      "f:packages/rule-tester/vitest.config.mts",
+      "p:npm:packages/rule-tester/node_modules/vitest",
+      1
+    ],
+    [
+      "f:packages/scope-manager/src/lib/es2016.ts",
+      "r:packages/scope-manager/src/lib/es2016.intl",
+      1
+    ],
+    [
+      "f:packages/scope-manager/src/lib/es2017.ts",
+      "r:packages/scope-manager/src/lib/es2017.string",
+      1
+    ],
+    [
+      "f:packages/scope-manager/src/referencer/Referencer.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/scope-manager/src/scope/WithScope.ts",
+      "r:packages/scope-manager/src/scope/ScopeType",
+      1
+    ],
+    [
+      "f:packages/scope-manager/tests/eslint-scope/es6-block-scope.test.ts",
+      "c:packages/scope-manager/tests/eslint-scope",
+      1
+    ],
+    [
+      "f:packages/scope-manager/tests/eslint-scope/es6-new-target.test.ts",
+      "u:packages/scope-manager/tests/eslint-scope/es6-new-target.test.ts",
+      1
+    ],
+    [
+      "f:packages/scope-manager/tests/eslint-scope/es6-object.test.ts",
+      "u:packages/scope-manager/tests/eslint-scope/es6-object.test.ts",
+      1
+    ],
+    [
+      "f:packages/scope-manager/tests/fixtures/import/equals1.ts",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:packages/scope-manager/tests/fixtures/jsx/factory/jsxFragmentName.tsx",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:packages/scope-manager/tests/fixtures/type-declaration/signatures/property-computed-name2.ts",
+      "c:packages/scope-manager/tests/fixtures/type-declaration/signatures",
+      1
+    ],
+    [
+      "f:packages/type-utils/src/TypeOrValueSpecifier.ts",
+      "r:packages/type-utils/src/typeOrValueSpecifiers/specifierSourceMatches",
+      1
+    ],
+    [
+      "f:packages/typescript-eslint/src/config-helper.ts",
+      "c:packages/typescript-eslint/src",
+      1
+    ],
+    [
+      "f:packages/typescript-eslint/tests/configs.test.ts",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:packages/typescript-estree/src/ast-converter.ts",
+      "r:packages/typescript-estree/src/convert-comments",
+      1
+    ],
+    [
+      "f:packages/typescript-estree/src/create-program/createIsolatedProgram.ts",
+      "p:npm:packages/typescript-estree/node_modules/debug",
+      1
+    ],
+    [
+      "f:packages/typescript-estree/src/ts-estree/index.ts",
+      "r:packages/typescript-estree/src/ts-estree/estree-to-ts-node-types",
+      1
+    ],
+    [
+      "f:packages/typescript-estree/tests/lib/useProgramFromProjectService.test.ts",
+      "p:npm:packages/typescript-estree/node_modules/typescript",
+      1
+    ],
+    [
+      "f:packages/typescript-estree/tests/lib/withoutProjectParserOptions.test.ts",
+      "g:inputs.global",
+      4
+    ],
+    [
+      "f:packages/utils/src/ts-eslint/Linter.ts",
+      "p:npm:packages/utils/node_modules/eslint",
+      1
+    ],
+    [
+      "f:packages/website/docusaurus.config.mts",
+      "d:__mocks__",
+      1
+    ],
+    [
+      "f:packages/website/src/clientModules.js",
+      "c:packages/website/src",
+      1
+    ],
+    [
+      "f:packages/website/src/components/ast/PropertyName.tsx",
+      "d:packages/website/__mocks__/@docusaurus",
+      1
+    ],
+    [
+      "f:packages/website/src/components/home/RecentBlogPosts/index.tsx",
+      "p:npm:packages/website/node_modules/clsx",
+      1
+    ],
+    [
+      "f:packages/website/src/components/lib/createCompilerOptions.ts",
+      "c:packages/website/src/components/lib",
+      1
+    ],
+    [
+      "f:packages/website/src/components/lib/markdown.ts",
+      "r:packages/website/src/components/lib/parseConfig",
+      1
+    ],
+    [
+      "f:packages/website/src/components/typeDetails/SimplifiedTreeView.tsx",
+      "d:packages/website/__mocks__",
+      1
+    ],
+    [
+      "f:packages/website/src/components/typeDetails/SimplifiedTreeView.tsx",
+      "f:pnpm-workspace.yaml",
+      1
+    ],
+    [
+      "f:packages/website/src/theme/MDXComponents/PackageLink.tsx",
+      "p:npm:packages/website/node_modules/react",
+      1
+    ],
+    [
+      "f:packages/website/tools/typedoc-plugin-no-inherit-fork.mjs",
+      "d:packages/website/__mocks__",
+      1
+    ],
+    [
+      "g:inputs.global",
+      "f:packages/ast-spec/tests/util/custom-matchers/custom-matchers.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:packages/ast-spec/tests/util/setupVitest.mts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:packages/integration-tests/vitest.config.mts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:packages/rule-tester/vitest.config.mts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:packages/scope-manager/tests/test-utils/serializers/index.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:packages/typescript-eslint/vitest.config.mts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:packages/typescript-estree/tests/test-utils/custom-matchers/custom-matchers.ts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:packages/typescript-estree/vitest.config.mts",
+      4
+    ],
+    [
+      "g:inputs.global",
+      "f:vitest.config.base.mts",
+      4
+    ],
+    [
+      "p:pnpm:@babel/helper-compilation-targets@8.0.7",
+      "p:pnpm:verkit@0.5.0",
+      1
+    ],
+    [
+      "p:pnpm:@babel/plugin-syntax-unicode-sets-regex@7.18.6(@babel/core@7.29.7(supports-color@8.1.1))",
+      "p:pnpm:@babel/core@7.29.7(supports-color@8.1.1)",
+      1
+    ],
+    [
+      "p:pnpm:@cspell/cspell-bundled-dicts@10.4.0",
+      "p:pnpm:@cspell/dict-en_us@4.4.41",
+      1
+    ],
+    [
+      "p:pnpm:@docusaurus/utils@3.10.2(@swc/core@1.16.1)(@swc/html@1.15.47)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.26))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.26)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(supports-color@8.1.1)",
+      "p:pnpm:execa@5.1.1",
+      1
+    ],
+    [
+      "p:pnpm:@microsoft/api-extractor@7.60.1(@types/node@24.19.0)",
+      "p:pnpm:@typescript/typescript6@6.0.2",
+      1
+    ],
+    [
+      "p:pnpm:cacheable@2.5.0",
+      "p:pnpm:hookified@1.15.1",
+      1
+    ],
+    [
+      "p:pnpm:update-notifier@6.0.2",
+      "p:pnpm:is-npm@6.1.0",
+      1
+    ],
+    [
+      "p:pnpm:vitest@5.1.0(@types/node@24.19.0)(@vitest/coverage-v8@5.1.0)(vite@7.3.6(@types/node@24.19.0)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.50.0)(tsx@4.23.12)(yaml@2.9.1))",
+      "p:pnpm:@vitest/mocker@5.1.0(vite@7.3.6(@types/node@24.19.0)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.50.0)(tsx@4.23.12)(yaml@2.9.1))",
+      1
+    ],
+    [
+      "p:pnpm:webpack-dev-server@5.2.6(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(webpack@5.109.2(@swc/core@1.16.1)(@swc/html@1.15.47)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.26))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.26))",
+      "p:pnpm:ipaddr.js@2.5.0",
+      1
+    ],
+    [
+      "r:packages/ast-spec/src/base/Accessibility",
+      "f:packages/ast-spec/src/base/Accessibility.ts",
+      1
+    ],
+    [
+      "r:packages/ast-spec/src/expression/ClassExpression/spec",
+      "f:packages/ast-spec/src/expression/ClassExpression/spec.ts",
+      1
+    ],
+    [
+      "r:packages/ast-spec/src/special/TSEnumBody/spec",
+      "f:packages/ast-spec/src/special/TSEnumBody/spec.ts",
+      1
+    ],
+    [
+      "r:packages/eslint-plugin/src/rules/ban-ts-comment",
+      "f:packages/eslint-plugin/src/rules/ban-ts-comment.ts",
+      1
+    ],
+    [
+      "r:packages/eslint-plugin/src/rules/prefer-for-of",
+      "f:packages/eslint-plugin/src/rules/prefer-for-of.ts",
+      1
+    ],
+    [
+      "r:packages/parser/tests/test-utils/test-utils.js",
+      "f:packages/parser/tests/test-utils/test-utils.ts",
+      1
+    ],
+    [
+      "r:packages/scope-manager/src/scope/SwitchScope",
+      "f:packages/scope-manager/src/scope/SwitchScope.ts",
+      1
+    ],
+    [
+      "r:packages/type-utils/src/getDeclaration",
+      "f:packages/type-utils/src/getDeclaration.ts",
+      1
+    ],
+    [
+      "r:packages/utils/src",
+      "f:packages/utils/src/index.ts",
+      1
+    ]
+  ],
+  "testsSha256": "d9e9a9fdaeef6324a3ee9fd9ead245b461174e73a9f141b2d405798b13e6be52",
+  "tree": "95d36bfde42f7697becb15916d44426c7267263f",
+  "uncertain": {
+    "u:eslint.config.mjs": [
+      "line 6: @typescript-eslint/eslint-plugin-internal is unresolved (not found)",
+      "line 22: typescript-eslint is unresolved (not found)"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportAllDeclaration/fixtures/_error_/missing-source/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportAllDeclaration/fixtures/_error_/non-string-source/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportAllDeclaration/fixtures/assertion/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportAllDeclaration/fixtures/unnamed/fixture.ts": [
+      "line 1: my-module is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportNamedDeclaration/fixtures/_error_/assertion/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportNamedDeclaration/fixtures/braced-identifier-aliased-to-identifier-with-source/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportNamedDeclaration/fixtures/braced-identifier-aliased-to-string-literal-with-source/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportNamedDeclaration/fixtures/braced-identifier-many-with-source/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportNamedDeclaration/fixtures/braced-identifier-with-source/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportNamedDeclaration/fixtures/braced-string-literal-aliased-to-identifier-with-source/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportNamedDeclaration/fixtures/braced-string-literal-many-with-source/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ExportNamedDeclaration/fixtures/braced-string-literal-with-source/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/default-and-named-and-namespace/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/default-number-literal/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/default-string-literal/fixture.ts": [
+      "line 1: a a is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/defer-default/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/defer-named/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/named-and-namespace/fixture.ts": [
+      "line 1: a is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/named-identifier-aliased-to-number-literal/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/named-identifier-aliased-to-string-literal/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/named-number-literal-aliased-to-identifier/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/named-number-literal-aliased-to-number-literal/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/named-number-literal-aliased-to-string-literal/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/named-number-literal/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/named-string-literal-aliased-to-number-literal/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/named-string-literal-aliased-to-string-literal/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/named-string-literal/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/namespace-and-default/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/namespace-and-named/fixture.ts": [
+      "line 1: a is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/namespace-and-namespace/fixture.ts": [
+      "line 1: a is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/namespace-non-identifier/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/non-string-source/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/assertion/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/default-and-named-many/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/default-and-named-none/fixture.ts": [
+      "line 2: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/default-and-named-one/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/default-and-namespace/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/default/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/defer/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/named-many/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/named-none/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/named-one/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/named-string-literal-aliased-to-identifier/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/ImportDeclaration/fixtures/side-effect/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/TSImportEqualsDeclaration/fixtures/_error_/external-module-ref-non-string-2/fixture.ts": [
+      "line 1: a import-equals import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:packages/ast-spec/src/declaration/TSImportEqualsDeclaration/fixtures/_error_/external-module-ref-non-string-3/fixture.ts": [
+      "line 1: 1 is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/declaration/TSImportEqualsDeclaration/fixtures/_error_/external-module-ref-non-string/fixture.ts": [
+      "line 1: a import-equals import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:packages/ast-spec/src/declaration/TSImportEqualsDeclaration/fixtures/_error_/missing-reference/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/declaration/TSImportEqualsDeclaration/fixtures/external-module-ref-string/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/expression/ImportExpression/fixtures/_error_/extra-arguments/fixture.ts": [
+      "line 1: ./source.json is unresolved (not found)"
+    ],
+    "u:packages/ast-spec/src/expression/ImportExpression/fixtures/_error_/import-defer-not-called/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/expression/ImportExpression/fixtures/defer/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/expression/ImportExpression/fixtures/normal/fixture.ts": [
+      "line 1: some-module is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/expression/MetaProperty/fixtures/_error_/import-not-meta/fixture.ts": [
+      "line 1: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/expression/MetaProperty/fixtures/_error_/import-source/fixture.ts": [
+      "line 5: lexer unrecognized-import"
+    ],
+    "u:packages/ast-spec/src/legacy-fixtures/basics/fixtures/_error_/export-with-import-assertions/fixture.ts": [
+      "line 3: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/legacy-fixtures/basics/fixtures/dynamic-import-with-import-assertions/fixture.ts": [
+      "line 3: foo is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/legacy-fixtures/basics/fixtures/export-all-with-import-assertions/fixture.ts": [
+      "line 3: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/legacy-fixtures/basics/fixtures/export-star-as-ns-from/fixture.ts": [
+      "line 3: bar is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/legacy-fixtures/basics/fixtures/import-equal-declaration/fixture.ts": [
+      "line 3: bar is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/legacy-fixtures/basics/fixtures/import-type-empty/fixture.ts": [
+      "line 4: ./foo is unresolved (not found)"
+    ],
+    "u:packages/ast-spec/src/legacy-fixtures/basics/fixtures/import-with-import-assertions/fixture.ts": [
+      "line 3: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/legacy-fixtures/basics/fixtures/keyword-variables/fixture.ts": [
+      "line 37: fake-module is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/legacy-fixtures/basics/fixtures/type-import-type-with-type-parameters-in-type-reference/fixture.ts": [
+      "line 3:  is unresolved (invalid package name)"
+    ],
+    "u:packages/ast-spec/src/legacy-fixtures/basics/fixtures/type-import-type/fixture.ts": [
+      "line 3: A is not in pnpm-lock.yaml",
+      "line 4: B is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/special/ExportSpecifier/fixtures/literal-specifier/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/special/ExportSpecifier/fixtures/type-only-export-specifiers/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/special/ExportSpecifier/fixtures/value-export-specifier/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/special/ImportAttribute/fixtures/_error_/expression-value/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/special/ImportAttribute/fixtures/_error_/number-key/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/special/ImportAttribute/fixtures/_error_/number-value/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/special/ImportAttribute/fixtures/_error_/template-value/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/special/ImportSpecifier/fixtures/type-only-import-specifier/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/special/ImportSpecifier/fixtures/type-only-import-specifiers/fixture.ts": [
+      "line 1: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/type/TSImportType/fixtures/_error_/type-import-type-with-import-attributes-assert/fixture.ts": [
+      "line 1: A is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/type/TSImportType/fixtures/type-import-type-with-import-attributes-with/fixture.ts": [
+      "line 1: A is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/src/type/TSImportType/fixtures/type-import-type-with-trailing-comma-in-import-attributes/fixture.ts": [
+      "line 1: A is not in pnpm-lock.yaml"
+    ],
+    "u:packages/ast-spec/tests/fixtures.test.ts": [
+      "line 62: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:packages/ast-spec/tests/util/parsers/typescript-estree.ts": [
+      "line 1: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/ast-spec/tests/util/serialize-error.ts": [
+      "line 4: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/src/rules/debug-namespace.ts": [
+      "line 3: @typescript-eslint/utils/ast-utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/src/rules/eqeq-nullish.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)",
+      "line 2: @typescript-eslint/utils/eslint-utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/src/rules/no-dynamic-tests.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/src/rules/no-multiple-lines-of-errors.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/src/rules/no-poorly-typed-ts-props.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/src/rules/plugin-test-formatting.ts": [
+      "line 4: @typescript-eslint/type-utils is unresolved (not found)",
+      "line 5: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/src/rules/prefer-ast-types-enum.ts": [
+      "line 3: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/src/rules/prefer-tsutils-methods.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/src/util/createRule.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/src/util/getRuleTesterCallObject.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/RuleTester.ts": [
+      "line 12: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/rules/debug-namespace.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/rules/eqeq-nullish.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/rules/no-dynamic-tests.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/rules/no-multiple-lines-of-errors.test.ts": [
+      "line 3: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/rules/no-poorly-typed-ts-props.test.ts": [
+      "line 2: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/rules/no-relative-paths-to-internal-packages.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/rules/no-typescript-default-import.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/rules/no-typescript-estree.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/rules/plugin-test-formatting.test.ts": [
+      "line 3: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/rules/prefer-ast-types-enum.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)",
+      "line 2: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin-internal/tests/rules/prefer-tsutils-methods.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/raw-plugin.ts": [
+      "line 4: @typescript-eslint/parser is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/adjacent-overload-signatures.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/array-type.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/await-thenable.ts": [
+      "line 7: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/ban-ts-comment.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/ban-tslint-comment.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/class-literal-property-style.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/class-methods-use-this.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/consistent-generic-constructors.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/consistent-indexed-object-style.ts": [
+      "line 5: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/consistent-type-assertions.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/consistent-type-definitions.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/consistent-type-exports.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/consistent-type-imports.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/default-param-last.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/dot-notation.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/explicit-function-return-type.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/explicit-member-accessibility.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/explicit-module-boundary-types.ts": [
+      "line 3: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/init-declarations.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/max-params.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/member-ordering.ts": [
+      "line 6: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/method-signature-style.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/naming-convention-utils/validator.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/naming-convention.ts": [
+      "line 7: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 8: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-array-constructor.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)",
+      "line 4: @typescript-eslint/utils/ast-utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-array-delete.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-base-to-string.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-confusing-non-null-assertion.ts": [
+      "line 7: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-confusing-void-expression.ts": [
+      "line 7: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-deprecated.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-dupe-class-members.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-duplicate-enum-values.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-duplicate-type-constituents.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-dynamic-delete.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-empty-function.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-empty-interface.ts": [
+      "line 3: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-empty-object-type.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-explicit-any.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-extraneous-class.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-floating-promises.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-generated-empty-object-type.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-implied-eval.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-import-type-side-effects.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-inferrable-types.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-invalid-this.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-invalid-void-type.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-loop-func.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-magic-numbers.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-meaningless-void-operator.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-misused-new.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-misused-promises.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-misused-spread.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-mixed-enums.ts": [
+      "line 4: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 5: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-namespace.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-non-null-asserted-nullish-coalescing.ts": [
+      "line 4: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 5: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-non-null-assertion.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-redeclare.ts": [
+      "line 3: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-redundant-type-constituents.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-require-imports.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-restricted-imports.ts": [
+      "line 14: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-restricted-types.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-shadow.ts": [
+      "line 3: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-this-alias.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-type-alias.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unnecessary-boolean-literal-compare.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unnecessary-condition.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unnecessary-parameter-property-assignment.ts": [
+      "line 3: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unnecessary-qualifier.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unnecessary-template-expression.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unnecessary-type-arguments.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unnecessary-type-assertion.ts": [
+      "line 8: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unnecessary-type-constraint.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unnecessary-type-conversion.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unnecessary-type-parameters.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unsafe-argument.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unsafe-assignment.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unsafe-class-instance-assignment.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unsafe-declaration-merging.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unsafe-enum-assignment.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unsafe-function-type.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unsafe-member-access.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unused-expressions.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unused-private-class-members.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-unused-vars.ts": [
+      "line 8: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 12: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-use-before-define.ts": [
+      "line 3: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-useless-constructor.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-useless-default-assignment.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-useless-empty-export.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-var-requires.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/no-wrapper-object-types.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/non-nullable-type-assertion-style.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/only-throw-error.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/parameter-properties.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-as-const.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-destructuring.ts": [
+      "line 5: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-find.ts": [
+      "line 5: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-for-of.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-function-type.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-includes.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-literal-enum-member.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-namespace-keyword.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-nullish-coalescing.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-optional-chain-utils/analyzeChain.ts": [
+      "line 12: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-optional-chain-utils/checkNullishAndReport.ts": [
+      "line 10: @typescript-eslint/type-utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-optional-chain-utils/compareNodes.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)",
+      "line 4: @typescript-eslint/visitor-keys is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-optional-chain-utils/gatherLogicalOperands.ts": [
+      "line 7: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-optional-chain.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-promise-reject-errors.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-readonly-parameter-types.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-readonly.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-regexp-exec.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-return-this-type.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-string-starts-ends-with.ts": [
+      "line 8: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/prefer-ts-expect-error.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/promise-function-async.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/related-getter-setter-pairs.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/require-await.ts": [
+      "line 5: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/restrict-template-expressions.ts": [
+      "line 4: @typescript-eslint/type-utils is unresolved (not found)",
+      "line 8: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/return-await.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/sort-type-constituents.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/strict-boolean-expressions.ts": [
+      "line 7: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/strict-void-return.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/triple-slash-reference.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/typedef.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/unbound-method.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/unified-signatures.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/rules/use-unknown-in-catch-callback-variable.ts": [
+      "line 5: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/FunctionSignature.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/assertionFunctionUtils.ts": [
+      "line 6: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/astUtils.ts": [
+      "line 3: @typescript-eslint/visitor-keys is unresolved (not found)",
+      "line 9: @typescript-eslint/utils/ast-utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/class-scope-analyzer/classScopeAnalyzer.ts": [
+      "line 9: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 10: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/class-scope-analyzer/extractComputedName.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/collectUnusedVariables.ts": [
+      "line 7: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 12: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/createRule.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/explicitReturnTypeUtils.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/getESLintCoreRule.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/getForStatementHeadLoc.ts": [
+      "line 3: @typescript-eslint/utils/eslint-utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/getFunctionHeadLoc.ts": [
+      "line 5: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/getMemberHeadLoc.ts": [
+      "line 3: @typescript-eslint/utils/eslint-utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/getOperatorPrecedence.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/getParentFunctionNode.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/getStaticStringValue.ts": [
+      "line 5: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/getThisExpression.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/getWrappingFixer.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/hasOverloadSignatures.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/index.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)",
+      "line 42: @typescript-eslint/type-utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/isArrayMethodCallWithPredicate.ts": [
+      "line 7: @typescript-eslint/type-utils is unresolved (not found)",
+      "line 8: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/isAssignee.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/isConditionalTest.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/isNodeEqual.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/isNullLiteral.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/isPromiseAggregatorMethod.ts": [
+      "line 7: @typescript-eslint/type-utils is unresolved (not found)",
+      "line 11: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/isStartOfArrowFunctionBodyNeedingParentheses.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/isStartOfExpressionStatement.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/isTypeImport.ts": [
+      "line 6: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 7: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/isTypeOnlyReference.ts": [
+      "line 4: @typescript-eslint/scope-manager is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/isUndefinedIdentifier.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/misc.ts": [
+      "line 7: @typescript-eslint/type-utils is unresolved (not found)",
+      "line 8: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/needsPrecedingSemiColon.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)",
+      "line 5: @typescript-eslint/utils/ast-utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/needsToBeAwaited.ts": [
+      "line 3: @typescript-eslint/type-utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/promiseUtils.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/referenceContainsTypePredicate.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/referenceContainsTypeQuery.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/skipChainExpression.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/truthinessUtils.ts": [
+      "line 1: @typescript-eslint/type-utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/src/util/walkStatements.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/RuleTester.ts": [
+      "line 3: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/areOptionsValid.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/docs.test.mts": [
+      "line 8: @typescript-eslint/parser is unresolved (not found)",
+      "line 9: @typescript-eslint/parser is unresolved (not found)",
+      "line 10: @typescript-eslint/utils/ts-eslint is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/eslint-rules/arrow-parens.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/eslint-rules/no-dupe-args.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/eslint-rules/no-implicit-globals.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/eslint-rules/no-restricted-globals.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/eslint-rules/no-undef.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/eslint-rules/prefer-const.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/eslint-rules/strict.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/adjacent-overload-signatures.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/array-type.test.ts": [
+      "line 1: @typescript-eslint/parser is unresolved (not found)",
+      "line 2: @typescript-eslint/rule-tester is unresolved (not found)",
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/await-thenable.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/ban-ts-comment.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/ban-tslint-comment.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/class-literal-property-style.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/class-methods-use-this/class-methods-use-this-core.test.ts": [
+      "line 3: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/class-methods-use-this/class-methods-use-this.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/consistent-generic-constructors.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/consistent-indexed-object-style.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/consistent-type-assertions.test.ts": [
+      "line 3: @typescript-eslint/parser is unresolved (not found)",
+      "line 4: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/consistent-type-definitions.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/consistent-type-exports.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/consistent-type-imports.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/default-param-last.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/dot-notation.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/explicit-function-return-type.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/explicit-member-accessibility.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/explicit-module-boundary-types.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/init-declarations.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/max-params.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/member-ordering.test.ts": [
+      "line 3: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/member-ordering/member-ordering-alphabetically-case-insensitive-order.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/member-ordering/member-ordering-alphabetically-order.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/member-ordering/member-ordering-natural-case-insensitive-order.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/member-ordering/member-ordering-natural-order.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/member-ordering/member-ordering-optionalMembers.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/method-signature-style.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/naming-convention/cases/createTestCases.ts": [
+      "line 7: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/naming-convention/naming-convention.test.ts": [
+      "line 2: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-array-constructor.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-array-delete.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-confusing-non-null-assertion.test.ts": [
+      "line 4: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-confusing-void-expression.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-deprecated.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-dupe-class-members.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-duplicate-enum-values.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-empty-function.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-empty-interface.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-empty-object-type.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-explicit-any.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-extra-non-null-assertion.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-extraneous-class.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-for-in-array.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-import-type-side-effects.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-inferrable-types.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-invalid-this.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-invalid-void-type.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-loop-func.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-loss-of-precision.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-magic-numbers.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-misused-new.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-misused-spread.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-namespace.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-non-null-asserted-nullish-coalescing.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-non-null-asserted-optional-chain.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-non-null-assertion.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-redeclare.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-require-imports.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-restricted-imports.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-restricted-types.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-shadow/no-shadow-eslint.test.ts": [
+      "line 5: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-shadow/no-shadow.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-this-alias.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-type-alias.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unnecessary-boolean-literal-compare.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unnecessary-condition.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unnecessary-parameter-property-assignment.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unnecessary-template-expression.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unnecessary-type-assertion.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unnecessary-type-constraint.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unnecessary-type-parameters.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unsafe-assignment.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unsafe-call.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unsafe-function-type.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unsafe-member-access.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unsafe-return.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unused-expressions.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unused-private-class-members.test.ts": [
+      "line 5: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unused-vars/no-unused-vars-enableAutofixRemoval.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unused-vars/no-unused-vars-eslint.test.ts": [
+      "line 13: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-unused-vars/no-unused-vars.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-use-before-define.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-useless-constructor.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-useless-empty-export.test.ts": [
+      "line 3: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-var-requires.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/no-wrapper-object-types.test.ts": [
+      "line 2: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/parameter-properties.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-as-const.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-enum-initializers.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-find.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-for-of.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-function-type.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)",
+      "line 2: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-literal-enum-member.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-namespace-keyword.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-nullish-coalescing.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-optional-chain/prefer-optional-chain-ending-comparison.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-optional-chain/prefer-optional-chain-ignore-spacing.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-optional-chain/prefer-optional-chain-or-empty-object.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-optional-chain/prefer-optional-chain.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-promise-reject-errors.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-readonly-parameter-types.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-string-starts-ends-with.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/prefer-ts-expect-error.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/promise-function-async.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/require-await.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/return-await.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/sort-type-constituents.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/strict-boolean-expressions.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/strict-void-return.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/switch-exhaustiveness-check.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/triple-slash-reference.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/unified-signatures.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/rules/use-unknown-in-catch-callback-variable.test.ts": [
+      "line 1: @typescript-eslint/rule-tester is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/schemas.test.ts": [
+      "line 1: @typescript-eslint/rule-schema-to-typescript-types is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/util/getConstraintInfo.test.ts": [
+      "line 4: @typescript-eslint/parser is unresolved (not found)"
+    ],
+    "u:packages/eslint-plugin/tests/util/isConditionalTest.test.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/eslint-v9/eslint.config.mjs": [
+      "line 2: typescript-eslint is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/flat-config-types-@types__eslint-v8/eslint.config.js": [
+      "line 3: @eslint/eslintrc is not in pnpm-lock.yaml",
+      "line 5: @stylistic/eslint-plugin is not in pnpm-lock.yaml",
+      "line 7: eslint-plugin-deprecation is not in pnpm-lock.yaml",
+      "line 8: typescript-eslint is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/flat-config-types-@types__eslint-v9/eslint.config.js": [
+      "line 3: @eslint/eslintrc is not in pnpm-lock.yaml",
+      "line 5: @stylistic/eslint-plugin is not in pnpm-lock.yaml",
+      "line 7: eslint-plugin-deprecation is not in pnpm-lock.yaml",
+      "line 8: typescript-eslint is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/markdown/eslint.config.js": [
+      "line 1: eslint-plugin-markdown is not in pnpm-lock.yaml",
+      "line 2: typescript-eslint is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/native-project-service/eslint.config.mjs": [
+      "line 1: typescript-eslint is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/no-useless-default-assignment-unbound-method/eslint.config.mjs": [
+      "line 2: typescript-eslint is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/plugin-config-identity/index.mjs": [
+      "line 2: @typescript-eslint/eslint-plugin is unresolved (not found)",
+      "line 3: typescript-eslint is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/recommended-does-not-require-program/eslint.config.js": [
+      "line 2: typescript-eslint is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/ts7/imports-eslint-plugin.mjs": [
+      "line 1: @typescript-eslint/eslint-plugin is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/ts7/imports-parser.mjs": [
+      "line 1: @typescript-eslint/parser is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/ts7/imports-typescript-eslint.mjs": [
+      "line 1: typescript-eslint is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/fixtures/vue-jsx/eslint.config.js": [
+      "line 1: typescript-eslint is unresolved (not found)",
+      "line 2: eslint-plugin-vue is not in pnpm-lock.yaml"
+    ],
+    "u:packages/integration-tests/fixtures/vue-sfc/eslint.config.js": [
+      "line 1: eslint-plugin-vue is not in pnpm-lock.yaml",
+      "line 2: typescript-eslint is unresolved (not found)"
+    ],
+    "u:packages/integration-tests/tools/pack-packages.ts": [
+      "line 81: a dynamic import with a non-literal specifier is unresolved (non-literal)",
+      "line 172: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:packages/parser/src/index.ts": [
+      "line 22: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/parser/src/parser.ts": [
+      "line 14: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 15: @typescript-eslint/typescript-estree is unresolved (not found)",
+      "line 19: @typescript-eslint/visitor-keys is unresolved (not found)"
+    ],
+    "u:packages/parser/tests/fixtures/scope-analysis/import-equals.ts": [
+      "line 1: bar is not in pnpm-lock.yaml"
+    ],
+    "u:packages/parser/tests/fixtures/scope-analysis/import-keyword.ts": [
+      "line 1: test is not in pnpm-lock.yaml"
+    ],
+    "u:packages/parser/tests/fixtures/scope-analysis/typed-jsx-element.tsx": [
+      "line 1: lexer jsx-syntax",
+      "line 1: lexer unterminated-jsx"
+    ],
+    "u:packages/parser/tests/lib/parser.test.ts": [
+      "line 3: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 4: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/parser/tests/lib/services.test.ts": [
+      "line 1: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/parser/tests/test-utils/ts-error-serializer.ts": [
+      "line 3: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/project-service/src/createProjectService.ts": [
+      "line 233: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/project-service/src/getParsedConfigFileFromTSServer.ts": [
+      "line 3: @typescript-eslint/tsconfig-utils is unresolved (not found)"
+    ],
+    "u:packages/project-service/tests/getParsedConfigFileFromTSServer.test.ts": [
+      "line 7: @typescript-eslint/tsconfig-utils is unresolved (not found)"
+    ],
+    "u:packages/rule-schema-to-typescript-types/src/generateArrayType.ts": [
+      "line 6: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/rule-schema-to-typescript-types/src/generateObjectType.ts": [
+      "line 3: @typescript-eslint/type-utils is unresolved (not found)",
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/rule-schema-to-typescript-types/src/generateType.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/rule-schema-to-typescript-types/src/index.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/rule-schema-to-typescript-types/src/printAST.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/rule-tester/src/RuleTester.ts": [
+      "line 14: @typescript-eslint/parser is unresolved (not found)",
+      "line 15: @typescript-eslint/utils/eslint-utils is unresolved (not found)",
+      "line 16: @typescript-eslint/utils/ts-eslint is unresolved (not found)",
+      "line 70: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:packages/rule-tester/src/utils/dependencyConstraints.ts": [
+      "line 25: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:packages/rule-tester/src/utils/validationHelpers.ts": [
+      "line 4: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/rule-tester/tests/RuleTester.test.ts": [
+      "line 5: @typescript-eslint/parser is unresolved (not found)",
+      "line 6: @typescript-eslint/typescript-estree is unresolved (not found)",
+      "line 35: totally-real-dependency is not in pnpm-lock.yaml",
+      "line 39: totally-real-dependency-prerelease is not in pnpm-lock.yaml",
+      "line 43: @typescript-eslint/parser is unresolved (not found)",
+      "line 43: @typescript-eslint/parser is unresolved (not found)"
+    ],
+    "u:packages/rule-tester/tests/filename.test.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/src/analyze.ts": [
+      "line 3: @typescript-eslint/visitor-keys is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/src/referencer/ClassVisitor.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/src/referencer/ExportVisitor.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/src/referencer/PatternVisitor.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/src/referencer/Referencer.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/src/referencer/TypeVisitor.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/src/referencer/VisitorBase.ts": [
+      "line 4: @typescript-eslint/visitor-keys is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/src/scope/FunctionScope.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/src/scope/GlobalScope.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/src/scope/ScopeBase.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/class-fields.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/es6-arrow-function-expression.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/es6-catch.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/es6-class.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/es6-default-parameters.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/es6-destructuring-assignments.test.ts": [
+      "line 2: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/es6-new-target.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/es6-object.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/es6-rest-args.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/es6-switch.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/es6-template-literal.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/get-declared-variables.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/global-return.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/implied-strict.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/typescript.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/eslint-scope/use-strict-directive.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/fixtures/export/all.ts": [
+      "line 3: foo is not in pnpm-lock.yaml",
+      "line 4: foo is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/export/named-source1.ts": [
+      "line 3: foo is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/export/named-source2.ts": [
+      "line 3: foo is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/import/default.ts": [
+      "line 3: foo is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/import/defer.ts": [
+      "line 3: foo is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/import/equals1.ts": [
+      "line 3: a is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/import/named-alias.ts": [
+      "line 3: foo is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/import/named.ts": [
+      "line 3: foo is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/import/namespace.ts": [
+      "line 3: foo is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/import/type-inline-value.ts": [
+      "line 3: foo is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/import/type-inline.ts": [
+      "line 3: foo is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/jsx/factory/jsxFragmentName.tsx": [
+      "line 5: preact is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/jsx/factory/jsxPragma-jsxFragmentName.tsx": [
+      "line 6: preact is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/jsx/factory/jsxPragma.tsx": [
+      "line 5: preact is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/jsx/generic-type-param.tsx": [
+      "line 3: lexer jsx-syntax",
+      "line 3: lexer unterminated-jsx"
+    ],
+    "u:packages/scope-manager/tests/fixtures/ts-module/import.ts": [
+      "line 4: mod is not in pnpm-lock.yaml"
+    ],
+    "u:packages/scope-manager/tests/fixtures/type-declaration/import-type-with-qualifier.ts": [
+      "line 1:  is unresolved (invalid package name)"
+    ],
+    "u:packages/scope-manager/tests/fixtures/type-declaration/import-type-with-type-params.ts": [
+      "line 2:  is unresolved (invalid package name)"
+    ],
+    "u:packages/scope-manager/tests/fixtures/type-declaration/import-type.ts": [
+      "line 1:  is unresolved (invalid package name)"
+    ],
+    "u:packages/scope-manager/tests/fixtures/type-declaration/typeof-import-type-with-qualifier.ts": [
+      "line 1:  is unresolved (invalid package name)"
+    ],
+    "u:packages/scope-manager/tests/test-utils/custom-matchers/custom-matchers.ts": [
+      "line 4: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/test-utils/getSpecificNode.ts": [
+      "line 3: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/test-utils/parse.ts": [
+      "line 1: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/test-utils/serializers/TSESTreeNode.ts": [
+      "line 4: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/types/reference-type.test.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)",
+      "line 4: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/scope-manager/tests/types/variable-definition.test.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)",
+      "line 4: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/type-utils/src/TypeOrValueSpecifier.ts": [
+      "line 5: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/type-utils/src/index.ts": [
+      "line 18: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/type-utils/src/isTypeReadonly.ts": [
+      "line 3: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/type-utils/src/isUnsafeAssignment.ts": [
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/type-utils/src/typeOrValueSpecifiers/typeDeclaredInFile.ts": [
+      "line 3: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/type-utils/tests/TypeOrValueSpecifier.test.ts": [
+      "line 3: @typescript-eslint/parser is unresolved (not found)",
+      "line 4: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/type-utils/tests/isTypeReadonly.test.ts": [
+      "line 1: @typescript-eslint/utils is unresolved (not found)"
+    ],
+    "u:packages/type-utils/tests/test-utils/custom-matchers/custom-matchers.ts": [
+      "line 9: @typescript-eslint/parser is unresolved (not found)"
+    ],
+    "u:packages/types/src/index.ts": [
+      "line 1: ./generated/ast-spec is unresolved (not found)"
+    ],
+    "u:packages/types/src/ts-estree.ts": [
+      "line 251: ./generated/ast-spec is unresolved (not found)"
+    ],
+    "u:packages/typescript-eslint/src/index.ts": [
+      "line 25: @typescript-eslint/eslint-plugin is unresolved (not found)",
+      "line 26: @typescript-eslint/eslint-plugin/use-at-your-own-risk/raw-plugin is unresolved (not found)",
+      "line 27: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/typescript-eslint/tests/configs.test.ts": [
+      "line 6: @typescript-eslint/eslint-plugin/use-at-your-own-risk/rules is unresolved (not found)",
+      "line 7: @typescript-eslint/typescript-estree is unresolved (not found)",
+      "line 11: @typescript-eslint/typescript-estree is unresolved (not found)",
+      "line 12: @typescript-eslint/typescript-estree is unresolved (not found)"
+    ],
+    "u:packages/typescript-estree/src/create-program/shared.ts": [
+      "line 3: @typescript-eslint/tsconfig-utils is unresolved (not found)"
+    ],
+    "u:packages/typescript-estree/src/create-program/useProvidedPrograms.ts": [
+      "line 1: @typescript-eslint/tsconfig-utils is unresolved (not found)"
+    ],
+    "u:packages/typescript-estree/src/nativeParserRegistry.ts": [
+      "line 32: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:packages/typescript-estree/src/parseSettings/createParseSettings.ts": [
+      "line 7: @typescript-eslint/project-service is unresolved (not found)"
+    ],
+    "u:packages/typescript-estree/src/simple-traverse.ts": [
+      "line 3: @typescript-eslint/visitor-keys is unresolved (not found)"
+    ],
+    "u:packages/typescript-estree/src/ts-estree/index.ts": [
+      "line 4: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/typescript-estree/tests/lib/convert.test.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/typescript-estree/tests/lib/createParseSettings.test.ts": [
+      "line 28: @typescript-eslint/project-service is unresolved (not found)"
+    ],
+    "u:packages/utils/src/ts-eslint/Scope.ts": [
+      "line 3: @typescript-eslint/scope-manager is unresolved (not found)"
+    ],
+    "u:packages/utils/src/ts-estree.ts": [
+      "line 3: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/visitor-keys/tests/visitor-keys.test.ts": [
+      "line 1: @typescript-eslint/types is unresolved (not found)"
+    ],
+    "u:packages/website-eslint/build.mts": [
+      "line 12: a require-resolve import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:packages/website-eslint/src/index.js": [
+      "line 12: @typescript-eslint/eslint-plugin/use-at-your-own-risk/raw-plugin is unresolved (not found)",
+      "line 13: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 14: @typescript-eslint/typescript-estree/use-at-your-own-risk is unresolved (not found)",
+      "line 18: @typescript-eslint/visitor-keys is unresolved (not found)"
+    ],
+    "u:packages/website-eslint/src/mock/eslint-rules.js": [
+      "line 2: vt:eslint/rules is unresolved (virtual module)"
+    ],
+    "u:packages/website-eslint/src/mock/eslint.js": [
+      "line 5: vt:eslint/linter is unresolved (virtual module)"
+    ],
+    "u:packages/website/plugins/generated-rule-docs/index.ts": [
+      "line 5: @typescript-eslint/eslint-plugin/use-at-your-own-risk/rules is unresolved (not found)"
+    ],
+    "u:packages/website/plugins/generated-rule-docs/insertions/insertNewRuleReferences.ts": [
+      "line 5: @typescript-eslint/rule-schema-to-typescript-types is unresolved (not found)"
+    ],
+    "u:packages/website/plugins/og-images/getCard.ts": [
+      "line 1: @typescript-eslint/eslint-plugin/use-at-your-own-risk/rules is unresolved (not found)"
+    ],
+    "u:packages/website/rulesMeta.ts": [
+      "line 1: @typescript-eslint/eslint-plugin/use-at-your-own-risk/rules is unresolved (not found)"
+    ],
+    "u:packages/website/sidebars/sidebar.rules.js": [
+      "line 2: @typescript-eslint/eslint-plugin is unresolved (not found)"
+    ],
+    "u:packages/website/src/clientModules.js": [
+      "line 1: @docusaurus/ExecutionEnvironment is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/ErrorsViewer.tsx": [
+      "line 3: @docusaurus/Link is not in pnpm-lock.yaml",
+      "line 4: @theme/Icon is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/OptionsSelector.tsx": [
+      "line 5: @theme/Icon is not in pnpm-lock.yaml",
+      "line 6: @theme/Icon is not in pnpm-lock.yaml",
+      "line 7: @theme/Icon is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/RulesTable/index.tsx": [
+      "line 4: @docusaurus/Link is not in pnpm-lock.yaml",
+      "line 5: @docusaurus/router is not in pnpm-lock.yaml",
+      "line 6: @site/src is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/TypeScriptOverlap/index.tsx": [
+      "line 1: @theme/Admonition is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/ast/PropertyName.tsx": [
+      "line 3: @docusaurus/Link is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/ast/PropertyValue.tsx": [
+      "line 1: @docusaurus/Link is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/home/ExplainerSpotlight/index.tsx": [
+      "line 1: @theme/Heading is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/home/Explainers/index.tsx": [
+      "line 1: @docusaurus/Link is not in pnpm-lock.yaml",
+      "line 2: @docusaurus/useBaseUrl is not in pnpm-lock.yaml",
+      "line 3: @theme/Heading is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/home/FinancialContributors/index.tsx": [
+      "line 1: @docusaurus/Link is not in pnpm-lock.yaml",
+      "line 2: @site/data is not in pnpm-lock.yaml",
+      "line 3: @theme/Heading is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/home/RecentBlogPosts/index.tsx": [
+      "line 1: @docusaurus/Link is not in pnpm-lock.yaml",
+      "line 2: @site/data is not in pnpm-lock.yaml",
+      "line 3: @theme/Heading is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/home/Sponsor/index.tsx": [
+      "line 1: @docusaurus/Link is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/hooks/useHashState.ts": [
+      "line 1: @docusaurus/router is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/inputs/CopyButton.tsx": [
+      "line 1: @theme/Icon is not in pnpm-lock.yaml",
+      "line 2: @theme/Icon is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/inputs/Text.tsx": [
+      "line 1: @site/src is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/layout/EditorTabs.tsx": [
+      "line 1: @site/src is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/components/layout/Expander.tsx": [
+      "line 2: @site/src is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/hooks/useHistorySelector.ts": [
+      "line 3: @docusaurus/router is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/hooks/useRulesMeta.ts": [
+      "line 3: @docusaurus/useDocusaurusContext is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/pages/index.tsx": [
+      "line 1: @docusaurus/Link is not in pnpm-lock.yaml",
+      "line 2: @docusaurus/useBaseUrl is not in pnpm-lock.yaml",
+      "line 3: @docusaurus/useDocusaurusContext is not in pnpm-lock.yaml",
+      "line 4: @theme/Layout is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/pages/play.tsx": [
+      "line 1: @docusaurus/BrowserOnly is not in pnpm-lock.yaml",
+      "line 2: @site/src is not in pnpm-lock.yaml",
+      "line 3: @theme/Layout is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/theme/BlogPostItem/Header/Title/index.tsx": [
+      "line 3: @docusaurus/Link is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/theme/BlogSidebar/Content/index.tsx": [
+      "line 6: @theme/Heading is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/theme/CodeBlock/Buttons/CopyButton/index.tsx": [
+      "line 9: @theme-original/CodeBlock is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/theme/CodeBlock/Content/String.tsx": [
+      "line 13: @theme/CodeBlock is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/theme/CodeBlock/Layout/index.tsx": [
+      "line 7: @theme/CodeBlock is not in pnpm-lock.yaml",
+      "line 8: @theme/CodeBlock is not in pnpm-lock.yaml",
+      "line 9: @theme/CodeBlock is not in pnpm-lock.yaml",
+      "line 10: @theme/CodeBlock is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/theme/MDXComponents/RuleAttributes.tsx": [
+      "line 7: @docusaurus/Link is not in pnpm-lock.yaml",
+      "line 8: @site/src is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/theme/MDXComponents/TryInPlayground.tsx": [
+      "line 1: @docusaurus/Link is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/theme/MDXComponents/index.tsx": [
+      "line 1: @theme-original/MDXComponents is not in pnpm-lock.yaml",
+      "line 2: @theme/Admonition is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/theme/NotFound/Content/index.tsx": [
+      "line 1: @docusaurus/router is not in pnpm-lock.yaml"
+    ],
+    "u:packages/website/src/theme/prism-include-languages.js": [
+      "line 2: @generated/docusaurus.config is not in pnpm-lock.yaml",
+      "line 13: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:packages/website/webpack.plugin.js": [
+      "line 28: @typescript-eslint/typescript-estree/use-at-your-own-risk is unresolved (not found)",
+      "line 42: @typescript-eslint/website-eslint is unresolved (not found)"
+    ],
+    "u:tools/scripts/generate-configs.mts": [
+      "line 9: @typescript-eslint/eslint-plugin is unresolved (not found)"
+    ],
+    "u:tools/scripts/generate-lib.mts": [
+      "line 9: @typescript-eslint/scope-manager is unresolved (not found)",
+      "line 10: @typescript-eslint/types is unresolved (not found)",
+      "line 11: @typescript-eslint/typescript-estree is unresolved (not found)",
+      "line 12: @typescript-eslint/utils/ts-eslint is unresolved (not found)"
+    ]
+  }
+}

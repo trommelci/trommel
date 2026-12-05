@@ -1,0 +1,46 @@
+{
+  "repos": [
+    {
+      "name": "honojs/hono",
+      "url": "https://github.com/honojs/hono.git",
+      "commit": "75ff8e3ea18485589816881c6278bc9783e56602",
+      "tree": "8b92624c4bf568f56ebf8b4532458432b40f7e6b",
+      "objectFormat": "sha1"
+    },
+    {
+      "name": "excalidraw/excalidraw",
+      "url": "https://github.com/excalidraw/excalidraw.git",
+      "commit": "2c3dcc06ec807e81ab9437eceb1a8f7a3c590743",
+      "tree": "879e10749e4dbfb941b24e862f9ba000564ae803",
+      "objectFormat": "sha1"
+    },
+    {
+      "name": "vuejs/core",
+      "url": "https://github.com/vuejs/core.git",
+      "commit": "7de9e41b61b2d890fd4be408068da75cbeb05709",
+      "tree": "9476c4bea6f1f7ab22e9cb00a24dfbef35035fd3",
+      "objectFormat": "sha1"
+    },
+    {
+      "name": "toss/es-toolkit",
+      "url": "https://github.com/toss/es-toolkit.git",
+      "commit": "24e7a7b8cb8035fae1ea2e7b507aab96698a38b9",
+      "tree": "3e7a06985c00f96611b57d21542c3c791da62baf",
+      "objectFormat": "sha1"
+    },
+    {
+      "name": "prettier/prettier",
+      "url": "https://github.com/prettier/prettier.git",
+      "commit": "ed0887e1b7dc9be28195e792c51a4be3f8bc9cd9",
+      "tree": "e7db59ff4307c41a077dd2f46130d96933470d63",
+      "objectFormat": "sha1"
+    },
+    {
+      "name": "typescript-eslint/typescript-eslint",
+      "url": "https://github.com/typescript-eslint/typescript-eslint.git",
+      "commit": "c4bddb15e6c019470db5ac00eed6a0a5bcff7996",
+      "tree": "95d36bfde42f7697becb15916d44426c7267263f",
+      "objectFormat": "sha1"
+    }
+  ]
+}

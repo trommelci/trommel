@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "name": "default",
+      "runner": "jest",
+      "include": ["tests/format/**/format.test.js", "tests/integration/__tests__/**/*.js", "tests/unit/**/*.js", "tests/dts/unit/**/*.js"],
+      "exclude": ["**/node_modules/**", "tests/integration/__tests__/bundle.js"]
+    }
+  ],
+  "inputs": {
+    "global": ["tests/config/format-test-setup.js", "tests/integration/integration-test-setup.js"]
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "name": "unit",
+      "runner": "vitest",
+      "include": ["**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ctsx,mjsx,mtsx}"],
+      "exclude": [
+        "**/node_modules/**",
+        "**/.git/**",
+        "**/e2e/**",
+        "**/{vue,vue-compat,runtime-dom}/**",
+        "packages/server-renderer/__tests__/ssrWatch.spec.ts",
+        "packages/server-renderer/__tests__/ssrRender.spec.ts"
+      ]
+    },
+    {
+      "name": "unit-gc",
+      "runner": "vitest",
+      "include": ["packages/server-renderer/__tests__/ssrWatch.spec.ts", "packages/server-renderer/__tests__/ssrRender.spec.ts"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    },
+    {
+      "name": "unit-jsdom",
+      "runner": "vitest",
+      "include": ["packages/{vue,vue-compat,runtime-dom}/**/*.{test,spec}.*"],
+      "exclude": ["**/node_modules/**", "**/.git/**", "**/e2e/**"]
+    },
+    {
+      "name": "e2e",
+      "runner": "vitest",
+      "include": ["packages/vue/__tests__/e2e/*.spec.ts"],
+      "exclude": ["packages/vue/__tests__/e2e/Transition.spec.ts", "packages/vue/__tests__/e2e/TransitionGroup.spec.ts"]
+    },
+    {
+      "name": "e2e-browser",
+      "runner": "vitest",
+      "include": ["packages/vue/__tests__/e2e/Transition.spec.ts", "packages/vue/__tests__/e2e/TransitionGroup.spec.ts"],
+      "exclude": ["**/node_modules/**", "**/.git/**"]
+    }
+  ],
+  "inputs": {
+    "global": ["scripts/setup-vitest.ts"]
+  }
+}

@@ -1,7 +1,7 @@
 # Hand-off: Trommel milestone M1, after roadmap day 10
 
 - **Written:** 2026-11-11 (UTC), at `main` = `00fea91` plus this document.
-- **Updated:** 2026-11-14, after the foundation review and seven ADR corrections. Read §1.1 before anything else: it says where the documents now run ahead of the code. Items 1 to 3 of its worklist are done: the selector backstops (DECISIONS 29), the environment out of the map (DECISIONS 28) and resolution hubs (DECISIONS 32). Updated again on 2026-11-14 for the rename to Trommel (DECISIONS 30), and once more when the roadmap dropped its dates and commit counts (DECISIONS 31): a milestone is done when its exit criteria are met. Updated on 2026-11-15 for SMAP v0 (DECISIONS 33 and 34): item 4 is done, and the map on disk is a SMAP file. Updated on 2026-11-16 for pnpm and yarn lockfiles (DECISIONS 36 and 37): they are parsed, and the engine is `trommel-static-4`. Updated on 2026-11-19 for `trommel explain` (DECISIONS 38), and for the corpus collector, whose backlog is cleared (§5.3). Updated on 2026-11-20 for the collector's artifact downloads, which now follow a moved repository's redirect (DECISIONS 39, §5.3), and for the lockfile corpus check on six cloned repositories, with its two fixes (DECISIONS 40).
+- **Updated:** 2026-11-14, after the foundation review and seven ADR corrections. Read §1.1 before anything else: it says where the documents now run ahead of the code. Items 1 to 3 of its worklist are done: the selector backstops (DECISIONS 29), the environment out of the map (DECISIONS 28) and resolution hubs (DECISIONS 32). Updated again on 2026-11-14 for the rename to Trommel (DECISIONS 30), and once more when the roadmap dropped its dates and commit counts (DECISIONS 31): a milestone is done when its exit criteria are met. Updated on 2026-11-15 for SMAP v0 (DECISIONS 33 and 34): item 4 is done, and the map on disk is a SMAP file. Updated on 2026-11-16 for pnpm and yarn lockfiles (DECISIONS 36 and 37): they are parsed, and the engine is `trommel-static-4`. Updated on 2026-11-19 for `trommel explain` (DECISIONS 38), and for the corpus collector, whose backlog is cleared (§5.3). Updated on 2026-11-20 for the collector's artifact downloads, which now follow a moved repository's redirect (DECISIONS 39, §5.3), and for the lockfile corpus check on six cloned repositories, with its two fixes (DECISIONS 40). Updated on 2026-12-05 for the golden-graph tooling (DECISIONS 43), after #31 merged `createRequire` under any name (DECISIONS 41) and computed module-relative URLs (DECISIONS 42).
 - **For:** whoever continues the implementation, person or agent.
 - **Reading order:** this file, then [DECISIONS.md](DECISIONS.md), then the docs it points to.
 
@@ -89,6 +89,13 @@
   - Where a change reached tests through a package, the why-paths name the changed package every time.
   - On the last 70 commits of this repository the plans are identical to those of the CLI on `main`: 555 of 2,821 possible test-file runs. The engine stays `trommel-static-4`, and no golden hash moved.
   - 1,016 tests pass in 46 files.
+- **Golden graphs, the tooling (2026-12-05, branch `m1/golden-graphs`, DECISIONS 43):**
+  - The golden-graph plan's Task 1 merged first, as [#31](https://github.com/trommelci/trommel/pull/31): calls through a `createRequire` result give records (DECISIONS 41), and `new URL(<computed>, import.meta.url)` is a non-literal record (DECISIONS 42). The engine stays `trommel-static-4`.
+  - `tools/golden` pins the six clones at their HEADs of 2026-11-20, adds a golden config to each, and commits a summary of each map. Its oracle, TypeScript 6.0.3's parser and resolver over git objects, checks every import against the lexer and the map.
+  - `node tools/golden/src/main.ts check` exits 0 on all six, with one `open` entry: prettier's `scripts/release/run.js`, which Trommel resolves to the repository's own `package.json` while Node loads the installed copy (M6, probe 6). M1 cannot close while it remains.
+  - Not built yet: the golden CI workflow (plan Task 12) and T6 on the six (plan Task 13). The six first-pass reviews come in the next pull request. See §8.
+  - No engine change: no golden hash moved, and no run-all plan is expected.
+  - 1,258 tests pass in 60 files.
 
 **First four things to do:**
 1. Read §1.1. Seven ADRs changed on 2026-11-13, and the code is catching up: items 1 to 4 of its worklist are done. M2 is item 5, and the rest of M1 is in §8.
@@ -127,10 +134,10 @@
 6. **M3:** `trommel run` with discovery reconciliation and the per-shard environment and tree check; base-free proofs; the Lite-mode key layout, `cache-mode` and origin check.
 
 **Findings that are still only recommendations** (review §2, DECISIONS 27). Each needs Ojas's decision or a small fix:
-- four dependencies the static extractor drops without flagging them (M6);
+- four dependencies the static extractor drops without flagging them (M6). No longer only a recommendation: they are M1 work. Ojas decided on 2026-11-21 that M1 fixes all four, whether or not the golden-graph repositories exercise them (DECISIONS 43, golden-graphs spec §8.1). `createRequire` is fixed (DECISIONS 41), and the other three are on §8's list;
 - K1's wording, and the logs the collector does not keep (M7);
 - `generated` rules, which decide the savings on most of the corpus (M8);
-- five low-severity items (L2 and L4–L7). L1, the `u:` seeds, is fixed (DECISIONS 29), and so is L3, the unrecorded package-root lookup (DECISIONS 32).
+- five low-severity items (L2 and L4–L7). L1, the `u:` seeds, is fixed (DECISIONS 29), and so is L3, the unrecorded package-root lookup (DECISIONS 32). L2, glob keys that collide, is M1 work too, by the same decision.
 
 **One number to distrust.** The review measured `main` at `86a995e`. Day 10 and the fix of DECISIONS 26 merged after it, so its counts for this repository (1,461 nodes, 2,777 edges, 28 tests) are a day old. Its line citations were refreshed to `main` at `acf76c2`.
 
@@ -189,7 +196,19 @@ npm run typecheck
 npm run check:deps
 ```
 
-Expect `1016 passed` from `npm test` (after DECISIONS 40; elsewhere than Windows, 1015 and 1 skipped), and no output from lint or typecheck. To reproduce the recorded benchmarks (§9), run `node bench/ls-tree.ts`, `node bench/lex.ts`, `node bench/graph.ts` and `node bench/static-graph.ts`.
+Expect `1258 passed` from `npm test` (after DECISIONS 43; elsewhere than Windows, 1257 and 1 skipped), and no output from lint or typecheck. To reproduce the recorded benchmarks (§9), run `node bench/ls-tree.ts`, `node bench/lex.ts`, `node bench/graph.ts` and `node bench/static-graph.ts`.
+
+To check the golden graphs (§8, DECISIONS 43) from the clones of §12, with no network:
+
+```bash
+node tools/golden/src/main.ts fetch --from ~/Projects/trommel-clones
+```
+
+```bash
+node tools/golden/src/main.ts check
+```
+
+Expect exit 0 from both, and `check` to print prettier's one `open` entry. `update` rewrites the summaries; run it only when the engine changed (CONTRIBUTING.md).
 
 To try the CLI on this repository:
 
@@ -229,6 +248,8 @@ node packages/cli/src/main.ts explain packages/cli/test/report.test.ts --to pack
 | `packages/cli/src/` | `trommel graph`, `diff`, `plan`, `explain`: `args.ts` (parseArgs, kickoff gap 1), `config.ts` (§5.1 validation, test discovery), `report.ts` (plan JSON, matrix, summary), `explain.ts` (paths from the current directory, the `--to` node, the text of an explanation), `cli.ts` (`headAt` and `planAt` load the head and the map for both `plan` and `explain`), `main.ts`. `bin: trommel` | `node packages/cli/src/main.ts --help` | `test/{args,config,report,explain,cli}.test.ts` (`cli.test.ts` is end to end) |
 | `packages/vitest`, `packages/jest` | Placeholders for M2 | — | — |
 | `tools/corpus/` | The corpus collector (§5). `repos.json` lists the repositories; `corpus-repo/` is the template for the data repo | `node tools/corpus/src/main.ts …` | `tools/corpus/test/*` (58) |
+| `tools/golden/` | Golden graphs (DECISIONS 43, [README](tools/golden/README.md)). `repos.json` pins six corpus repositories. `src/`: `pins.ts` reads the pins; `tree.ts` fetches a pinned tree into `.trommel/golden/` and makes the golden commit; `build.ts`, `sample.ts`, `summary.ts` and `patterns.ts` build, sample and summarize the map; `oracle/` is TypeScript 6.0.3's parser and resolver over git objects; `check.ts` and `accepted.ts` are the five checks and the accepted list; `run.ts` and `main.ts` are the commands. CI does not run it yet: `.github/workflows/golden.yml` is plan Task 12, not built | `node tools/golden/src/main.ts fetch`, `update`, `check` | `tools/golden/test/*` (222) |
+| `tools/golden/repos/<owner>__<name>/` | Per repository: `trommel.config.json`, the golden config; `summary.json`, written by `update` only; `accepted.json`, written by hand, where prettier's holds the one `open` entry | — | `check` holds each summary |
 | `tools/replay`, `tools/toyrepo` | Placeholders for M4 and M3 | — | — |
 | `scripts/` | CI guards: `check-zero-deps.ts`, `check-dco.ts` (logic in `scripts/lib/`). `lib/test-files.ts` turns a shard's `TROMMEL_TEST_FILES` list into Vitest's `include` (DECISIONS 25) | `npm run check:deps`, `npm run check:dco` | `scripts/test/*` (37) |
 | `trommel.config.json` | Trommel's config for this repository: 3 shards, one declared input for the CLI end-to-end test, and `inputs.ignore` for benchmarks, CI guard entry points and the lint config (DECISIONS 29) | — | — |
@@ -477,8 +498,15 @@ These come from the M1 row of [roadmap §1](docs/roadmap.md):
 - ~~**`trommel explain`.**~~ Done (DECISIONS 38).
   - `trommel explain <test> [--to <file|node>] [--map <dir>] [--head <rev>] [--json]` explains what the static plan decides for one test file: every changed or uncertain node it reaches with a shortest path to each, a forced test's reason, or how many nodes a would-skip depends on. `--to` gives the test's path to one file or map node, or says the map has none.
   - It calls `selectStatic` as `plan` does and takes the verdict from the `Selection`, so the two cannot disagree. The planner did not change. Explaining a recorded plan or a plan id comes with proofs in M3.
-- **Golden graphs for 6 repositories.** The six clones of §12 are approved for this (2026-11-20): hono, excalidraw, vuejs/core, es-toolkit, prettier and typescript-eslint. prettier has 9,805 files, close to T6's 10,000. What gets committed, and how a change to a golden graph is reviewed, is not designed yet.
-- **T6:** a 10,000-file graph in under 30 s cold and under 3 s incremental. Cold is 1.8 s with hubs; incremental is not measured, and extraction is not cached. The lexer alone is about 3 s per 100 MB.
+- **Golden graphs for 6 repositories.** The tooling is built (DECISIONS 43), from the design `docs/superpowers/specs/2026-11-21-golden-graphs-design.md` and the plan `docs/superpowers/plans/2026-11-21-golden-graphs.md`, whose Tasks 1 to 10 are done. `tools/golden` pins the six clones of §12 (hono, excalidraw, vuejs/core, es-toolkit, prettier and typescript-eslint), checks every import of each against TypeScript 6.0.3, and commits a summary of each map. `node tools/golden/src/main.ts check` exits 0 on all six, with one `open` entry: prettier's `scripts/release/run.js` (M6, probe 6).
+  - **What remains of the plan:**
+    1. The six first-pass reviews (spec §10, plan Task 11), one `REVIEW.md` per repository, in the next pull request. Ojas's approval to merge it is the sign-off.
+    2. `.github/workflows/golden.yml` (spec §9, plan Task 12): `fetch` and `check` on Ubuntu with Node 26 and on Windows with Node 22, with the trees in `actions/cache`. It can be proven only on GitHub, after a push Ojas approves.
+    3. T6 on the six (spec §11, plan Task 13), below.
+    4. The rest of the documents (plan Task 14): §9's T6 row, T6's evidence in DECISIONS, and the CI wording here, in architecture §7.3 and in CONTRIBUTING.md once `golden.yml` exists.
+  - **The fixes M1 waits for** (DECISIONS 43, "Not done"; spec §8), each its own pull request that regenerates the summaries it moves: M6's probes 3, 5 and 6 (prettier's `open` entry is probe 6), L2, the phantom-dependency node of spec §8.2, `require` used as a value, and the JSX automatic runtime's implicit imports.
+  - **M1's criterion is met** when all six reviews are signed off, CI shows no unaccepted disagreement and no `open` entry, and every unsafe finding is fixed, the phantom-dependency fix included (spec §10).
+- **T6:** a 10,000-file graph in under 30 s cold and under 3 s incremental. Cold is 1.8 s with hubs; incremental is not measured, and extraction is not cached. The lexer alone is about 3 s per 100 MB. It is measured on the golden-graph repositories (spec §11, plan Task 13): `bench/golden-graph.ts`, not written yet, times each golden tree's map cold and one edit after the pin, and `bench/TARGETS.md` gets a dated note first saying that "incremental" is a full rebuild while extraction is not cached.
 - ~~**Measure the probe-edge volume.**~~ Done on 2026-11-13: 84% of edges at 10,000 files. The answer, hub nodes, is built (§1.1 item 3, DECISIONS 32).
 - **The open items from the kickoff brief, §7:**
   - Time each candidate's suite offline (R2 in CORPUS.md); none are timed yet.
@@ -527,13 +555,13 @@ The review recommends an answer to each of 1, 2, 4 and 5 in its §4. In short: m
 11. Which reading of K1 is the pre-registered one. The review proposes the pooled median, with no miss among at least 300 faulty changes. `bench/TARGETS.md` allows a dated amendment before the first measurement.
 12. Two downloads of data that expires: the logs of failed attempts for the collector, and baserow's test reports.
 13. Cloning the 15 replay candidates to time their suites (R2). Without it the M4 compute budget is a guess.
-14. Which of the review's remaining findings (M6, M8, L1–L7) to fix, and when.
+14. Which of the review's remaining findings (M6, M8, L1–L7) to fix, and when. Answered for M6 and L2 on 2026-11-21: M1 fixes them, whether or not the golden-graph repositories exercise them (golden-graphs spec §2 and §8.1, DECISIONS 43). L1 and L3 are fixed (DECISIONS 29 and 32), and so is M6's `createRequire` (DECISIONS 41). M8 and L4–L7 are still open.
 
 **Added by the lockfile cut-over (2026-11-16, DECISIONS 37).**
 
 15. ~~Cloning `honojs/hono` and `excalidraw/excalidraw` for the corpus check of the lockfile design's §9.4.~~ Answered 2026-11-20: cloned, with vuejs/core, toss/es-toolkit, prettier/prettier and typescript-eslint/typescript-eslint, for the check and the golden graphs (§12). The check is DECISIONS 40.
 16. Confirming rulings R9, R10 and R11, which decide the misses the lockfile soundness property tolerates. DECISIONS 37 states each.
-17. Whether phantom dependencies (§11) stay a known gap. The whole-branch review found the gap, and nobody has decided it yet.
+17. ~~Whether phantom dependencies (§11) stay a known gap. The whole-branch review found the gap, and nobody has decided it yet.~~ Answered 2026-11-20 and 2026-11-21: no. A phantom dependency is unsafe and blocks M1, and the fix is coarse and sound: one node per lockfile that every entry depends on, with an edge to every name node and a hash that covers those edges, so any change to the resolved lockfile reaches every test that reaches a package (golden-graphs spec §8.2, DECISIONS 43). It changes the engine id and gets its own short design and pull request.
 
 **Added by the lockfile corpus check (2026-11-20, DECISIONS 40).**
 
@@ -565,14 +593,14 @@ These are honest limits, not bugs. Most err towards running more tests; the lock
   - The cache key in `trommel.yml` does not name the map format. A cache saved before the cut-over holds only `map.json`, which reads as "no map" and runs everything once. The key layout of ADR-0021 is M3 work.
   - When any directory listing changed, a plan recomputes every `r:` and `c:` hub at the head (0.19 s at 10,000 files). Hubs are not yet limited to the directories that changed.
   - A probed directory's listing is part of its hub's hash, as its `d:` node was, so a file added to `src/d/` reruns the importers of `./d` even when no candidate changed (DECISIONS 32).
-  - **Lockfiles** (DECISIONS 37; [design](docs/superpowers/specs/2026-11-15-pnpm-yarn-lockfiles-design.md) §6.4 and §6.7). The first two and the last are known gaps within Ojas's decisions (design §12); the unmet-peer case awaits his confirmation (§10 item 16), and phantom dependencies are not yet decided (§10 item 17). Every would-skip in M1 is unproven, and M2's records, which see the file a test loaded, close the first three.
+  - **Lockfiles** (DECISIONS 37; [design](docs/superpowers/specs/2026-11-15-pnpm-yarn-lockfiles-design.md) §6.4 and §6.7). The first two and the last are known gaps within Ojas's decisions (design §12); the unmet-peer case awaits his confirmation (§10 item 16), and phantom dependencies are M1 work (§10 item 17, DECISIONS 43). Every would-skip in M1 is unproven, and M2's records, which see the file a test loaded, close the first three.
     - **Second-order hoisting moves.** In a hoisted install (classic yarn, Berry's `node-modules`, pnpm's `node-linker=hoisted`), a package can move between `node_modules` folders because of a change two or more steps away, and take its dependencies with it. Two cases follow, while no `p:` node on the test's path changes:
       - a file imports a name its own workspace package does not declare, and loads another copy of it;
       - an unmet Berry peer, one the package's parent does not provide, is found by position and reaches another copy (rulings R9 and R11, which wait on Ojas's confirmation, §10).
 
       The lockfile soundness property counts both, and fails on any other miss. At the default seed it counts 4 such misses in 700 runs of Berry's `node-modules` layout, 1 in classic yarn, and none in pnpm or Plug'n'Play.
     - **Classic yarn's peers.** The lockfile does not record peers, so they are not edges. A test that reaches a package but not its peer misses a bump of the peer.
-    - **Phantom dependencies** (found by the whole-branch review; not yet decided, §10 item 17). A package that requires a name it does not declare, and finds it by hoisting or through pnpm's `.pnpm/node_modules`, has no edge to it. npm has the same gap.
+    - **Phantom dependencies** (found by the whole-branch review; decided, §10 item 17). A package that requires a name it does not declare, and finds it by hoisting or through pnpm's `.pnpm/node_modules`, has no edge to it. npm has the same gap. M1 fixes it with one node per lockfile that every entry depends on (golden-graphs spec §8.2, DECISIONS 43).
     - **The name node's precision cost on pnpm monorepos.** A file that imports a name its own workspace package does not declare depends on that name's name node, which changes whenever any copy of the name is bumped, added or removed, or a package that depends on it is bumped. So where tests import a root-declared vitest, a bump of a `@vitest/*` package reruns those tests. Reading pnpm's `node-linker` would let the isolated layout walk up to the declaring importer exactly.
     - bun lockfiles, pnpm other than 9.0, Berry other than 6, 8, 9 and 10, and npm v1 are unparseable, so any change to them runs everything (L3). Only root lockfiles are read.
     - In a Berry lockfile, a descriptor that `resolutions` rewrote is unresolved and takes the name node (design §6.5). typescript-eslint's version-6 lockfile has 74 such references of 4,502 (typescript, `@types/node` and four more it pins).
@@ -590,7 +618,7 @@ These are honest limits, not bugs. Most err towards running more tests; the lock
   - The shards run exactly the plan's list, which comes from Trommel's own discovery. A test that Vitest would run and Trommel does not find runs only in `ci.yml`. Keep `ci.yml` required until `trommel run` reconciles with the runner (ADR-0004).
   - A directory named by `new URL(…, import.meta.url)` depends on every file below it (DECISIONS 26). In a global input, a URL that names the repository root would select every test on any change, so this repository uses `import.meta.dirname`.
 - **Collector.** See §5.4. The backlog is clear as of run 10 on 2026-11-19 (§5.3): 24 of the 25 repositories have all 87 days, and facebook/lexical has 86, its 2026-11-15 item in error after an artifact download returned 301. The repository had moved, and artifact downloads now follow such redirects (DECISIONS 39).
-- **Found by the foundation review and not fixed** (its M6 and L2; DECISIONS 27; L1 is fixed by DECISIONS 29, L3 by DECISIONS 32 and the `createRequire` part of M6 by DECISIONS 41):
+- **Found by the foundation review and not fixed yet** (its M6 and L2; DECISIONS 27; L1 is fixed by DECISIONS 29, L3 by DECISIONS 32 and the `createRequire` part of M6 by DECISIONS 41). They are M1 work, not deferred: Ojas decided on 2026-11-21 that M1 fixes each of them (DECISIONS 43, golden-graphs spec §8.1), and §8 lists them. What each does today:
   - An import of a `.vue` or `.svelte` file is a plain target: that file's own imports are not followed, and nothing is flagged.
   - A `file:` link dependency outside the workspace list gets a `p:` node with a constant hash and no edge to its sources.
   - A workspace package wins by name even when a nested installed copy would shadow it for that importer.
@@ -666,6 +694,9 @@ These are honest limits, not bugs. Most err towards running more tests; the lock
 | 38 | `trommel explain`: the static plan's decision for one test, never recomputed; `forwardTree` paths with the plan's own for the seed it names; `--to`, with key-shaped values read as keys; the default map at the repository root; paths through short names and links; text by default, `--json` canonical; exit codes |
 | 39 | Artifact downloads follow a moved repository's redirect: any redirect status, the token kept within the API's origin and never sent off it, at most three redirects within the API |
 | 40 | The lockfile corpus check on six clones; the root lockfile no unreached input; Berry `__metadata` 6 and 9 read; the engine stays `trommel-static-4`; nearly every real dependency bump still runs everything under entry 29 |
+| 41 | `createRequire` under any name gives records: chained calls, bound names, escapes as non-literal records, literals only for the file's own base; the engine stays `trommel-static-4` |
+| 42 | A `new URL(…, import.meta.url)` with a computed path is a non-literal record; every comma at the call's depth is tried; the engine stays `trommel-static-4` |
+| 43 | Golden graphs: the bar, item 17 answered (phantom dependencies fixed coarse and sound), the foundation review's known gaps fixed in M1, approach A, the spec's own calls, `tools/golden` (pins, golden commit, oracle, five checks, accepted classes, summaries, commands), the six summaries, Task 10's triage and its one `open` entry, the fixes M1 waits for |
 
 **Status of the kickoff doc gaps** (DECISIONS 1):
 

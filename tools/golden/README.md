@@ -1,0 +1,25 @@
+# tools/golden
+
+Golden graphs: this workspace pins six corpus repositories, checks every import of each against the TypeScript compiler, and keeps a reviewable summary of what Trommel's engine makes of each. It reads the repositories through git only. It never installs their dependencies and never runs their code. The design is in `docs/superpowers/specs/2026-11-21-golden-graphs-design.md`.
+
+`repos.json` holds the pins: for each repository its URL, one commit, that commit's tree and the object format. The check fetches exactly those trees and nothing else.
+
+## Commands
+
+    node tools/golden/src/main.ts fetch  [--from <dir>] [--cache <dir>] [--only <name>] [--root <dir>]
+    node tools/golden/src/main.ts update [--cache <dir>] [--only <name>] [--root <dir>]
+    node tools/golden/src/main.ts check  [--cache <dir>] [--only <name>] [--root <dir>]
+
+`--root` is the directory holding `repos.json` and `repos/<owner>__<name>/` (default: this workspace). `--cache` is where the trees live (default: `.trommel/golden` under the repository root). `--only <name>` limits a run to one pin, such as `honojs/hono`; an unknown name is an error.
+
+`fetch` brings the pinned trees into the cache, from the local clones in `--from` when given, and is the only command that fetches. `update` rewrites each `summary.json`, never `accepted.json`, and exits 1 if any disagreement is unaccepted or any accepted entry is stale. `check` compares the engine's graph with what TypeScript finds and with the committed summaries, and fails on any difference. Both print each `open` entry with the number of findings it absorbs.
+
+Exit codes: 0 clean; 1 drift, an unaccepted disagreement or a stale entry; 2 a usage or setup error, such as a tree that is missing or not the pinned one (run `fetch` first), a golden config the CLI rejects, or a project in it without `include` and `exclude`.
+
+## Changing the engine
+
+When a change touches lexing, resolution or the map, run `fetch --from ~/Projects/trommel-clones`, then `update`, then `check`. Explain each summary diff in the pull request: say whether it is the intended effect of the change, and whether the engine id moves.
+
+## Moving a pin
+
+A pin moves only in a reviewed pull request, together with the summaries it changes. Nothing moves a pin automatically.
