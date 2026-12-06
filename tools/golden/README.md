@@ -16,6 +16,8 @@ Golden graphs: this workspace pins six corpus repositories, checks every import 
 
 Exit codes: 0 clean; 1 drift, an unaccepted disagreement or a stale entry; 2 a usage or setup error, such as a tree that is missing or not the pinned one (run `fetch` first), a golden config the CLI rejects, or a project in it without `include` and `exclude`.
 
+Every git the commands run, the engine's and the oracle's included, runs without the caller's `GIT_` variables, so a hook's `GIT_DIR` cannot point them at another repository. The user's and the system's git config files still apply, because a fetch from GitHub may need their proxy or TLS settings. They cannot change what is checked: git checks each fetched object against its id, the tool checks the pinned tree, and the golden commit pins its commit encoding.
+
 ## Changing the engine
 
 When a change touches lexing, resolution or the map, run `fetch --from ~/Projects/trommel-clones`, then `update`, then `check`. Explain each summary diff in the pull request: say whether it is the intended effect of the change, and whether the engine id moves.
