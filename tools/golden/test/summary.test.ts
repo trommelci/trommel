@@ -112,6 +112,17 @@ describe('causeClass', () => {
     ['line 3: lexer jsx-syntax', 'lexer jsx-syntax'],
     ['line 1: mitata is not in pnpm-lock.yaml', '<name> is not in pnpm-lock.yaml'],
     ['line 4: a require import with a non-literal specifier is unresolved (non-literal)', 'a require import with a non-literal specifier is unresolved (non-literal)'],
+    ['line 2: a require-resolve import with a non-literal specifier is unresolved (non-literal)', 'a require-resolve import with a non-literal specifier is unresolved (non-literal)'],
+    // A specifier is any string: empty, the word `a`, or with spaces. The class comes from the end
+    // of the reason, which the engine writes the same way for every specifier.
+    ['line 7:  is unresolved (invalid package name)', '<name> is unresolved (invalid package name)'],
+    ['line 1: a is not in yarn.lock', '<name> is not in yarn.lock'],
+    ['line 1: a a is not in pnpm-lock.yaml', '<name> is not in pnpm-lock.yaml'],
+    ['line 9: not a module name is not in yarn.lock', '<name> is not in yarn.lock'],
+    ['line 5: a b is unresolved (not found)', '<name> is unresolved (not found)'],
+    ['line 3: ./x.ts is unresolved (x) is unresolved (not found)', '<name> is unresolved (not found)'],
+    ['line 6: ~/config depends on a config that cannot be read', '<name> depends on a config that cannot be read'],
+    ['line 8: react: there is no lockfile', '<name>: there is no lockfile'],
   ])('%s', (reason, expected) => {
     expect(causeClass(reason)).toBe(expected);
   });
