@@ -1,0 +1,59 @@
+name: golden
+
+# Golden graphs (docs/superpowers/specs/2026-11-21-golden-graphs-design.md §9): fetch the six pinned
+# trees and check every import of each against TypeScript and the committed summaries. A workflow of
+# its own, so that ci.yml stays offline. The check reads git objects only: no downloaded code runs.
+# Ubuntu on Node 26 and Windows on Node 22, the floor, also prove the summaries' bytes on both OSes.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: golden-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    name: golden (ubuntu)
+    runs-on: ubuntu-latest
+    # A fetch that hangs must not hold a runner for hours; a full run takes a few minutes.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      # Installs TypeScript 6.0.3, the oracle's parser and resolver.
+      - run: npm ci
+      # fetch keeps a cached tree only when it holds the pinned commit with the pinned tree.
+      - uses: actions/cache@v6
+        with:
+          path: .trommel/golden
+          key: golden-trees-${{ runner.os }}-${{ hashFiles('tools/golden/repos.json') }}
+      - run: node tools/golden/src/main.ts fetch
+      - run: node tools/golden/src/main.ts check
+
+  windows:
+    name: golden (windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v6
+        with:
+          path: .trommel/golden
+          key: golden-trees-${{ runner.os }}-${{ hashFiles('tools/golden/repos.json') }}
+      - run: node tools/golden/src/main.ts fetch
+      - run: node tools/golden/src/main.ts check
