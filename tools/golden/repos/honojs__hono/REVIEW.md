@@ -5,7 +5,7 @@
 - **The map:** 586 files, 458 lexed, 147 tests, 2,161 nodes, 4,978 edges (4,817 static, 161 declared), 72 uncertain files, 24 tests that reach one.
 - **The check:** 386 files, 0 unparsed, 795 sites, 3,151 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-11-24. Ojas's approval to merge the pull request is the sign-off (spec §10).
-- **Corrected on 2026-12-06:** Runner aliases now lists all seven Deno import maps, not six, and Known-gap patterns says which 21 files the JSX count covers. An outside review of the six first passes found the second error; the first turned up while it was checked at the pin.
+- **Corrected on 2026-12-06:** Runner aliases now lists all seven Deno import maps, not six, and Known-gap patterns says which 21 files the JSX count covers. An outside review of the six first passes found the second error; the first turned up while it was checked at the pin. Each claim that something is absent now names the command that found nothing. This review was written before that rule bound the six; every claim held when re-run.
 - **How:** every source was read at the pin with `git -C .trommel/golden/honojs__hono show 75ff8e3:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config
@@ -15,7 +15,7 @@
 **The runner.** Vitest 5.0.1 (root devDependency `vitest: 5.0.1`), run through vite-plus 1.0.0. The root `test` script is `tsc -p tsconfig.spec.json && vp test --run`. Each adapter's is `tsc -p tsconfig.json && vp test --run`, except `adapters/bun`'s, which is `tsc -p tsconfig.json && bun test`. The `tsc` steps are type checks, not suites. vite-plus is not in git, so the Vitest 5 defaults are assumed to hold under it.
 
 **Where the projects come from.**
-- The root `vitest.config.ts` sets `test.projects`. Its glob `./runtime-tests/*/vitest.config.ts` matches fastly, node and workerd; `runtime-tests/bun`, `runtime-tests/deno` and `runtime-tests/deno-jsx` have no Vitest config. It also has three inline projects with `extends: true`. With `projects` set, the root runs no tests of its own.
+- The root `vitest.config.ts` sets `test.projects`. Its glob `./runtime-tests/*/vitest.config.ts` matches fastly, node and workerd; `runtime-tests/bun`, `runtime-tests/deno` and `runtime-tests/deno-jsx` have no Vitest config (`git ls-tree -r --name-only 75ff8e3 runtime-tests` lists a `vitest.config.ts` for the other three only). It also has three inline projects with `extends: true`. With `projects` set, the root runs no tests of its own.
 - The root `vite.config.ts` has no `test` block.
 - `pnpm-workspace.yaml` lists `.` and `adapters/*`. Seven of the eight adapters run Vitest through their `test` script, each with its own `vite.config.ts`.
 
@@ -41,14 +41,14 @@ The 9 files of the two jsx-runtime projects are among main's 125, so the map has
 
 **The environment.** No runner config here depends on it. The node project's `test.env.NAME` sets a variable for the tests and does not touch discovery.
 
-**`inputs.global`:** none. No config sets `setupFiles` or `globalSetup`, and every runner config already matches the default global input `**/{vite,vitest}.config.*`.
+**`inputs.global`:** none. No config sets `setupFiles` or `globalSetup` (`git grep -n -E "setupFiles|globalSetup" 75ff8e3` finds nothing), and every runner config already matches the default global input `**/{vite,vitest}.config.*`.
 
 **Left out:**
 - `adapters/bun` and `runtime-tests/bun`: Bun suites (`bun test`), which Trommel does not plan.
 - `runtime-tests/deno`, `runtime-tests/deno-jsx` and `adapters/deno/test`: Deno suites (the root's and `@hono/deno`'s `test:deno`).
 - `src/helper/css/common.case.test.tsx` and `src/router/common.case.test.ts`: main excludes `**/*.case.test.*`. Other tests import them as modules.
-- `benchmarks/*` and `perf-measures/*`: no test runner.
-- Type tests: hono has none. No config enables `typecheck`, and there is no `*.test-d.ts`. The `src/**/types.test.ts` files are runtime tests that call `expectTypeOf`, and they are in.
+- `benchmarks/*` and `perf-measures/*`: no test runner. `git ls-tree -r --name-only 75ff8e3 benchmarks perf-measures | grep -E '\.(test|spec)\.|vitest|jest'` finds nothing. Of the five `benchmarks/*/package.json`, three have scripts, all of them `bench` scripts, and `perf-measures` has no `package.json`.
+- Type tests: hono has none. No config enables `typecheck`, and there is no `*.test-d.ts` (`git grep -n -w typecheck 75ff8e3 -- '*.config.*'` and `git ls-tree -r --name-only 75ff8e3 | grep -E '\.test-d\.'` find nothing). The `src/**/types.test.ts` files are runtime tests that call `expectTypeOf`, and they are in.
 
 ## Runner aliases
 
@@ -60,7 +60,7 @@ The 9 files of the two jsx-runtime projects are among main's 125, so the map has
 - `adapters/{aws-lambda,cloudflare-workers,deno,lambda-edge,netlify,service-worker,vercel}/vite.config.ts`: `pack` (the build) and `test.globals`; `@hono/deno` adds `test.include`.
 - Not read by Vitest for these suites: the root `vite.config.ts` (`fmt`, `lint`, `pack`) and `adapters/bun/vite.config.ts` (`pack`).
 
-None of them has a `resolve` key, `test.alias`, `test.deps` or `server.deps`. `git grep -n -E "alias|moduleNameMapper|conditions|mainFields|dedupe|resolve:" 75ff8e3 -- '*.config.*'` finds only the lint rule name `typescript/no-this-alias` at `vite.config.ts:294`. There is no Jest config, so no `moduleNameMapper`. No tsconfig sets `paths` or `baseUrl` (Governing tsconfig), and neither the root's nor any adapter's `package.json` has an `imports` field.
+None of them has a `resolve` key, `test.alias`, `test.deps` or `server.deps`. `git grep -n -E "alias|moduleNameMapper|conditions|mainFields|dedupe|resolve:" 75ff8e3 -- '*.config.*'` finds only the lint rule name `typescript/no-this-alias` at `vite.config.ts:294`. There is no Jest config, so no `moduleNameMapper` (`git ls-tree -r --name-only 75ff8e3 | grep -E '(^|/)jest\.config\.'` finds nothing). No tsconfig sets `paths` or `baseUrl` (Governing tsconfig), and neither the root's nor any adapter's `package.json` has an `imports` field (`git grep -n '"imports"' 75ff8e3 -- '*package.json'` finds nothing).
 
 Three things change what a test loads without being runner aliases:
 - **`oxc.jsx`** in `vitest.config.ts` sets `runtime: 'automatic'`, with `importSource: './src/jsx'` for main and jsx-runtime-default and `'./src/jsx/dom'` for jsx-runtime-dom. It adds an implicit import to every file with JSX. Each test file with JSX carries its own `@jsxImportSource` pragma. This is Finding 1.
@@ -73,7 +73,7 @@ Trommel reads only the nearest `tsconfig.json` (HANDOFF §11). Of the 458 lexed 
 - **342 are governed by the root `tsconfig.json`:** all of `src/`, `build/*.ts`, `vite.config.ts`, `vitest.config.ts`, `perf-measures/bundle-check`, `perf-measures/type-check` outside `scripts/`, `runtime-tests/deno`, `runtime-tests/deno-jsx`, and `benchmarks/{http-server,jsx-dom,query-param,routers-deno,utils}`. That file is a solution config: `"files": []` and 7 `references`, to `tsconfig.build.json`, `tsconfig.spec.json`, `perf-measures/type-check/scripts/tsconfig.json` and `runtime-tests/{bun,fastly,node,workerd}/tsconfig.json`.
 - **116 have a nearer `tsconfig.json`:** the eight adapters (71), `benchmarks/fetch` (3), `benchmarks/jsx` (7), `benchmarks/jsx/src/react-jsx` (9), `benchmarks/routers` (13), the two `build/fixtures/*` (1 each), `perf-measures/type-check/scripts` (2) and `runtime-tests/{bun,fastly,node,workerd}` (2, 2, 2, 3).
 
-**No `paths` anywhere.** None of the referenced configs sets `paths`, `baseUrl`, `rootDirs`, `customConditions` or `moduleSuffixes`. Nor does `tsconfig.base.json`, which most of them extend, nor any other JSON file at the pin (`git grep` for the five keys over `*.json` finds nothing). So reading only the nearest file changes no resolution here. The `include` lists that leave files out (`adapters/{deno,netlify,service-worker,vercel}` include only `src/**/*.ts`) cannot change one either.
+**No `paths` anywhere.** None of the referenced configs sets `paths`, `baseUrl`, `rootDirs`, `customConditions` or `moduleSuffixes`. Nor does `tsconfig.base.json`, which most of them extend, nor any other JSON file at the pin (`git grep -n -E '"(paths|baseUrl|rootDirs|customConditions|moduleSuffixes)"' 75ff8e3 -- '*.json'` finds nothing). So reading only the nearest file changes no resolution here. The `include` lists that leave files out (`adapters/{deno,netlify,service-worker,vercel}` include only `src/**/*.ts`) cannot change one either.
 
 **What the referenced configs do set:** `moduleResolution: Bundler` (`tsconfig.base.json`), `module`, `rootDir`, `types`, and, in `tsconfig.spec.json` and `runtime-tests/bun/tsconfig.json`, `jsx: react-jsx` with `jsxImportSource: hono/jsx`. The JSX settings bear on Finding 1, not on resolution.
 
@@ -223,10 +223,10 @@ The five counts of spec §6, from `summary.json`'s `patterns`:
 
 | Pattern | Count | Where it falls |
 |---|---|---|
-| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 0 | Nowhere: hono imports no such file. |
-| `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: no `package.json` has a `file:` dependency. |
+| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 0 | Nowhere: hono imports no such file (`git grep -n -E "(from\|import\|import\() *['\"][^'\"]+\.(vue\|svelte\|astro\|mdx\|css\|scss\|sass\|less\|styl)['\"]" 75ff8e3` finds nothing). |
+| `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: no `package.json` has a `file:` dependency (`git grep -n '"file:' 75ff8e3 -- '*package.json'` finds nothing). |
 | `createRequireSites` | 2 | `build/declaration-emit.test.ts:9` and `build/jsx-types.test.ts:6`, both `createRequire(import.meta.url).resolve('typescript/bin/tsc')`. Since DECISIONS 41 each is a `require-resolve` record, and both tests have an edge to `p:npm:node_modules/typescript` (locked at `typescript@6.0.3`). The coarse rule makes neither uncertain: each names `createRequire` only in its import and in that chained call. Finding 3. |
-| `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: hono has no `import.meta.glob`. |
+| `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: hono has no `import.meta.glob` (`git grep -n 'import\.meta\.glob' 75ff8e3` finds nothing). |
 | `shadowedWorkspaces` | 1 | `hono`: the root package and a workspace member, also installed as `hono@4.13.9`. No import on this pin goes through that copy. Finding 2. |
 
 Two more gaps on M1's fix list:
@@ -259,9 +259,10 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
    - 48 reasons of the second and third classes, in 40 files under `benchmarks/`, `runtime-tests/{bun,deno,deno-jsx}` and `adapters/bun`.
    - Only item 3's test reaches them.
 7. **Package `__mocks__` probes: 0 tests today.**
-   - Every bare import of a package depends on the root `__mocks__` listing and on its own package directory's. hono has neither.
+   - Every bare import of a package depends on the root `__mocks__` listing and on its own package directory's. hono has neither: `git ls-tree -r --name-only 75ff8e3 | grep __mocks__` finds nothing.
    - A `__mocks__` directory added at the root would rerun every importer of a package.
 8. **The coarse `createRequire` rule (DECISIONS 41): 0 files on hono.**
+   - `git grep -n -w createRequire 75ff8e3` finds 4 lines, in the two tests of Known-gap patterns. `build/declaration-emit.test.ts` imports it from `node:module` at line 3 and calls `createRequire(import.meta.url).resolve(…)` at line 9, and `build/jsx-types.test.ts` does the same at lines 2 and 6. DECISIONS 41 reads that call, and no uncertain reason names `createRequire` (Uncertain causes).
 
 ## Findings
 
