@@ -5,6 +5,7 @@
 - **The map:** 1,343 files, 722 lexed, 154 tests, 3,384 nodes, 13,037 edges (12,874 static, 163 declared), 20 uncertain files, 154 tests that reach one.
 - **The check:** 702 files, 0 unparsed, 4,176 sites, 12,433 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-11-24. Ojas's approval to merge the pull request is the sign-off (spec §10).
+- **Corrected on 2026-12-06:** Finding 4 added, with a pointer to it under Uncertain causes. An outside review of the six first passes found it, and it was checked again at the pin. This pass was written before prettier's review ruled that a nested project's lockfile is unsafe to ignore.
 - **How:** every source was read at the pin with `git -C .trommel/golden/excalidraw__excalidraw show 2c3dcc0:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. For the runner aliases it took every import site that the check's own TypeScript scan finds, applied each alias as Vite does, and looked for the alias's file among what the importer reaches in the map. Lockfile edges were read in `yarn.lock`.
 
 ## Config
@@ -244,6 +245,7 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 - **What:** 17 imports in 7 of the 10 lexed files of `dev-docs`, and `canvas` at `packages/excalidraw/index-node.ts:5`.
 - **Why:** `dev-docs` is no workspace member. Its packages come from its own `dev-docs/yarn.lock`, and Trommel reads only root lockfiles (HANDOFF §11). Its `@site/…`, `@theme/…`, `@theme-original/…` and some `@docusaurus/…` names are Docusaurus's webpack aliases, which no lockfile knows. No `package.json` declares `canvas`.
 - **Tests:** none reaches these files.
+- **The other 3 lexed files of `dev-docs`** (2026-12-06): only `src/components/Highlight.js` has a bare import, `react`, which the root's `yarn.lock` also installs. So it takes the root's entry, not `dev-docs/yarn.lock`'s, and is not uncertain: Finding 4.
 
 **`<name> is unresolved (not found)`: the built package.**
 - **What:** 7 imports of `@excalidraw/excalidraw` and `@excalidraw/excalidraw/index.css`: 2 in `dev-docs/src/theme/ReactLiveScope/index.js`, 3 in `examples/with-nextjs/src/excalidrawWrapper.tsx`, and 1 each in `examples/with-script-in-browser/index.tsx` and `utils.ts`.
@@ -354,3 +356,22 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Hidden today:** every test reaches an uncertain file, so all 154 run on every plan, and none of these would-skips is live.
 - **Worth knowing:** without the uncertainty, DECISIONS 29's backstop would still catch them, coarsely. Each of these files is no node, so an edit to one is an unmapped input that escalates its owning package: the root for `vercel.json`, which runs every test, and `packages/excalidraw` for the fixtures and its 18 snapshot files. Each other snapshot escalates the package that holds it.
 - **Status:** not blocking M1 (spec §2): static analysis cannot see it by design; labelled unproven; M2's records close it
+
+### 4. A nested project's lockfile is not read (added 2026-12-06)
+
+- **What:** `dev-docs` is a Yarn project of its own, with its own `package.json` and `yarn.lock`, and no workspace member (the root's `workspaces` are `excalidraw-app`, `packages/*` and `examples/*`). Trommel reads only the root lockfile (HANDOFF §11), so a bare import in `dev-docs` resolves against the root's `yarn.lock`.
+  - A name the root does not know is uncertain: 7 of the 10 lexed files of `dev-docs` (Uncertain causes).
+  - A name the root also installs takes the root's entry. `dev-docs/src/components/Highlight.js:1`, `import React from "react"`, is in a file that is not uncertain, and its one `p:` edge is to `p:yarn:react@*`, which links the root's only copy, `react@19.0.0` (`yarn.lock:8044`). But `dev-docs/package.json:26` declares `react: 18.2.0`, and `dev-docs/yarn.lock:7619` installs `react@18.2.0`, the copy Docusaurus loads.
+  - The other two files that are not uncertain, `sidebars.js` and `src/initialData.js`, have no bare import.
+  - How it was found: for every lexed file below `dev-docs` that is not uncertain, its edges to `p:` nodes in the map.
+- **Where it bites:** nowhere on this pin.
+  - No test reaches any file of `dev-docs`, and no Vitest run loads one.
+  - `dev-docs/yarn.lock` is no node of the map. So a change to it is an unmapped input, which escalates the root (DECISIONS 29) and runs all 154 tests.
+- **Why unsafe in general:** a missing edge to the lockfile entry that an import goes through (spec §2), the class of prettier's Finding 2. Where the nested lockfile is a node and some test reaches it, a test that loads the importer but does not reach that file skips when only the nested lockfile changes. No oracle sees it: the check installs no package (spec §7.2), so there is no `accepted.json` entry.
+- **Not an instance: `examples/with-nextjs/yarn.lock`.** The fix's design must tell it apart.
+  - `examples/with-nextjs` is a workspace member, and the root's install is Yarn 1.22.22 (`packageManager`). Yarn 1 installs a workspace from the root's `yarn.lock` and ignores a member's own.
+  - That lockfile is also stale. It locks `next@14.0.4` (line 149), `react@^18` (line 200) and `@excalidraw/excalidraw@workspace:^` at 0.17.2 (line 5). Meanwhile `examples/with-nextjs/package.json` declares `next: 14.1` and `react: 19.0.0`, and does not declare `@excalidraw/excalidraw`.
+  - Trommel links `src/app/page.tsx` and `src/pages/excalidraw-in-pages.tsx` to the member's own `next`, `p:npm:examples/with-nextjs/node_modules/next`, which the root's `yarn.lock` locks at 14.1.4 (`next@14.1:`, line 7285). That is the copy the install gives.
+  - A fix that resolved through every directory's own lockfile would take this one's stale entries. Making such imports uncertain would be safe, but it would cost precision.
+- **The planned fix:** HANDOFF §8, item 8, "nested project lockfiles".
+- **Status:** `open`. The status follows M1's fix list, not a live risk on this suite.
