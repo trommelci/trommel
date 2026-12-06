@@ -20,6 +20,10 @@ Exit codes: 0 clean; 1 drift, an unaccepted disagreement or a stale entry; 2 a u
 
 When a change touches lexing, resolution or the map, run `fetch --from ~/Projects/trommel-clones`, then `update`, then `check`. Explain each summary diff in the pull request: say whether it is the intended effect of the change, and whether the engine id moves.
 
+## Reviews
+
+Each `repos/<owner>__<name>/REVIEW.md` is that repository's review (spec §10). A later pass follows `REVIEW-TEMPLATE.md`. A correction after the sign-off is made in the review itself and dated in its header.
+
 ## Moving a pin
 
 A pin moves only in a reviewed pull request, together with the summaries it changes. Nothing moves a pin automatically.
