@@ -4,7 +4,8 @@
 - **Engine:** `trommel-static-4`.
 - **The map:** 705 files, 517 lexed, 198 tests, 1,911 nodes, 8,494 edges (8,290 static, 204 declared), 44 uncertain files, 198 tests that reach one.
 - **The check:** 473 files, 0 unparsed, 1,727 sites, 9,095 resolutions, 0 disagreements. `accepted.json` is empty.
-- **Who:** the builder wrote this first pass on 2026-11-24. Ojas's approval to merge the pull request is the sign-off (spec §10).
+- **Who:** the builder wrote this first pass on 2026-12-04. Ojas's approval to merge the pull request is the sign-off (spec §10).
+- **Corrected on 2026-12-06:** the date in "Who" said 2026-11-24. The first pass was committed on 2026-12-04 (`999dd91`, 00:20 +0530), the same convention the other five reviews' dates follow.
 - **How:** every source was read at the pin with `git -C .trommel/golden/vuejs__core show 7de9e41:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. For the runner aliases it took every import site that the check's own TypeScript scan finds, applied the aliases as Vite 8.3.8 does, and looked for the alias's file among what the importer reaches in the map. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global` ("by own imports"). Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config
