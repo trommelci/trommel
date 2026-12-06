@@ -143,3 +143,53 @@ describe('verifyPin', () => {
     expect(existsSync(join(cache, 'acme__widget'))).toBe(true);
   });
 });
+
+/** Runs `run` with `vars` added to this process's environment, then puts the environment back. */
+async function withEnv<T>(vars: Record<string, string>, run: () => Promise<T>): Promise<T> {
+  const saved = Object.keys(vars).map((name) => [name, process.env[name]] as const);
+  Object.assign(process.env, vars);
+  try {
+    return await run();
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) {
+        Reflect.deleteProperty(process.env, name);
+      } else {
+        process.env[name] = value;
+      }
+    }
+  }
+}
+
+// A git hook exports GIT_DIR, and GIT_CONFIG_COUNT adds config: either would make the golden commit
+// in another repository, or a different one. The user's own config files are still read, because a
+// fetch over the network may need their proxy or TLS settings; the one key there that shapes the
+// golden commit's bytes is pinned.
+describe("the caller's git settings", () => {
+  const fetchAndCommit = async (pin: Pin, cache: string, clones: string) => {
+    const dir = await fetchPin(pin, cache, clones);
+    return { dir, golden: await goldenCommit(dir, pin, CONFIG) };
+  };
+
+  it('keeps every GIT_ variable from the git commands', async () => {
+    const { clones, pin } = fixture();
+    const plain = await fetchAndCommit(pin, join(scratch(), 'plain'), clones);
+    const decoy = makeRepo({ 'x.txt': 'x\n' }, join(scratch(), 'decoy'));
+    const before = git(decoy.dir, 'count-objects', '-v');
+    const vars = { GIT_DIR: join(decoy.dir, '.git'), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'i18n.commitEncoding', GIT_CONFIG_VALUE_0: 'ISO-8859-1' };
+    const { dir, golden } = await withEnv(vars, () => fetchAndCommit(pin, join(scratch(), 'cache'), clones));
+    expect(golden.commit).toBe(plain.golden.commit);
+    expect(git(dir, 'rev-parse', `${golden.commit}^{tree}`)).toBe(golden.tree);
+    expect(git(decoy.dir, 'count-objects', '-v')).toBe(before);
+  });
+
+  it("keeps the user's commit encoding out of the golden commit", async () => {
+    const { clones, pin } = fixture();
+    const plain = await fetchAndCommit(pin, join(scratch(), 'plain'), clones);
+    const home = scratch();
+    mkdirSync(join(home, 'git'));
+    writeFileSync(join(home, 'git', 'config'), '[i18n]\n\tcommitEncoding = ISO-8859-1\n');
+    const { golden } = await withEnv({ XDG_CONFIG_HOME: home }, () => fetchAndCommit(pin, join(scratch(), 'cache'), clones));
+    expect(golden.commit).toBe(plain.golden.commit);
+  });
+});
