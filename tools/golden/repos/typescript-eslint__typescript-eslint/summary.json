@@ -1,13 +1,11 @@
 {
   "causes": {
-    " is unresolved (invalid package name)": 5,
-    "<name> is not in pnpm-lock.yaml": 134,
+    "<name> is not in pnpm-lock.yaml": 139,
+    "<name> is unresolved (invalid package name)": 5,
     "<name> is unresolved (not found)": 473,
     "<name> is unresolved (virtual module)": 2,
-    "a a is not in pnpm-lock.yaml": 1,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 3,
     "a import-equals import with a non-literal specifier is unresolved (non-literal)": 2,
-    "a is not in pnpm-lock.yaml": 4,
     "a require import with a non-literal specifier is unresolved (non-literal)": 4,
     "a require-resolve import with a non-literal specifier is unresolved (non-literal)": 1,
     "lexer jsx-syntax": 2,
