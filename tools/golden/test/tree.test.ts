@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -74,6 +75,27 @@ describe('fetchPin', () => {
     await fetchPin(pin, cache, clones);
     expect(git(target, 'rev-parse', `${pin.commit}^{tree}`)).toBe(pin.tree);
     expect(existsSync(join(target, 'junk.txt'))).toBe(false);
+  });
+
+  // On Windows a directory cannot be removed while another process has its working directory inside
+  // it, and rmSync throws EPERM; fetchPin must wait for it. Elsewhere the removal works at once.
+  it('repairs a cache entry that another process is still using', async () => {
+    const { clones, cache, pin } = fixture();
+    const target = join(cache, 'acme__widget');
+    mkdirSync(join(target, 'held'), { recursive: true });
+    const holder = spawn(process.execPath, ['-e', "process.stdout.write('ready'); setTimeout(() => {}, 500);"], {
+      cwd: join(target, 'held'),
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    const exited = once(holder, 'exit');
+    await once(holder.stdout, 'data');
+    try {
+      await fetchPin(pin, cache, clones);
+    } finally {
+      await exited;
+    }
+    expect(git(target, 'rev-parse', `${pin.commit}^{tree}`)).toBe(pin.tree);
+    expect(existsSync(join(target, 'held'))).toBe(false);
   });
 
   it('never writes to the source', async () => {

@@ -2,11 +2,12 @@
 // that is identical on every machine. Git is run with execFile, never through a shell.
 
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { dirName } from './pins.ts';
 import type { Pin } from './pins.ts';
+import { removeDir } from './remove.ts';
 
 export interface Golden {
   readonly commit: string;
@@ -66,7 +67,7 @@ export async function fetchPin(pin: Pin, cacheDir: string, from: string | null):
   }
   const dir = join(cacheDir, dirName(pin));
   // The cache is tool-owned: whatever is in the way is replaced.
-  rmSync(dir, { recursive: true, force: true });
+  removeDir(dir);
   mkdirSync(dir, { recursive: true });
   await git(['init', '-q', `--object-format=${pin.objectFormat}`], { cwd: dir });
   const source = from === null ? pin.url : pathToFileURL(join(from, dirName(pin))).href;
