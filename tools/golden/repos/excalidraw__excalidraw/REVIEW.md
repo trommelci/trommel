@@ -5,7 +5,7 @@
 - **The map:** 1,343 files, 722 lexed, 154 tests, 3,384 nodes, 13,037 edges (12,874 static, 163 declared), 20 uncertain files, 154 tests that reach one.
 - **The check:** 702 files, 0 unparsed, 4,176 sites, 12,433 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-11-24. Ojas's approval to merge the pull request is the sign-off (spec §10).
-- **Corrected on 2026-12-06:** Finding 4 added, with a pointer to it under Uncertain causes. An outside review of the six first passes found it, and it was checked again at the pin. This pass was written before prettier's review ruled that a nested project's lockfile is unsafe to ignore.
+- **Corrected on 2026-12-06:** Finding 4 added, with a pointer to it under Uncertain causes. An outside review of the six first passes found it, and it was checked again at the pin. This pass was written before prettier's review ruled that a nested project's lockfile is unsafe to ignore. Each claim that something is absent now names the command that found nothing. This review was written before that rule bound the six; every claim held when re-run.
 - **How:** every source was read at the pin with `git -C .trommel/golden/excalidraw__excalidraw show 2c3dcc0:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. For the runner aliases it took every import site that the check's own TypeScript scan finds, applied each alias as Vite does, and looked for the alias's file among what the importer reaches in the map. Lockfile edges were read in `yarn.lock`.
 
 ## Config
@@ -14,7 +14,7 @@
 
 **The runner.** Vitest 3.0.6 (root devDependency `vitest: 3.0.6`). The root `test` script is `yarn test:app`, and `test:app` is `vitest`. CI runs `yarn test:app` (`test.yml`) and `yarn test:coverage`, which is `vitest --coverage` on the same config (`test-coverage-pr.yml`). No workspace has a `test` script: not `excalidraw-app`, the seven `packages/*` or the two `examples/*`. The other `test:*` scripts are not suites: `test:typecheck` is `tsc`, `test:code` is eslint and `test:other` is prettier. Vitest 3 is not in git, so its defaults are taken from its documentation, as in Task 10.
 
-**Where the project comes from.** `vitest.config.mts` at the root is the only runner config. It sets no `test.projects`, `include`, `exclude`, `dir` or `root`, and there is no `vitest.workspace.*`. Vitest takes `vitest.config.mts` over a `vite.config.*`, and the root has none. The three nested Vite configs (`excalidraw-app/vite.config.mts`, `examples/with-script-in-browser/vite.config.mts`, `scripts/stats/vite.config.mts`) configure dev servers and builds. No Vitest run reads them.
+**Where the project comes from.** `vitest.config.mts` at the root is the only runner config. It sets no `test.projects`, `include`, `exclude`, `dir` or `root`, and there is no `vitest.workspace.*`. `git ls-tree -r --name-only 2c3dcc0 | grep -E '(^|/)(vite|vitest|jest)\.config\.|vitest\.workspace'` lists only it and the three nested Vite configs below. Vitest takes `vitest.config.mts` over a `vite.config.*`, and the root has none. The three nested Vite configs (`excalidraw-app/vite.config.mts`, `examples/with-script-in-browser/vite.config.mts`, `scripts/stats/vite.config.mts`) configure dev servers and builds. No Vitest run reads them.
 
 **The project.** Vitest 3's default include `**/*.{test,spec}.?(c|m)[jt]s?(x)` is written `**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ctsx,mjsx,mtsx}`.
 
@@ -29,7 +29,7 @@ The tree has exactly 154 files that the include matches, and the exclude removes
 **`inputs.global: ["setupTests.ts"]`**, from `test.setupFiles: ["./setupTests.ts"]`, which runs before every test file. The default global input `**/vitest.{workspace,setup}.*` does not match its name. `vitest.config.mts`, `package.json` and the `.env*` files are default global inputs already. No config sets `globalSetup`.
 
 **Left out:** nothing the runner runs.
-- Type tests: excalidraw has none. No config enables `typecheck`, and there is no `*.test-d.*`. `test:typecheck` is a `tsc` type check, not a suite.
+- Type tests: excalidraw has none. No config enables `typecheck`, and there is no `*.test-d.*` (`git grep -n -w typecheck 2c3dcc0 -- '*.config.*'` and `git ls-tree -r --name-only 2c3dcc0 | grep -E '\.test-d\.'` find nothing). `test:typecheck` is a `tsc` type check, not a suite.
 - No other suite exists. `scripts/stats/perf.mjs` (`stats:perf`) drives Playwright as a benchmark, and `dev-docs` and `examples/*` have no tests.
 
 ## Runner aliases
@@ -87,7 +87,7 @@ The tree has exactly 154 files that the include matches, and the exclude removes
 **Nothing else maps a specifier.**
 - `vitest.config.mts` has no plugin, and no `test.alias`, `test.deps`, `server.deps`, `resolve.conditions`, `resolve.extensions`, `resolve.mainFields` or `resolve.dedupe`. Its `test` block sets `sequence`, `setupFiles`, `globals`, `environment: "jsdom"`, `hideSkippedTests` and `coverage`.
 - `git grep -n -E "alias|moduleNameMapper|conditions|mainFields|dedupe|resolve:" 2c3dcc0 -- '*.config.*'` finds the two `resolve.alias` blocks and `dev-docs/docusaurus.config.js:161`, a Docusaurus webpack rule's `resolve: { fullySpecified: false }`.
-- There is no Jest config, so no `moduleNameMapper`. No `package.json` has an `imports` field.
+- There is no Jest config, so no `moduleNameMapper` (the `git ls-tree` above lists no `jest.config.*`). No `package.json` has an `imports` field (`git grep -n '"imports"' 2c3dcc0 -- '*package.json'` finds nothing).
 
 Three things change what a test loads without being runner aliases:
 - **`vi.mock`.** `setupTests.ts:35` mocks `@excalidraw/common` for every test, and `setupTests.ts:102` mocks `./packages/excalidraw/fonts/ExcalidrawFontFace` with `importOriginal`. Vitest resolves a mock's path through the same aliases. Trommel records each as a mock site with the same resolution: row 1 counts the 4 `vi.mock` sites of `@excalidraw/common`.
@@ -101,7 +101,7 @@ Trommel reads only the nearest `tsconfig.json` (HANDOFF §11). Of the 722 lexed 
 - **68 by the root `tsconfig.json`:** 47 in `excalidraw-app`, and 21 outside its `include`: `setupTests.ts`, `vitest.config.mts`, `.lintstagedrc.js`, `public/service-worker.js` and 17 files under `scripts/`.
 - **23 by the tsconfigs of `dev-docs` (10), `examples/with-nextjs` (5) and `examples/with-script-in-browser` (8).**
 
-**No solution configs.** No tsconfig at the pin has `references` or `files`. None sets `rootDirs`, `customConditions` or `moduleSuffixes` (`git grep` for the keys over `*.json`). `dev-docs/tsconfig.json` extends `@tsconfig/docusaurus/tsconfig.json`, an installed base, which the resolver reads as setting no `paths`.
+**No solution configs.** No tsconfig at the pin has `references` or `files`: `git grep -n -E '"(references|files)"' 2c3dcc0 -- '*tsconfig*.json'` finds nothing in the 12 tsconfigs. Over every `*.json` the same grep finds 11 `"files"` lines, none in a tsconfig: 7 in `packages/*/package.json`, 2 in ESLint configs and 2 in `.codesandbox/tasks.json` files. None sets `rootDirs`, `customConditions` or `moduleSuffixes`: `git grep -n -E '"(rootDirs|customConditions|moduleSuffixes)"' 2c3dcc0 -- '*.json'` finds nothing. `dev-docs/tsconfig.json` extends `@tsconfig/docusaurus/tsconfig.json`, an installed base, which the resolver reads as setting no `paths`.
 
 **`include` leaves the tests out of their nearest config.**
 - Each `packages/<pkg>/tsconfig.json` excludes `**/*.test.*`, `tests`, `types`, `examples` and `dist`. All but `packages/excalidraw`'s include only `src/**/*` and `global.d.ts`.
@@ -277,10 +277,10 @@ The five counts of spec §6, from `summary.json`'s `patterns`:
 | Pattern | Count | Where it falls |
 |---|---|---|
 | `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 94 | 87 `.scss` and 7 `.css` imports: 79 in `packages/excalidraw`, 4 in `excalidraw-app` and 11 in `dev-docs` and `examples`. They are in 89 files: 74, 4 and 11. 8 of the imports, one per file, are in uncertain files, and none is in a test file. Finding 2. |
-| `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: no `package.json` has a `file:` dependency. |
+| `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: no `package.json` has a `file:` dependency (`git grep -n '"file:' 2c3dcc0 -- '*package.json'` finds nothing). |
 | `createRequireSites` | 0 | Nowhere: `git grep -w createRequire 2c3dcc0` finds nothing. |
-| `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: excalidraw has no `import.meta.glob`. |
-| `shadowedWorkspaces` | 0 | `yarn.lock` installs none of the ten workspace names or the root's (`excalidraw-monorepo`). Its `@excalidraw/*` entries are other packages (`eslint-config`, `markdown-to-text`, `mermaid-to-excalidraw`, `prettier-config`, `random-username`). One instance lies outside the count, which reads root lockfiles only: `dev-docs/yarn.lock` installs `@excalidraw/excalidraw@0.18.0`, and Trommel sends `dev-docs/src/theme/ReactLiveScope/index.js:10` to the workspace instead. That file is uncertain and no test reaches it, so it can skip nothing. |
+| `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: excalidraw has no `import.meta.glob` (`git grep -n 'import\.meta\.glob' 2c3dcc0` finds nothing). |
+| `shadowedWorkspaces` | 0 | `yarn.lock` installs none of the ten workspace names or the root's (`excalidraw-monorepo`). Its `@excalidraw/*` entries are other packages (`eslint-config`, `markdown-to-text`, `mermaid-to-excalidraw`, `prettier-config`, `random-username`). `git grep -n -E '^"?(@excalidraw/[a-z-]+\|excalidraw-app\|with-nextjs\|with-script-in-browser\|excalidraw-monorepo)@' 2c3dcc0 -- yarn.lock` lists only those five, `random-username` twice. One instance lies outside the count, which reads root lockfiles only: `dev-docs/yarn.lock` installs `@excalidraw/excalidraw@0.18.0`, and Trommel sends `dev-docs/src/theme/ReactLiveScope/index.js:10` to the workspace instead. That file is uncertain and no test reaches it, so it can skip nothing. |
 
 Two more gaps on M1's fix list:
 - **`require` as a value** (`const r = require; r('./x')`, `foo(require)`), which gives no record and no uncertainty: **none on this pin.** `git grep -n -w require 2c3dcc0` over every `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs` file gives 69 lines, none in a declaration file. 60 are calls: 53 with a literal argument, and 7 with a non-literal one, the 7 reasons above. 3 are `require.resolve` calls in `dev-docs`, and 6 are comments.
@@ -310,8 +310,9 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
    - 31 reasons in 16 files: 7 under `dev-docs`, 3 under `examples`, `excalidraw-app/index.tsx`, `packages/excalidraw/index-node.ts` and 4 scripts.
 7. **Probes that stay absent: 0 tests today.**
    - Each bare import of a workspace name probes, besides its `paths` target, the member's `exports` targets under `dist/` (samples 27, 62 and 63). `dist/` is build output, so they stay ⊥.
-   - Every bare import of a package depends on the root `__mocks__` listing and on its own package directory's. excalidraw has no `__mocks__` directory. One added at the root would rerun every importer of a package.
+   - Every bare import of a package depends on the root `__mocks__` listing and on its own package directory's. excalidraw has no `__mocks__` directory (`git ls-tree -r --name-only 2c3dcc0 | grep __mocks__` finds nothing). One added at the root would rerun every importer of a package.
 8. **The coarse `createRequire` rule (DECISIONS 41): 0 files on excalidraw.**
+   - No file names it: `git grep -w createRequire 2c3dcc0` finds nothing (Known-gap patterns).
 
 ## Findings
 
@@ -319,7 +320,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 
 - **What:** Vite's esbuild transform adds an import from `react` to every file with JSX: `react/jsx-runtime`, or `react/jsx-dev-runtime` in development.
   - The root `tsconfig.json` and `packages/tsconfig.base.json` set `jsx: react-jsx`, with no `jsxImportSource`, so the source is `react`.
-  - `vitest.config.mts` has no plugin, so esbuild takes `jsx` from each file's tsconfig. No file has a `@jsx` pragma.
+  - `vitest.config.mts` has no plugin, so esbuild takes `jsx` from each file's tsconfig. No file has a `@jsx` pragma (`git grep -n @jsx 2c3dcc0` finds nothing).
   - 92 of the 154 tests are `.tsx` files. Of the 329 lexed `.tsx` and `.jsx` files, 150 import neither `react` nor `react/*` themselves.
 - **Where it bites:** nowhere on this pin. The implicit import's target is the installed `react`, not a repository file. Every test reaches `p:yarn:react@*` (one copy, `react@19.0.0`) through `setupTests.ts` → `packages/excalidraw/tests/helpers/mocks.ts`, which imports `react`; 109 also reach it through their own imports. So a change to react's entry reaches all 154 tests, and the gap can skip none of them.
 - **Why unsafe in general:** a runtime import that the lexer misses without marking the file uncertain (spec §2). The oracle does not see it either, so the check reports nothing, and there is no `accepted.json` entry.
