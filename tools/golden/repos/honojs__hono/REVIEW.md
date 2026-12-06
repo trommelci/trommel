@@ -5,6 +5,7 @@
 - **The map:** 586 files, 458 lexed, 147 tests, 2,161 nodes, 4,978 edges (4,817 static, 161 declared), 72 uncertain files, 24 tests that reach one.
 - **The check:** 386 files, 0 unparsed, 795 sites, 3,151 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-11-24. Ojas's approval to merge the pull request is the sign-off (spec §10).
+- **Corrected on 2026-12-06:** Runner aliases now lists all seven Deno import maps, not six, and Known-gap patterns says which 21 files the JSX count covers. An outside review of the six first passes found the second error; the first turned up while it was checked at the pin.
 - **How:** every source was read at the pin with `git -C .trommel/golden/honojs__hono show 75ff8e3:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config
@@ -64,7 +65,7 @@ None of them has a `resolve` key, `test.alias`, `test.deps` or `server.deps`. `g
 Three things change what a test loads without being runner aliases:
 - **`oxc.jsx`** in `vitest.config.ts` sets `runtime: 'automatic'`, with `importSource: './src/jsx'` for main and jsx-runtime-default and `'./src/jsx/dom'` for jsx-runtime-dom. It adds an implicit import to every file with JSX. Each test file with JSX carries its own `@jsxImportSource` pragma. This is Finding 1.
 - **The fastly plugin** `vite-plugin-fastly-js-compute` is an installed package (root devDependency `^0.4.2`, locked at 0.4.2), so any resolve hook it has is not in git. The fastly test imports `crypto` and four relative paths into `src/`. Every test reaches the plugin's `p:` node through `g:inputs.global` and `runtime-tests/fastly/vitest.config.ts`, so a change of the plugin reruns every test.
-- **Deno's import maps** (`adapters/deno/deno.json`, `adapters/deno/test/deno.json`, `adapters/netlify/deno.json`, `runtime-tests/deno/deno.json` and the two `runtime-tests/deno-jsx/deno.*.json`) map `hono` and `@std/*` for Deno only. Vitest does not read them: under Vitest, `adapters/deno/src/*.test.ts` load `hono` through the pnpm link, as Trommel resolves it.
+- **Deno's import maps** (`adapters/deno/deno.json`, `adapters/deno/test/deno.json`, `adapters/netlify/deno.json`, `runtime-tests/deno/deno.json` and the two `runtime-tests/deno-jsx/deno.*.json`) map `hono` and `@std/*` for Deno only. A seventh (2026-12-06), `benchmarks/routers-deno/deno.json`, maps only `npm/` to `https://unpkg.com/`, for a Deno benchmark (`git grep -l '"imports"' 75ff8e3 -- '*.json'` lists all seven). Vitest reads none of them: under Vitest, `adapters/deno/src/*.test.ts` load `hono` through the pnpm link, as Trommel resolves it.
 
 ## Governing tsconfig
 
@@ -230,7 +231,7 @@ The five counts of spec §6, from `summary.json`'s `patterns`:
 
 Two more gaps on M1's fix list:
 - **`require` as a value** (`const r = require; r('./x')`, `foo(require)`), which gives no record and no uncertainty: **none on this pin.** `git grep -n -w require 75ff8e3` over every `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs` file gives 20 lines, none in a declaration file. Each is a call (`adapters/aws-lambda/test/mock.ts:15`, `require('stream')`), a method call (`src/jsx/context.ts:53`, `mainModule?.require?.('node:async_hooks')`, a builtin), a type or an object key (`src/jsx/context.ts:43`, `src/jsx/context-isolation.test.ts:146`, `vite.config.ts:168`), a comment or a string.
-- **The JSX automatic runtime:** present in 21 files. Finding 1.
+- **The JSX automatic runtime:** present in the 21 `src/**/*.test.tsx` files that Vitest loads with a `@jsxImportSource` pragma. Finding 1. (Scope added 2026-12-06: `git grep -l @jsxImportSource 75ff8e3` lists 26 files. The other 5 are four `benchmarks/jsx/src/react-jsx/page-*.tsx` and `runtime-tests/deno-jsx/jsx.test.tsx`, which no Vitest suite here runs.)
 
 ## Precision costs for M4
 
