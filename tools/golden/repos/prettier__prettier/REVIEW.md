@@ -5,6 +5,7 @@
 - **The map:** 9,806 files, 6,057 lexed, 1,610 tests, 13,870 nodes, 79,010 edges (77,395 static, 1,615 declared), 514 uncertain files, 1,610 tests that reach one.
 - **The check:** 4,921 files, 622 unparsed, 2,575 sites, 42,863 resolutions, 1 disagreement. `accepted.json` holds it as its one `open` entry (Finding 1).
 - **Who:** the builder wrote this first pass on 2026-12-04. Ojas's approval to merge the pull request is the sign-off (spec §10).
+- **Corrected on 2026-12-06:** Finding 8's "Worth knowing" now names the fixtures that the default `inputs.ignore` would exempt. An outside review of the six first passes found the omission, and the counts were checked again at the pin.
 - **How:** every source was read at the pin with `git -C .trommel/golden/prettier__prettier show ed0887e:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge, and resolved the two `moduleNameMapper` keys with the same resolver over the golden tree. It also ran the check's own TypeScript scan over every picked file, for the unparsed files, the unlexed imports and the `createRequire` sites, and walked TypeScript's syntax tree of every picked file for each use of the identifier `require`. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global` ("by own imports"). The root tsconfig's file list is TypeScript's own reading of it (`parseJsonSourceFileConfigFileContent` over the tree). Lockfile edges were read in `yarn.lock`.
 
 ## Config
@@ -425,4 +426,10 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Why not blocking M1:** a file read through `fs`, a spawned process or a tool at run time is none of the import kinds the engine models. What static analysis cannot see by design does not block M1 (spec §2): each such skip is an unproven would-skip, and M2's records close it.
 - **Hidden today:** every test reaches every file and every uncertain file (Precision costs, items 1 to 3), so all 1,610 run on every plan, and none of these would-skips is live. By their own imports, 1,563 tests reach no uncertain file, and no format test but `bom/format.test.js` reaches a file it reads.
 - **Worth knowing:** without items 1 to 3, DECISIONS 29 would catch most of it. A fixture, a snapshot or one of the declaration files under `src/` that no test reaches is an unmapped input, which escalates its owning package, and prettier has no workspaces, so that is the root and every test. Today it is the setup file's route through `run-cli.js:22` (item 1) that makes every test reach every integration fixture.
+  - One exception (2026-12-06): the default `inputs.ignore` exempts every `.md` file (`**/*.md`), and an exempt file escalates nothing.
+  - 315 `.md` files under `tests/` are inputs of this kind:
+    - 282 under `tests/format/markdown/`, the fixtures of its 68 `format.test.js` files;
+    - 31 under `tests/format/misc/`;
+    - 2 in fixture directories of the CLI tests under `tests/integration/cli/`.
+  - Without items 1 to 3, an edit to one would skip the tests that read it. Today the exemption never applies, because every test reaches every file.
 - **Status:** not blocking M1 (spec §2): static analysis cannot see it by design; labelled unproven; M2's records close it
