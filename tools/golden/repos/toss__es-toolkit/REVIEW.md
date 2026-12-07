@@ -2,9 +2,10 @@
 
 - **Pin:** commit `24e7a7b8cb8035fae1ea2e7b507aab96698a38b9`, tree `3e7a06985c00f96611b57d21542c3c791da62baf`. The golden commit `283f17a43926feee67be4489205d5c9c0ad80010` (tree `9986b3e040bf25475a1d0b2fbd5c92418c54c698`) adds only `trommel.config.json`.
 - **Engine:** `trommel-static-4`.
-- **The map:** 4,880 files, 2,027 lexed, 712 tests, 7,369 nodes, 21,506 edges (20,788 static, 718 declared), 18 uncertain files, 0 tests that reach one.
+- **The map:** 4,880 files, 2,027 lexed, 712 tests, 7,384 nodes, 21,521 edges (20,803 static, 718 declared), 33 uncertain files, 0 tests that reach one.
 - **The check:** 2,009 files, 0 unparsed, 5,662 sites, 25,732 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-12-04. Ojas's approval to merge the pull request is the sign-off (spec §10).
+- **Corrected on 2026-12-07:** Finding 3 is fixed (DECISIONS 48): each of the 15 `.vue` files that `docs/.vitepress/theme/index.js` imports has an uncertain node of its own, and `theme/index.css` is scanned and loads nothing. The map line, Uncertain causes and its table have 15 more uncertain files; still no test reaches one. In the sample, three edges left (16, 73 and 74: `generate-bundle-size.mjs`, `node6/run.cjs` and `vite-polyfill/main.mjs` to their uncertain nodes) and three `.vue` edges came in (33 to 35), so the rows between moved, and the references to them moved with them.
 - **How:** every source was read at the pin with `git -C .trommel/golden/toss__es-toolkit show 24e7a7b:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. It also ran the check's own TypeScript scan over every lexed file, for the self-imports, the unlexed imports and the `createRequire` sites. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global`. What one edit reruns was counted by replaying the planner's unreached rule (`packages/core/src/select/plan.ts`) with `reverseReach`. Lockfile edges were read in `yarn.lock`.
 
 ## Config
@@ -15,7 +16,7 @@
 
 **The install.** Yarn 4.12.0 (`packageManager: yarn@4.12.0`, `yarnPath: .yarn/releases/yarn-4.12.0.cjs`), with a lockfile of `__metadata.version: 8`, spec §5's "Berry 8". `.yarnrc.yml` sets no `nodeLinker`, so Yarn 4's default, Plug'n'Play, applies, with the default `pnpMode` (`strict`) and `pnpFallbackMode` (`dependencies-only`).
 - **At run time there is no `node_modules`.** `yarn install` writes `.pnp.cjs` and `.pnp.loader.mjs`, which `.gitignore` keeps out of git, and `yarn vitest` loads them through `NODE_OPTIONS` (`tests/check-dist.spec.ts:84-86` says so). Each package then gets, for a bare name, the copy its own manifest declares, as `yarn.lock` resolves it; a peer gets the copy its parent provides. A workspace that requires a name it does not declare fails. A third-party package that does falls back to the root workspace's dependencies.
-- **Trommel's lockfile edges follow the same declarations** (DECISIONS 37). A bare import takes the lookup of its own workspace's declaration, `p:npm:<workspace>/node_modules/<name>` (samples 18, 29, 35 and 83), or the name node, which links every copy, when the workspace does not declare the name. An entry links the entries of its `dependencies` and the name node of each peer (sample 84). That covers what Plug'n'Play resolves, and more for peers (Precision costs, item 1).
+- **Trommel's lockfile edges follow the same declarations** (DECISIONS 37). A bare import takes the lookup of its own workspace's declaration, `p:npm:<workspace>/node_modules/<name>` (samples 17, 28, 37 and 83), or the name node, which links every copy, when the workspace does not declare the name. An entry links the entries of its `dependencies` and the name node of each peer (sample 84). That covers what Plug'n'Play resolves, and more for peers (Precision costs, item 1).
 - **Two routes are not in `yarn.lock`:** that fallback, and the dependencies that `.yarnrc.yml`'s `packageExtensions` add. Spec §8.2's coarse lockfile node covers both (Finding 2).
 - Three bare imports in the tree name a package their workspace does not declare: `pnpapi` in two SDK files (Uncertain causes) and `@vue/server-renderer/package.json` at `docs/.vitepress/shared.mts:160`, which takes the name node. No test reaches any of the three files.
 
@@ -95,66 +96,66 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 | 13 | `f:.scripts/check-subpath-entrypoints.mjs` | `f:docs/ja/fp/reference/omit.md` | 1 | right | As 11. |
 | 14 | `f:.scripts/check-subpath-entrypoints.mjs` | `f:src/math/random.spec.ts` | 1 | right | As 11. |
 | 15 | `f:.scripts/check-subpath-entrypoints.mjs` | `u:.scripts/check-subpath-entrypoints.mjs` | 1 | right | Line 29, `await import(pathToFileURL(loaderPath).href)`, is non-literal. Lines 46, 86 and 96 call `require`, which line 30 binds to `createRequire(loaderPath)`, a base other than the file's own, so each call is a non-literal record (DECISIONS 41). |
-| 16 | `f:.scripts/generate-bundle-size.mjs` | `u:.scripts/generate-bundle-size.mjs` | 1 | right | Line 10, `require('esbuild')`, and line 49, `require.resolve('lodash-es/package.json')`, go through `createRequire(path.join(ROOT, 'benchmarks', 'package.json'))` (line 9), another base, so both are non-literal records (DECISIONS 41). |
-| 17 | `f:.yarn/sdks/typescript/lib/tsc.js` | `u:.yarn/sdks/typescript/lib/tsc.js` | 1 | right | Line 4 destructures `createRequire` from `require('module')`, a reference that is neither an import specifier nor a call (DECISIONS 41's coarse rule). Line 20 is `require(absPnpApiPath)`. Lines 28 and 32 call `absRequire`, bound to `createRequire(absPnpApiPath)` at line 12, another base. |
-| 18 | `f:benchmarks/bundle-size/escapeRegExp.spec.ts` | `p:npm:benchmarks/node_modules/vitest` | 1 | right | Line 1 imports `vitest`. The importer's workspace, `benchmarks`, declares `vitest: 4.1.10`, so the lookup is its own; it resolves to `vitest@npm:4.1.10` (`yarn.lock:15946`). A bundle-size spec, not in the test set. |
-| 19 | `f:benchmarks/bundle-size/findKey.spec.ts` | `d:benchmarks/__mocks__` | 1 | right | Line 1 imports `vitest`, a package. The importer's nearest `package.json` is `benchmarks/package.json`, so that directory's `__mocks__` listing is recorded with the root's. Both are absent. |
-| 20 | `f:benchmarks/bundle-size/fp/shuffle.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`. The resolver records the root `__mocks__` listing (absent, ⊥), where Jest finds a manual mock of a package without a `mock` call. |
-| 21 | `f:benchmarks/bundle-size/fp/unionBy.spec.ts` | `c:benchmarks/bundle-size/fp` | 1 | right | Its own directory's config hub. Every lexed file links it. |
-| 22 | `f:benchmarks/bundle-size/mapKeys.spec.ts` | `r:benchmarks/bundle-size/utils/getBundleSize` | 1 | right | Line 2, `import { getBundleSize } from './utils/getBundleSize'`; the hub lands on `getBundleSize.ts`. |
-| 23 | `f:benchmarks/performance/curry.bench.ts` | `g:workspaces` | 1 | right | Lines 1 to 3 import `es-toolkit`, `es-toolkit/compat` and `lodash`. A bare name is looked up in the workspace map, so the map's set of names is evidence. A benchmark, not a test. |
-| 24 | `f:benchmarks/performance/fill.bench.ts` | `d:__mocks__` | 1 | right | Line 3 imports `lodash`, as 20. |
-| 25 | `f:benchmarks/performance/head.bench.ts` | `g:workspaces` | 1 | right | Lines 1 to 3, as 23. |
-| 26 | `f:benchmarks/performance/isWeakMap.bench.ts` | `g:workspaces` | 1 | right | Lines 1 to 3, as 23. |
-| 27 | `f:benchmarks/performance/isWeakSet.bench.ts` | `d:__mocks__` | 1 | right | Line 3, `lodash`, as 20. |
-| 28 | `f:benchmarks/performance/last.bench.ts` | `f:src/compat/index.ts` | 1 | right | Line 2 imports `es-toolkit/compat`. `benchmarks` declares `"es-toolkit": "workspace:^"`, which `yarn.lock` resolves to `es-toolkit@workspace:.` (line 8541), the root, whose `exports["./compat"]` is `./src/compat/index.ts`. |
-| 29 | `f:benchmarks/performance/mean.bench.ts` | `p:npm:benchmarks/node_modules/lodash` | 1 | right | Line 3. `benchmarks` declares `lodash: 4.18.1`, locked at `lodash@npm:4.18.1` (`yarn.lock:11049`). |
-| 30 | `f:benchmarks/performance/methodOf.bench.ts` | `d:benchmarks/__mocks__` | 1 | right | Line 2, `lodash`, as 19. |
-| 31 | `f:benchmarks/performance/toFilled.bench.ts` | `c:benchmarks/performance` | 1 | right | Its own config hub. |
-| 32 | `f:benchmarks/performance/toPlainObject.bench.ts` | `g:workspaces` | 1 | right | Lines 1 and 2, as 23. |
-| 33 | `f:benchmarks/performance/without.bench.ts` | `p:npm:benchmarks/node_modules/lodash` | 1 | right | Line 3, as 29. |
-| 34 | `f:src/array/flatMapAsync.spec.ts` | `r:src/promise/delay` | 1 | right | Line 3, `import { delay } from '../promise/delay'`. |
-| 35 | `f:src/array/flatMapDeep.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1 imports `vitest`. The root declares `vitest: ^4.1.10`, locked at `vitest@npm:4.1.10` (`yarn.lock:15946`). |
-| 36 | `f:src/compat/array/flattenDeep.spec.ts` | `c:src/compat/array` | 1 | right | Its own config hub. |
-| 37 | `f:src/compat/array/reject.spec.ts` | `r:src/compat/_internal/isEven` | 1 | right | Line 4, `import { isEven } from '../_internal/isEven'`. |
-| 38 | `f:src/compat/array/sample.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1, as 35. |
-| 39 | `f:src/compat/function/curryRight.spec.ts` | `r:src/function/partialRight` | 1 | right | Line 5, `import { partialRight } from '../../function/partialRight'`. |
-| 40 | `f:src/compat/math/floor.spec.ts` | `r:src/compat/math/floor` | 1 | right | Line 2, `import { floor } from './floor'`. |
-| 41 | `f:src/compat/math/parseInt.ts` | `c:src/compat/math` | 1 | right | Its own config hub. Its one import, line 1's `'../util/toString.ts'`, names an exact file, so it is a direct edge. |
-| 42 | `f:src/compat/math/rangeRight.ts` | `f:src/compat/util/toFinite.ts` | 1 | right | Line 2, `import { toFinite } from '../util/toFinite.ts'`. With its extension written, the file itself is the edge, with no probe hub. |
-| 43 | `f:src/compat/object/cloneDeep.spec.ts` | `r:src/compat/object/cloneDeep` | 1 | right | Line 2, `import { cloneDeep } from './cloneDeep'`. |
-| 44 | `f:src/compat/object/forIn.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 20. |
-| 45 | `f:src/compat/object/mergeWith.spec.ts` | `g:workspaces` | 1 | right | Line 1 imports `vitest`, as 23. |
-| 46 | `f:src/compat/object/property.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1, as 35. |
-| 47 | `f:src/compat/object/result.spec.ts` | `r:src/compat/compat` | 1 | right | Line 9, `import { noop } from '../compat'`. From `src/compat/object/` that names `src/compat/compat`; the hub lands on `compat.ts`. |
-| 48 | `f:src/compat/object/transform.ts` | `c:src/compat/object` | 1 | right | Its own config hub. Its seven imports (lines 1 to 7) all name `.ts` files, so they are direct edges. |
-| 49 | `f:src/compat/object/unset.spec.ts` | `c:src/compat/object` | 1 | right | Its own config hub. |
-| 50 | `f:src/compat/predicate/isArray.spec.ts` | `g:workspaces` | 1 | right | Line 1 imports `vitest`, as 23. |
-| 51 | `f:src/compat/predicate/isEmpty.spec.ts` | `g:inputs.global` | 4 | right | A test of es-toolkit. Every test depends on the global inputs. |
-| 52 | `f:src/compat/predicate/isError.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1, as 35. |
-| 53 | `f:src/compat/predicate/isFinite.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 20. |
-| 54 | `f:src/compat/predicate/isMatchWith.spec.ts` | `g:inputs.global` | 4 | right | A test of es-toolkit. |
-| 55 | `f:src/compat/util/now.ts` | `c:src/compat/util` | 1 | right | Its own config hub. The file imports nothing. |
-| 56 | `f:src/compat/util/overSome.spec.ts` | `r:src/compat/_internal/stubNull` | 1 | right | Line 8, `import { stubNull } from '../_internal/stubNull'`. |
-| 57 | `f:src/fp/array/forEach.spec.ts` | `f:src/fp/pipe.ts` | 1 | right | Line 4, `import { pipe } from '../pipe.ts'`, an exact file. |
-| 58 | `f:src/fp/array/isSubset.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 20. |
-| 59 | `f:src/fp/array/keyBy.ts` | `c:src/fp/array` | 1 | right | Its own config hub. Line 1 names `../../array/keyBy.ts` exactly. |
-| 60 | `f:src/fp/array/takeRight.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 20. |
-| 61 | `f:src/fp/array/takeRight.spec.ts` | `f:src/fp/pipe.ts` | 1 | right | Line 3, `import { pipe } from '../pipe.ts'`. |
-| 62 | `f:src/fp/array/unzipWith.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 20. |
-| 63 | `f:src/fp/iterator/index.ts` | `f:src/fp/iterator/find.ts` | 1 | right | Line 8, `export { find } from './find.ts'`, a runtime re-export. |
-| 64 | `f:src/fp/object/omit.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1, as 35. |
-| 65 | `f:src/iterator/_internal/iterator.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1, as 35. |
-| 66 | `f:src/map/findValue.ts` | `c:src/map` | 1 | right | Its own config hub. The file imports nothing. |
-| 67 | `f:src/server/colors/italic.ts` | `c:src/server/colors` | 1 | right | Its own config hub. Line 1 names `./_internal/wrapAnsi.ts` exactly. |
-| 68 | `f:src/types/NonEmptyArray.spec.ts` | `g:workspaces` | 1 | right | Line 1 imports `vitest`, as 23. Line 2 is `import type`, so the test has no edge to `NonEmptyArray.ts` (Precision costs, item 2). |
-| 69 | `f:src/util/attempt.spec.ts` | `r:src/util/attempt` | 1 | right | Line 2, `import { attempt } from './attempt'`. |
-| 70 | `f:src/util/hash/browser.spec.ts` | `f:pnpm-workspace.yaml` | 1 | right | Line 1 imports `vitest`. The workspace map is read from the root `package.json` and `pnpm-workspace.yaml`, so both are evidence of every bare import. The second is absent (⊥). |
-| 71 | `f:tests/browser-compat/fixtures/native/main.mjs` | `u:tests/browser-compat/fixtures/native/main.mjs` | 1 | right | Line 3 imports `../../generated/cases.mjs`, which `generate-cases.mjs` writes and `.gitignore` keeps out (`/tests/browser-compat/generated`): not found. |
-| 72 | `f:tests/browser-compat/fixtures/node6/build.mjs` | `u:tests/browser-compat/fixtures/node6/build.mjs` | 1 | right | Line 52, `require(path.join(OUT_DIR, 'assert.cjs'))`, a non-literal argument, through the `require` bound to `createRequire(import.meta.url)` at line 16. |
-| 73 | `f:tests/browser-compat/fixtures/node6/run.cjs` | `u:tests/browser-compat/fixtures/node6/run.cjs` | 1 | right | Lines 39 and 48 are non-literal `require` calls. Lines 71 to 74 require `./cases.cjs`, `./manual-cases.cjs`, `./assert.cjs` and `./skip-list.json`, which `build.mjs:45-49` writes beside its copy of `run.cjs` in `dist-fixtures/node6`; beside the original they do not exist. |
-| 74 | `f:tests/browser-compat/fixtures/vite-polyfill/main.mjs` | `u:tests/browser-compat/fixtures/vite-polyfill/main.mjs` | 1 | right | Line 4, as 71. |
-| 75 | `f:tests/browser-compat/fixtures/webpack/main.mjs` | `u:tests/browser-compat/fixtures/webpack/main.mjs` | 1 | right | Line 4, as 71. |
+| 16 | `f:.yarn/sdks/typescript/lib/tsc.js` | `u:.yarn/sdks/typescript/lib/tsc.js` | 1 | right | Line 4 destructures `createRequire` from `require('module')`, a reference that is neither an import specifier nor a call (DECISIONS 41's coarse rule). Line 20 is `require(absPnpApiPath)`. Lines 28 and 32 call `absRequire`, bound to `createRequire(absPnpApiPath)` at line 12, another base. |
+| 17 | `f:benchmarks/bundle-size/escapeRegExp.spec.ts` | `p:npm:benchmarks/node_modules/vitest` | 1 | right | Line 1 imports `vitest`. The importer's workspace, `benchmarks`, declares `vitest: 4.1.10`, so the lookup is its own; it resolves to `vitest@npm:4.1.10` (`yarn.lock:15946`). A bundle-size spec, not in the test set. |
+| 18 | `f:benchmarks/bundle-size/findKey.spec.ts` | `d:benchmarks/__mocks__` | 1 | right | Line 1 imports `vitest`, a package. The importer's nearest `package.json` is `benchmarks/package.json`, so that directory's `__mocks__` listing is recorded with the root's. Both are absent. |
+| 19 | `f:benchmarks/bundle-size/fp/shuffle.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`. The resolver records the root `__mocks__` listing (absent, ⊥), where Jest finds a manual mock of a package without a `mock` call. |
+| 20 | `f:benchmarks/bundle-size/fp/unionBy.spec.ts` | `c:benchmarks/bundle-size/fp` | 1 | right | Its own directory's config hub. Every lexed file links it. |
+| 21 | `f:benchmarks/bundle-size/mapKeys.spec.ts` | `r:benchmarks/bundle-size/utils/getBundleSize` | 1 | right | Line 2, `import { getBundleSize } from './utils/getBundleSize'`; the hub lands on `getBundleSize.ts`. |
+| 22 | `f:benchmarks/performance/curry.bench.ts` | `g:workspaces` | 1 | right | Lines 1 to 3 import `es-toolkit`, `es-toolkit/compat` and `lodash`. A bare name is looked up in the workspace map, so the map's set of names is evidence. A benchmark, not a test. |
+| 23 | `f:benchmarks/performance/fill.bench.ts` | `d:__mocks__` | 1 | right | Line 3 imports `lodash`, as 19. |
+| 24 | `f:benchmarks/performance/head.bench.ts` | `g:workspaces` | 1 | right | Lines 1 to 3, as 22. |
+| 25 | `f:benchmarks/performance/isWeakMap.bench.ts` | `g:workspaces` | 1 | right | Lines 1 to 3, as 22. |
+| 26 | `f:benchmarks/performance/isWeakSet.bench.ts` | `d:__mocks__` | 1 | right | Line 3, `lodash`, as 19. |
+| 27 | `f:benchmarks/performance/last.bench.ts` | `f:src/compat/index.ts` | 1 | right | Line 2 imports `es-toolkit/compat`. `benchmarks` declares `"es-toolkit": "workspace:^"`, which `yarn.lock` resolves to `es-toolkit@workspace:.` (line 8541), the root, whose `exports["./compat"]` is `./src/compat/index.ts`. |
+| 28 | `f:benchmarks/performance/mean.bench.ts` | `p:npm:benchmarks/node_modules/lodash` | 1 | right | Line 3. `benchmarks` declares `lodash: 4.18.1`, locked at `lodash@npm:4.18.1` (`yarn.lock:11049`). |
+| 29 | `f:benchmarks/performance/methodOf.bench.ts` | `d:benchmarks/__mocks__` | 1 | right | Line 2, `lodash`, as 18. |
+| 30 | `f:benchmarks/performance/toFilled.bench.ts` | `c:benchmarks/performance` | 1 | right | Its own config hub. |
+| 31 | `f:benchmarks/performance/toPlainObject.bench.ts` | `g:workspaces` | 1 | right | Lines 1 and 2, as 22. |
+| 32 | `f:benchmarks/performance/without.bench.ts` | `p:npm:benchmarks/node_modules/lodash` | 1 | right | Line 3, as 28. |
+| 33 | `f:docs/.vitepress/components/BenchmarkChart.vue` | `u:docs/.vitepress/components/BenchmarkChart.vue` | 1 | right | `docs/.vitepress/theme/index.js:5` imports it. Trommel does not lex a `.vue` file, so its own imports are unknown, and it has an uncertain node of its own (DECISIONS 48). |
+| 34 | `f:docs/.vitepress/components/BundleSizeChart.vue` | `u:docs/.vitepress/components/BundleSizeChart.vue` | 1 | right | `docs/.vitepress/theme/index.js:8` imports it; as 33. |
+| 35 | `f:docs/.vitepress/components/Sandpack.vue` | `u:docs/.vitepress/components/Sandpack.vue` | 1 | right | `docs/.vitepress/theme/index.js:42`, `import('../components/Sandpack.vue')`, a dynamic import; as 33. |
+| 36 | `f:src/array/flatMapAsync.spec.ts` | `r:src/promise/delay` | 1 | right | Line 3, `import { delay } from '../promise/delay'`. |
+| 37 | `f:src/array/flatMapDeep.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1 imports `vitest`. The root declares `vitest: ^4.1.10`, locked at `vitest@npm:4.1.10` (`yarn.lock:15946`). |
+| 38 | `f:src/compat/array/flattenDeep.spec.ts` | `c:src/compat/array` | 1 | right | Its own config hub. |
+| 39 | `f:src/compat/array/reject.spec.ts` | `r:src/compat/_internal/isEven` | 1 | right | Line 4, `import { isEven } from '../_internal/isEven'`. |
+| 40 | `f:src/compat/array/sample.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1, as 37. |
+| 41 | `f:src/compat/function/curryRight.spec.ts` | `r:src/function/partialRight` | 1 | right | Line 5, `import { partialRight } from '../../function/partialRight'`. |
+| 42 | `f:src/compat/math/floor.spec.ts` | `r:src/compat/math/floor` | 1 | right | Line 2, `import { floor } from './floor'`. |
+| 43 | `f:src/compat/math/parseInt.ts` | `c:src/compat/math` | 1 | right | Its own config hub. Its one import, line 1's `'../util/toString.ts'`, names an exact file, so it is a direct edge. |
+| 44 | `f:src/compat/math/rangeRight.ts` | `f:src/compat/util/toFinite.ts` | 1 | right | Line 2, `import { toFinite } from '../util/toFinite.ts'`. With its extension written, the file itself is the edge, with no probe hub. |
+| 45 | `f:src/compat/object/cloneDeep.spec.ts` | `r:src/compat/object/cloneDeep` | 1 | right | Line 2, `import { cloneDeep } from './cloneDeep'`. |
+| 46 | `f:src/compat/object/forIn.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 19. |
+| 47 | `f:src/compat/object/mergeWith.spec.ts` | `g:workspaces` | 1 | right | Line 1 imports `vitest`, as 22. |
+| 48 | `f:src/compat/object/property.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1, as 37. |
+| 49 | `f:src/compat/object/result.spec.ts` | `r:src/compat/compat` | 1 | right | Line 9, `import { noop } from '../compat'`. From `src/compat/object/` that names `src/compat/compat`; the hub lands on `compat.ts`. |
+| 50 | `f:src/compat/object/transform.ts` | `c:src/compat/object` | 1 | right | Its own config hub. Its seven imports (lines 1 to 7) all name `.ts` files, so they are direct edges. |
+| 51 | `f:src/compat/object/unset.spec.ts` | `c:src/compat/object` | 1 | right | Its own config hub. |
+| 52 | `f:src/compat/predicate/isArray.spec.ts` | `g:workspaces` | 1 | right | Line 1 imports `vitest`, as 22. |
+| 53 | `f:src/compat/predicate/isEmpty.spec.ts` | `g:inputs.global` | 4 | right | A test of es-toolkit. Every test depends on the global inputs. |
+| 54 | `f:src/compat/predicate/isError.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1, as 37. |
+| 55 | `f:src/compat/predicate/isFinite.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 19. |
+| 56 | `f:src/compat/predicate/isMatchWith.spec.ts` | `g:inputs.global` | 4 | right | A test of es-toolkit. |
+| 57 | `f:src/compat/util/now.ts` | `c:src/compat/util` | 1 | right | Its own config hub. The file imports nothing. |
+| 58 | `f:src/compat/util/overSome.spec.ts` | `r:src/compat/_internal/stubNull` | 1 | right | Line 8, `import { stubNull } from '../_internal/stubNull'`. |
+| 59 | `f:src/fp/array/forEach.spec.ts` | `f:src/fp/pipe.ts` | 1 | right | Line 4, `import { pipe } from '../pipe.ts'`, an exact file. |
+| 60 | `f:src/fp/array/isSubset.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 19. |
+| 61 | `f:src/fp/array/keyBy.ts` | `c:src/fp/array` | 1 | right | Its own config hub. Line 1 names `../../array/keyBy.ts` exactly. |
+| 62 | `f:src/fp/array/takeRight.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 19. |
+| 63 | `f:src/fp/array/takeRight.spec.ts` | `f:src/fp/pipe.ts` | 1 | right | Line 3, `import { pipe } from '../pipe.ts'`. |
+| 64 | `f:src/fp/array/unzipWith.spec.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 19. |
+| 65 | `f:src/fp/iterator/index.ts` | `f:src/fp/iterator/find.ts` | 1 | right | Line 8, `export { find } from './find.ts'`, a runtime re-export. |
+| 66 | `f:src/fp/object/omit.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1, as 37. |
+| 67 | `f:src/iterator/_internal/iterator.spec.ts` | `p:npm:node_modules/vitest` | 1 | right | Line 1, as 37. |
+| 68 | `f:src/map/findValue.ts` | `c:src/map` | 1 | right | Its own config hub. The file imports nothing. |
+| 69 | `f:src/server/colors/italic.ts` | `c:src/server/colors` | 1 | right | Its own config hub. Line 1 names `./_internal/wrapAnsi.ts` exactly. |
+| 70 | `f:src/types/NonEmptyArray.spec.ts` | `g:workspaces` | 1 | right | Line 1 imports `vitest`, as 22. Line 2 is `import type`, so the test has no edge to `NonEmptyArray.ts` (Precision costs, item 2). |
+| 71 | `f:src/util/attempt.spec.ts` | `r:src/util/attempt` | 1 | right | Line 2, `import { attempt } from './attempt'`. |
+| 72 | `f:src/util/hash/browser.spec.ts` | `f:pnpm-workspace.yaml` | 1 | right | Line 1 imports `vitest`. The workspace map is read from the root `package.json` and `pnpm-workspace.yaml`, so both are evidence of every bare import. The second is absent (⊥). |
+| 73 | `f:tests/browser-compat/fixtures/native/main.mjs` | `u:tests/browser-compat/fixtures/native/main.mjs` | 1 | right | Line 3 imports `../../generated/cases.mjs`, which `generate-cases.mjs` writes and `.gitignore` keeps out (`/tests/browser-compat/generated`): not found. |
+| 74 | `f:tests/browser-compat/fixtures/node6/build.mjs` | `u:tests/browser-compat/fixtures/node6/build.mjs` | 1 | right | Line 52, `require(path.join(OUT_DIR, 'assert.cjs'))`, a non-literal argument, through the `require` bound to `createRequire(import.meta.url)` at line 16. |
+| 75 | `f:tests/browser-compat/fixtures/webpack/main.mjs` | `u:tests/browser-compat/fixtures/webpack/main.mjs` | 1 | right | Line 4, as 73. |
 | 76 | `f:tests/browser-compat/launch.cjs` | `u:tests/browser-compat/launch.cjs` | 1 | right | Line 66, `require(candidates[i])`, is non-literal. Line 87, `require('/tmp/pwpkg/node_modules/playwright-core')`, names an absolute path outside the repository, where lines 76 to 83 install `playwright-core` at run time: not found. |
 | 77 | `g:inputs.global` | `f:package.json` | 4 | right | The default global input. |
 | 78 | `g:inputs.global` | `f:tests/browser-compat/fixtures/native/vite.config.mjs` | 4 | right | It matches the default global input `**/{vite,vitest}.config.*`. A Vite build config of a browser-compat fixture; no Vitest run reads it (Precision costs, item 3). |
@@ -183,20 +184,21 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 
 ## Uncertain causes
 
-18 files are uncertain, with 49 reasons in five classes. Seven files fall in more than one: `.scripts/check-compat-entrypoints-loadable.mjs` (three classes), `.scripts/check-subpath-entrypoints.mjs`, `.scripts/generate-bundle-size.mjs`, `.yarn/sdks/typescript/lib/tsserver.js`, `.yarn/sdks/typescript/lib/tsserverlibrary.js`, `tests/browser-compat/fixtures/node6/run.cjs` and `tests/browser-compat/launch.cjs`. "Tests reaching" counts the tests that reach a file with a reason of the class, with or without their edges to `g:inputs.global`.
+33 files are uncertain, with 64 reasons in six classes. Seven files fall in more than one: `.scripts/check-compat-entrypoints-loadable.mjs` (three classes), `.scripts/check-subpath-entrypoints.mjs`, `.scripts/generate-bundle-size.mjs`, `.yarn/sdks/typescript/lib/tsserver.js`, `.yarn/sdks/typescript/lib/tsserverlibrary.js`, `tests/browser-compat/fixtures/node6/run.cjs` and `tests/browser-compat/launch.cjs`. "Tests reaching" counts the tests that reach a file with a reason of the class, with or without their edges to `g:inputs.global`.
 
 | Class | Reasons | Files | Tests reaching | Safe? |
 |---|---|---|---|---|
 | `<name> is unresolved (not found)` | 12 | 8 | 0 | Safe |
 | `<name> is not in yarn.lock` | 2 | 2 | 0 | Safe |
+| `a .vue file that is imported is not lexed, so its own imports are unknown` | 15 | 15 | 0 | Safe |
 | `a dynamic import with a non-literal specifier is unresolved (non-literal)` | 5 | 5 | 0 | Safe |
 | `a require import with a non-literal specifier is unresolved (non-literal)` | 29 | 10 | 0 | Safe |
 | `a require-resolve import with a non-literal specifier is unresolved (non-literal)` | 1 | 1 | 0 | Safe |
 
-**No test reaches an uncertain file,** so no class forces a test. All five are safe for one reason: an uncertain file is a seed of every plan, so every test that reaches it runs. Besides the 18 themselves (`benchmarks/performance/run.ts:14` names `run-file.ts` by URL), the one lexed file that reaches any of them is `.scripts/check-subpath-entrypoints.mjs`, through its root URL (sample 11), and no test reaches it. All 18 are scripts and fixtures that Node, a browser or Yarn's editor SDK runs, never a module a test loads.
+**No test reaches an uncertain file,** so no class forces a test. All five are safe for one reason: an uncertain file is a seed of every plan, so every test that reaches it runs. Besides the 33 themselves (`benchmarks/performance/run.ts:14` names `run-file.ts` by URL), the lexed files that reach any of them are `.scripts/check-subpath-entrypoints.mjs`, through its root URL (sample 11), and `docs/.vitepress/theme/index.js`, which imports the 15 `.vue` files, and no test reaches either. 18 are scripts and fixtures that Node, a browser or Yarn's editor SDK runs, and 15 are the docs site's components; none is a module a test loads.
 
 **`<name> is unresolved (not found)`: build output and generated files.**
-- **What:** `.scripts/check-compat-entrypoints-loadable.mjs:9`, `new URL('../compat/', import.meta.url)`, the shims that `.scripts/postbuild.sh` writes (`.gitignore` lists `/compat`). `tests/browser-compat/fixtures/{native,vite-polyfill,webpack}/main.mjs` (lines 3, 4 and 4) and `fixtures/vite-legacy/main.mjs:8`, which import `../../generated/cases.mjs` or `cases-legacy.mjs`, and `tests/browser-compat/node-check.mjs:10` and `:69`, `./generated/cases.mjs` and the URL of `./generated/node-check-failures.json`, which it writes: `generate-cases.mjs` makes them, and `.gitignore` keeps them out. `tests/browser-compat/fixtures/node6/run.cjs:71-74` (sample 73), and `tests/browser-compat/launch.cjs:87` (sample 76).
+- **What:** `.scripts/check-compat-entrypoints-loadable.mjs:9`, `new URL('../compat/', import.meta.url)`, the shims that `.scripts/postbuild.sh` writes (`.gitignore` lists `/compat`). `tests/browser-compat/fixtures/{native,vite-polyfill,webpack}/main.mjs` (lines 3, 4 and 4) and `fixtures/vite-legacy/main.mjs:8`, which import `../../generated/cases.mjs` or `cases-legacy.mjs`, and `tests/browser-compat/node-check.mjs:10` and `:69`, `./generated/cases.mjs` and the URL of `./generated/node-check-failures.json`, which it writes: `generate-cases.mjs` makes them, and `.gitignore` keeps them out. `tests/browser-compat/fixtures/node6/run.cjs:71-74`, and `tests/browser-compat/launch.cjs:87` (sample 76).
 - **Tests:** none.
 
 **`<name> is not in yarn.lock`: `pnpapi`.** `.yarn/sdks/typescript/lib/tsserver.js:41` and `tsserverlibrary.js:41`, `require('pnpapi')`. It is the module the Plug'n'Play runtime itself provides, so no lockfile names it, and the SDK loads it only when `process.versions.pnp` is set (lines 36 to 41). **Tests:** none.
@@ -204,10 +206,12 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 **`a dynamic import with a non-literal specifier is unresolved (non-literal)`.** `.scripts/check-compat-entrypoints-loadable.mjs:19` (``import(new URL(`${name}.mjs`, compatDir).href)``), `.scripts/check-subpath-entrypoints.mjs:29` (sample 15), `benchmarks/performance/run-file.ts:8` and `run.ts:59` (each benchmark file, by its path), and `tests/browser-compat/generate-cases.mjs:57` (`dist/` entry points by URL). **Tests:** none.
 
 **`a require import with a non-literal specifier is unresolved (non-literal)`.**
-- **What:** 20 in the four SDK files `.yarn/sdks/typescript/lib/{tsc,typescript}.js` (lines 4, 20, 28, 32) and `{tsserver,tsserverlibrary}.js` (lines 4, 20, 28, 240, 244, 248), as sample 17: line 4 is DECISIONS 41's coarse rule, line 20 a plain non-literal call, and the rest calls through `absRequire`, whose base is `.pnp.cjs`. And 9 more: `.scripts/check-compat-entrypoints-loadable.mjs:28` (``require(`../compat/${name}.js`)``), `.scripts/check-subpath-entrypoints.mjs:46`, `:86` and `:96` (sample 15), `.scripts/generate-bundle-size.mjs:10` (sample 16), `tests/browser-compat/fixtures/node6/build.mjs:52` (sample 72), `fixtures/node6/run.cjs:39` and `:48` (sample 73), and `tests/browser-compat/launch.cjs:66` (sample 76).
+- **What:** 20 in the four SDK files `.yarn/sdks/typescript/lib/{tsc,typescript}.js` (lines 4, 20, 28, 32) and `{tsserver,tsserverlibrary}.js` (lines 4, 20, 28, 240, 244, 248), as sample 16: line 4 is DECISIONS 41's coarse rule, line 20 a plain non-literal call, and the rest calls through `absRequire`, whose base is `.pnp.cjs`. And 9 more: `.scripts/check-compat-entrypoints-loadable.mjs:28` (``require(`../compat/${name}.js`)``), `.scripts/check-subpath-entrypoints.mjs:46`, `:86` and `:96` (sample 15), `.scripts/generate-bundle-size.mjs:10`, `tests/browser-compat/fixtures/node6/build.mjs:52` (sample 74), `fixtures/node6/run.cjs:39` and `:48`, and `tests/browser-compat/launch.cjs:66` (sample 76).
 - **Tests:** none.
 
-**`a require-resolve import with a non-literal specifier is unresolved (non-literal)`.** `.scripts/generate-bundle-size.mjs:49` (sample 16). **Tests:** none.
+**`a require-resolve import with a non-literal specifier is unresolved (non-literal)`.** `.scripts/generate-bundle-size.mjs:49`. **Tests:** none.
+
+**`a .vue file that is imported is not lexed, so its own imports are unknown`.** The 15 components under `docs/.vitepress/components` that `docs/.vitepress/theme/index.js` imports (lines 4 to 17, and line 42 by `import()`), as samples 33 to 35 (DECISIONS 48). The other two `.vue` files there, which no import names, stay plain files. **Tests:** none.
 
 ## Known-gap patterns
 
@@ -215,7 +219,7 @@ The five counts of spec §6, from `summary.json`'s `patterns`:
 
 | Pattern | Count | Where it falls |
 |---|---|---|
-| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 16 | All in `docs/.vitepress/theme/index.js`: `./index.css` (line 3), 14 `.vue` components (lines 4 to 17) and `import('../components/Sandpack.vue')` (line 42). No test reaches the file. Finding 3. |
+| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 16 | All in `docs/.vitepress/theme/index.js`: `./index.css` (line 3), 14 `.vue` components (lines 4 to 17) and `import('../components/Sandpack.vue')` (line 42). No test reaches the file. Finding 3 (fixed, DECISIONS 48). |
 | `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: `git grep -n '"file:' 24e7a7b -- '*package.json'` finds nothing. |
 | `createRequireSites` | 27 | Calls through a `createRequire` result: 12 in the four SDK files (`tsc.js` and `typescript.js` 2 each, `tsserver.js` and `tsserverlibrary.js` 4 each), 7 `require.resolve` calls in `docs/.vitepress/shared.mts` (lines 150 to 163), 3 in `.scripts/check-subpath-entrypoints.mjs`, 2 in `.scripts/generate-bundle-size.mjs`, and 1 each in `.scripts/check-compat-entrypoints-loadable.mjs`, `tests/browser-compat/fixtures/node6/build.mjs` and `tsdown.config.ts`. Since DECISIONS 41 each is a record: `tsdown.config.ts:7` and the seven in `shared.mts` are literal, the other 19 non-literal, and their files uncertain. No test reaches any of the ten files. Finding 4. |
 | `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: `git grep -n import.meta.glob 24e7a7b` finds nothing. |
@@ -296,7 +300,8 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** in the docs site. No test reaches `index.js` or any of the 18 files, and no Vitest config here compiles `.vue` files.
 - **Why unsafe in general:** a file kind that can import, whose imports are never followed and never flagged. A runner that compiles `.vue` files loads files that the graph does not link.
 - **The planned fix:** §8.1, "File kinds that can import but are not lexed" (M6, probe 3), which names `.vue` and stylesheets. The review recommends making the importer uncertain. Here that adds 1 uncertain file, `docs/.vitepress/theme/index.js`, and forces no test.
-- **Status:** `open`. The status follows M1's fix list, not a live risk on this suite: the foundation review's known gaps are fixed in M1 whether or not the six exercise them (spec §2 and §8.1, Ojas, 2026-11-21).
+- **Now:** the 15 `.vue` files each have an uncertain node of their own, which `index.js` reaches, and `./index.css` is scanned and loads nothing (DECISIONS 48). No test reaches `index.js`, so no test is forced. That is 15 uncertain files, the loaded files rather than the review's 1 importer, since every importer of a `.vue` file reaches its node.
+- **Status:** `fixed in 43c94b0 and 915c5de` (DECISIONS 48).
 
 ### 4. `createRequire` not bound to `require` (M6, probe 7)
 

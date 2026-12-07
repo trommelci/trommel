@@ -2,10 +2,11 @@
 
 - **Pin:** commit `2c3dcc06ec807e81ab9437eceb1a8f7a3c590743`, tree `879e10749e4dbfb941b24e862f9ba000564ae803`. The golden commit `39d3f8ffe6beca5b14e5b593c59bad376be3da24` (tree `b6b6f0edb8412e501608035dc71a706ec7d938bf`) adds only `trommel.config.json`.
 - **Engine:** `trommel-static-4`.
-- **The map:** 1,343 files, 722 lexed, 154 tests, 3,384 nodes, 13,037 edges (12,874 static, 163 declared), 20 uncertain files, 154 tests that reach one.
+- **The map:** 1,343 files, 722 lexed, 154 tests, 3,416 nodes, 13,731 edges (13,568 static, 163 declared), 20 uncertain files, 154 tests that reach one.
 - **The check:** 702 files, 0 unparsed, 4,176 sites, 12,433 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-11-24. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:** Finding 4 added, with a pointer to it under Uncertain causes. An outside review of the six first passes found it, and it was checked again at the pin. This pass was written before prettier's review ruled that a nested project's lockfile is unsafe to ignore. Each claim that something is absent now names the command that found nothing. This review was written before that rule bound the six; every claim held when re-run.
+- **Corrected on 2026-12-07:** Finding 2 is fixed (DECISIONS 48): Trommel now scans each stylesheet that an import loads and follows its `@use`, `@import` and `url()`. The map line has the new counts, 694 more static edges, all from stylesheets, and 32 more file nodes. No uncertain file was added, and the sample did not move.
 - **How:** every source was read at the pin with `git -C .trommel/golden/excalidraw__excalidraw show 2c3dcc0:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. For the runner aliases it took every import site that the check's own TypeScript scan finds, applied each alias as Vite does, and looked for the alias's file among what the importer reaches in the map. Lockfile edges were read in `yarn.lock`.
 
 ## Config
@@ -276,7 +277,7 @@ The five counts of spec §6, from `summary.json`'s `patterns`:
 
 | Pattern | Count | Where it falls |
 |---|---|---|
-| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 94 | 87 `.scss` and 7 `.css` imports: 79 in `packages/excalidraw`, 4 in `excalidraw-app` and 11 in `dev-docs` and `examples`. They are in 89 files: 74, 4 and 11. 8 of the imports, one per file, are in uncertain files, and none is in a test file. Finding 2. |
+| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 94 | 87 `.scss` and 7 `.css` imports: 79 in `packages/excalidraw`, 4 in `excalidraw-app` and 11 in `dev-docs` and `examples`. They are in 89 files: 74, 4 and 11. 8 of the imports, one per file, are in uncertain files, and none is in a test file. Finding 2 (fixed, DECISIONS 48). |
 | `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: no `package.json` has a `file:` dependency (`git grep -n '"file:' 2c3dcc0 -- '*package.json'` finds nothing). |
 | `createRequireSites` | 0 | Nowhere: `git grep -w createRequire 2c3dcc0` finds nothing. |
 | `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: excalidraw has no `import.meta.glob` (`git grep -n 'import\.meta\.glob' 2c3dcc0` finds nothing). |
@@ -344,7 +345,8 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
   - Today every test runs anyway (Uncertain causes).
 - **Why unsafe in general:** a file kind that can import, whose imports are never followed and never flagged (HANDOFF §11). A runner that processes stylesheets loads files that the graph does not link.
 - **The planned fix:** §8.1, "File kinds that can import but are not lexed" (M6, probe 3). The review recommends making the importer uncertain. For stylesheets §8.1 allows following `@import` instead: here uncertainty would add 81 uncertain files, 73 in `packages/excalidraw`, 4 in `excalidraw-app` and 4 in `examples`.
-- **Status:** `open`. The status follows M1's fix list, not a live risk on this suite: the foundation review's known gaps are fixed in M1 whether or not the six exercise them (spec §2 and §8.1, Ojas, 2026-11-21).
+- **Now:** each of the 85 stylesheets is scanned, and what it loads is followed in turn, to every candidate a preprocessor may pick (DECISIONS 48). That adds 694 static edges from stylesheets: 222 to `.scss` paths, 208 each to `.sass` and `.css` paths, 50 to `.module` paths and 2 to extensionless paths (most of these are absent candidates), and 4 to the `Assistant` `.woff2` fonts by `url()`. 32 files are new nodes, reached only that way: the three stylesheets above, the four fonts, and 25 absent candidates such as `packages/excalidraw/css/_theme.scss` and `variables.module/_index.scss`, whose appearing would change what Sass loads. No stylesheet here is uncertain, and no test is forced.
+- **Status:** `fixed in 43c94b0 and 915c5de` (DECISIONS 48).
 
 ### 3. Tests that read repository files at run time
 
