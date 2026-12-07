@@ -674,7 +674,7 @@ describe('files that an import loads and the engine does not lex (DECISIONS 48)'
     const selection = plan(STYLED, { ...STYLED, 'src/_vars.scss': '$a: 2;\n' });
     expect(selection.escalations).toEqual([]);
     expect(selected(selection)).toEqual(['test/a.test.ts']);
-    expect(selection.affected[0]!.path).toEqual(['f:test/a.test.ts', 'f:src/a.ts', 'f:src/a.scss', 'f:src/_vars.scss']);
+    expect(selection.affected[0]!.path).toEqual(['f:test/a.test.ts', 'r:src/a', 'f:src/a.ts', 'f:src/a.scss', 'f:src/_vars.scss']);
   });
 
   it('selects it, with no escalation, when a candidate that Sass would pick first appears', () => {
