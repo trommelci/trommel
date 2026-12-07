@@ -20,7 +20,7 @@
     "edges": {
       "declared": 161,
       "dynamic": 0,
-      "static": 4817
+      "static": 4853
     },
     "files": 586,
     "lexed": 458,
@@ -29,7 +29,7 @@
       "d": 22,
       "f": 608,
       "g": 6,
-      "p": 1132,
+      "p": 1133,
       "r": 209,
       "u": 72
     },
@@ -37,12 +37,12 @@
     "testsReachingUncertain": 24,
     "uncertainFiles": 72
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "3470e395d0f048073645b100ebc5c0d262869239",
   "map": {
-    "jsonSha256": "ecd99e27b12d0cebb0a856a06035913ca17e06d6fce331f8f51916aee844fe0c",
-    "smapLength": 125325,
-    "smapSha256": "f5d6a268534ec4b87f3bf443e65d7128feb0924f1e259ec54115b0e90286cef2"
+    "jsonSha256": "15e7ccb13885beae3675d17323fcf0da5841eac26e7d58e52960f8d1891d88c6",
+    "smapLength": 125437,
+    "smapSha256": "ce1fc3502dbbbcadd1238f77bdff6c73bb1030068cbd09b2b0783794c644209a"
   },
   "patterns": {
     "createRequireSites": 2,
@@ -114,6 +114,11 @@
       4
     ],
     [
+      "f:adapters/aws-lambda/test/index.test.ts",
+      "p:npm:adapters/aws-lambda/node_modules/hono",
+      1
+    ],
+    [
       "f:adapters/aws-lambda/test/stream-backpressure.test.ts",
       "u:adapters/aws-lambda/test/stream-backpressure.test.ts",
       1
@@ -139,6 +144,11 @@
       1
     ],
     [
+      "f:adapters/deno/src/serve-static.ts",
+      "p:npm:adapters/deno/node_modules/hono",
+      1
+    ],
+    [
       "f:adapters/lambda-edge/src/conninfo.test.ts",
       "c:adapters/lambda-edge/src",
       1
@@ -146,6 +156,11 @@
     [
       "f:adapters/lambda-edge/src/handler.test.ts",
       "d:__mocks__",
+      1
+    ],
+    [
+      "f:adapters/vercel/src/handler.test.ts",
+      "p:npm:adapters/vercel/node_modules/hono",
       1
     ],
     [
@@ -259,11 +274,6 @@
       1
     ],
     [
-      "f:build/dts-plugins.ts",
-      "p:npm:node_modules/rolldown",
-      1
-    ],
-    [
       "f:build/fixtures/declaration-emit/index.ts",
       "f:dist/helper/testing/index.js",
       1
@@ -309,18 +319,8 @@
       1
     ],
     [
-      "f:src/client/client.test.ts",
-      "p:npm:node_modules/vitest",
-      1
-    ],
-    [
       "f:src/client/types.test.ts",
       "d:__mocks__",
-      1
-    ],
-    [
-      "f:src/client/utils.test.ts",
-      "p:npm:node_modules/msw",
       1
     ],
     [
