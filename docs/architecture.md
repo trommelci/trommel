@@ -426,6 +426,7 @@ Each spec covers input, output, algorithm, complexity, the safety or correctness
     - npm/yarn/pnpm workspaces;
     - **probe recording**: every candidate path tried is recorded as absent (⊥), and every probed directory by its listing. What depends only on the resolved path or the importer's directory goes into an `r:` or `c:` hub's hash; the rest (a workspace lookup, root mocks, a URL's directory) stays as ⊥ and `d:` nodes of the importer's own.
   - Unresolvable specifier → `u:` node, which flags the importer as uncertain.
+  - **A loaded file that is not lexed** (DECISIONS 48), judged once per file for every import but a URL: data (JSON, images, fonts and other assets) is a dependency by its bytes alone; a stylesheet is scanned for `@import`, `@use`, `@forward`, `composes … from` and `url()`, and each literal links to every candidate a preprocessor may pick, absent ones as ⊥ nodes; anything else (`.vue`, `.svelte`, `.astro`, `.mdx`, a file with no extension, which Node's `require` runs as JavaScript) gets a `u:` node of its own, which every importer reaches.
   - `import type` edges are dropped unless the project runs type tests (Vitest typecheck), because that syntax is always erased.
   - Static extraction is cached by (blob OID, extractor version), so a record run re-parses only changed blobs.
 - **Dynamic edges (runner plugins, record lanes only).**
