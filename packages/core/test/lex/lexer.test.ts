@@ -92,6 +92,11 @@ describe('generated programs', () => {
     fc.constant('if (ok) /x/.test(y);'),
     fc.constant('function f() { return { a: 1 }; }'),
     fc.constant('const j = <T,>(x: T) => x;'),
+    fc.constant('const bang = a! / 2;'),
+    fc.constant('const pfx = !/x/.test(y);'),
+    fc.constant('if (ok) {} /x/.test(y);'),
+    fc.constant('const o = {}\nconst c = o / 2;'),
+    fc.constant('type Str = string\n/x/.test(y);'),
   );
 
   const real = fc
@@ -527,5 +532,122 @@ describe('require used as a value (HANDOFF §8 item 6)', () => {
     ]);
     expect(specs('const x = <Comp a={type} b={module} />;', 'tsx')).toEqual([]);
     expect(specs("const require = createRequire(import.meta.url);\nrequire('./a');", 'js')).toEqual([['require', './a']]);
+  });
+});
+
+describe('regex state after postfix !, }, and ASI (F8, D8)', () => {
+  const specs = (src: string, dialect: 'ts' | 'tsx' | 'js' = 'ts') =>
+    lexImports(src, dialect).imports.map((r) => [r.kind, r.specifier]);
+
+  it('keeps regexOk false after TypeScript postfix ! in ts and tsx (F8)', () => {
+    const bangRel = 'const a: number | null = 10;\nconst ratio = a! / 2; const mod = require("../src/secret.ts"); // ok\n';
+    expect(lexImports(bangRel, 'ts')).toMatchObject({
+      uncertain: false,
+      diagnostics: [],
+    });
+    expect(specs(bangRel, 'ts')).toEqual([['require', '../src/secret.ts']]);
+    expect(specs(bangRel, 'tsx')).toEqual([['require', '../src/secret.ts']]);
+
+    const bangBare = 'const ratio = a! / 2; const mod = require("secret-pkg"); // ok\n';
+    expect(specs(bangBare, 'ts')).toEqual([['require', 'secret-pkg']]);
+    expect(lexImports(bangBare, 'ts').diagnostics).toEqual([]);
+
+    const postfixForms = [
+      'const r = foo()! / 2; require("./a"); // ok',
+      'const r = arr[0]! / 2; require("./a"); // ok',
+      'const r = (a)! / 2; require("./a"); // ok',
+      'const r = this.#x! / 2; require("./a"); // ok',
+      'const r = x!! / 2; require("./a"); // ok',
+      'const r = "s"! / 2; require("./a"); // ok',
+      'const r = 1! / 2; require("./a"); // ok',
+    ];
+    for (const code of postfixForms) {
+      const res = lexImports(code, 'ts');
+      expect(res.diagnostics, code).toEqual([]);
+      expect(res.imports.map((r) => [r.kind, r.specifier]), code).toEqual([['require', './a']]);
+    }
+
+    const tsxCompare = lexImports('const ok = a! < b; import("./x");', 'tsx');
+    expect(tsxCompare.diagnostics).toEqual([]);
+    expect(tsxCompare.imports.map((r) => [r.kind, r.specifier])).toEqual([['dynamic', './x']]);
+  });
+
+  it('keeps regexOk true after prefix ! (including ASI newline and JS dialect)', () => {
+    const prefixForms: [string, 'ts' | 'tsx' | 'js'][] = [
+      ['const m = !/x/.test(s); import("./a");', 'ts'],
+      ['if (!/\'/.test(s)) import("./a");', 'ts'],
+      ['if (ok) !/"/.test(s); import("./a");', 'ts'],
+      ['const m = a + !/"/.test(s); import("./a");', 'tsx'],
+      ['const m = !!/\'"/.test(s); import("./a");', 'ts'],
+      ['const m = a !== /"/.source; import("./a");', 'ts'],
+      ['const a = 1\n!/"/.test(s); import("./a");', 'ts'],
+      ['const m = !/"/.test(s); import("./a");', 'js'],
+    ];
+    for (const [code, dialect] of prefixForms) {
+      const res = lexImports(code, dialect);
+      expect(res.diagnostics, code).toEqual([]);
+      expect(res.imports.map((r) => [r.kind, r.specifier]), code).toEqual([['dynamic', './a']]);
+    }
+  });
+
+  it('emits ambiguous-slash when / after } swallows quotes, backticks, or import/require', () => {
+    const braceRel = lexImports('const c = {} / 2; const mod = require("../src/brace.ts"); // ok\n', 'js');
+    expect(braceRel.uncertain).toBe(true);
+    expect(braceRel.diagnostics.map((d) => d.code)).toContain('ambiguous-slash');
+
+    const braceBare = lexImports('const c = {} / 2; const mod = require("secret-pkg"); // ok\n', 'js');
+    expect(braceBare.uncertain).toBe(true);
+    expect(braceBare.diagnostics).toEqual([{ code: 'ambiguous-slash', line: 1 }]);
+
+    const braceNoQuote = lexImports('const c = {} / 2; const mod = require(x); // ok\n', 'js');
+    expect(braceNoQuote.uncertain).toBe(true);
+    expect(braceNoQuote.diagnostics).toEqual([{ code: 'ambiguous-slash', line: 1 }]);
+
+    const castBeforeSlash = lexImports(
+      'const a = {} as any / 2; const b = {}\nconst c = b / 2; const mod = require("../src/brace.ts"); // ok\n',
+      'ts',
+    );
+    expect(castBeforeSlash.uncertain).toBe(false);
+    expect(castBeforeSlash.imports.map((r) => [r.kind, r.specifier])).toEqual([['require', '../src/brace.ts']]);
+
+    const cleanBlockRegex = lexImports('if (ok) { a(); } /x/.test(y); import("./a");', 'js');
+    expect(cleanBlockRegex.uncertain).toBe(false);
+    expect(cleanBlockRegex.imports.map((r) => [r.kind, r.specifier])).toEqual([['dynamic', './a']]);
+  });
+
+  it('handles ASI line-initial regexes and emits ambiguous-slash across quotes and backticks (F8, D8)', () => {
+    const asiQuote = lexImports('type Str = string\n/"/.test("x"); const mod = require("../src/asi.ts"); /"/.test("y")\n', 'ts');
+    expect(asiQuote.uncertain).toBe(true);
+    expect(asiQuote.diagnostics).toEqual([{ code: 'ambiguous-slash', line: 2 }]);
+    expect(asiQuote.imports.map((r) => [r.kind, r.specifier])).toEqual([['require', '../src/asi.ts']]);
+
+    const asiImport = lexImports(
+      "import x from '../src/brace.ts'\n/'/.test(x); const mod = require('../src/asi-import.ts'); /'/.test(x)\n",
+      'js',
+    );
+    expect(asiImport.uncertain).toBe(true);
+    expect(asiImport.diagnostics).toEqual([{ code: 'ambiguous-slash', line: 2 }]);
+    expect(asiImport.imports.map((r) => [r.kind, r.specifier])).toEqual([
+      ['static', '../src/brace.ts'],
+      ['require', '../src/asi-import.ts'],
+    ]);
+
+    const asiTick = lexImports("type T = string\n/`/.test('a')\nimport { s } from '../src/tick.ts'\nconst t = /`/\n", 'ts');
+    expect(asiTick.uncertain).toBe(true);
+    expect(asiTick.diagnostics).toEqual([{ code: 'ambiguous-slash', line: 2 }]);
+    expect(asiTick.imports.map((r) => [r.kind, r.specifier])).toEqual([['static', '../src/tick.ts']]);
+
+    const cleanAsi = lexImports('type S = string\n/abc/.test(x); import("./a");', 'ts');
+    expect(cleanAsi.uncertain).toBe(false);
+    expect(cleanAsi.imports.map((r) => [r.kind, r.specifier])).toEqual([['dynamic', './a']]);
+
+    const typedVar = lexImports('let s: string\n/"/.test(x); import("./b");', 'ts');
+    expect(typedVar.uncertain).toBe(true);
+    expect(typedVar.diagnostics).toEqual([{ code: 'ambiguous-slash', line: 2 }]);
+    expect(typedVar.imports.map((r) => [r.kind, r.specifier])).toEqual([['dynamic', './b']]);
+
+    const multilineDiv = lexImports("const k = x // ' comment\n  / 2; import('./r11'); const k2 = 2 / 3;", 'ts');
+    expect(multilineDiv.uncertain).toBe(false);
+    expect(multilineDiv.imports.map((r) => [r.kind, r.specifier])).toEqual([['dynamic', './r11']]);
   });
 });
