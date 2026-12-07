@@ -479,37 +479,41 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
   } else if (resolution.uncertain === true) {
     b.uncertain(path, `${where}: ${label} depends on a config that cannot be read`);
   }
-  const name = resolution.packageName;
-  if (name === undefined) {
+  const names = resolution.packageNames ?? (resolution.packageName === undefined ? [] : [resolution.packageName]);
+  if (names.length === 0) {
     return;
   }
   // A bare specifier may load from node_modules even when tsconfig paths also found a file.
   const onlyPackage = resolution.kind === 'external';
   if (lockfile.kind === 'parsed') {
     const lock = lockfile.lockfile;
-    const key = lock.locate(name, dirname(path));
-    if (key !== null) {
-      // A key the map does not have yet is a name node (spec §6.4, case 2), which the lockfile gives
-      // on demand. Its edges go to entries, and every entry is in the map already.
-      if (!b.nodes.has(key)) {
-        b.node(key, lock.hash(key) ?? null);
-        for (const dependency of lock.dependencies(key)) {
-          b.edge(key, dependency, STATIC);
+    for (const name of names) {
+      const key = lock.locate(name, dirname(path));
+      if (key !== null) {
+        // A key the map does not have yet is a name node (spec §6.4, case 2), which the lockfile gives
+        // on demand. Its edges go to entries, and every entry is in the map already.
+        if (!b.nodes.has(key)) {
+          b.node(key, lock.hash(key) ?? null);
+          for (const dependency of lock.dependencies(key)) {
+            b.edge(key, dependency, STATIC);
+          }
         }
+        b.edge(from, key, STATIC);
+        continue;
       }
-      b.edge(from, key, STATIC);
-      return;
-    }
-    b.edge(from, b.node(`p:npm:node_modules/${name}`, null), STATIC);
-    if (onlyPackage) {
-      b.uncertain(path, `${where}: ${name} is not in ${lockfile.lockfile.path}`);
+      b.edge(from, b.node(`p:npm:node_modules/${name}`, null), STATIC);
+      if (onlyPackage) {
+        b.uncertain(path, `${where}: ${name} is not in ${lockfile.lockfile.path}`);
+      }
     }
   } else if (lockfile.kind === 'unparseable') {
     for (const lock of lockfile.paths) {
       b.edge(from, b.file(lock), STATIC);
     }
   } else if (onlyPackage) {
-    b.uncertain(path, `${where}: ${name}: there is no lockfile`);
+    for (const name of names) {
+      b.uncertain(path, `${where}: ${name}: there is no lockfile`);
+    }
   }
 }
 
