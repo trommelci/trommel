@@ -1,43 +1,373 @@
 # Trommel
 
-Trommel is a self-hostable test-intelligence service for CI. On every run it:
-- decides which tests a change can affect and which it provably cannot;
-- separates flaky tests from real failures and quarantines flaky ones with bounded error rates;
-- reports minutes saved together with the measured escape rate.
+Trommel is an open-source CI test-intelligence project under early development (currently milestone M1, the static graph engine). Across its 10-milestone roadmap, it is designed to become a self-hostable service that selects tests with machine-checkable proofs, quarantines flaky tests without reruns, and tracks test-minutes saved alongside a measured escape rate. Today, only the zero-dependency static graph engine and shadow-mode CLI exist; every plan still runs every test.
 
-Every skip carries a machine-checkable proof, and uncertainty always means the test runs.
+> **Status:** Trommel is pre-release, in **milestone M1** (in progress). Every plan today runs every test in **shadow mode** because dynamic test records (M2) do not exist yet, so no skip can be proven safe. The runner plugins (`packages/vitest`, `packages/jest`), server, Postgres database, GitHub App, flake quarantine, and UI (M2–M10) are design only.
 
-**Status:** implementation of milestone M1 started on 2026-11-11. Roadmap days 1–10 are merged, the walking skeleton in CI included; the rest of M1 is under way. Milestones have no dates or commit budgets: each is done when its exit criteria are met.
-- `packages/core` has the snapshot diff, import lexer, module resolver, impact graph, npm, pnpm and yarn lockfile readers, static graph builder and static selection. The map it builds is stored as SMAP v0, a binary format with one encoding per map ([docs/smap-format.md](docs/smap-format.md)).
-- `packages/cli` runs from source: `node packages/cli/src/main.ts graph`, `diff` and `plan --mode shadow --static`. Without test records no skip is proven safe, so plans run every test and report the would-skips as unproven static reachability.
-- `.github/workflows/trommel.yml` runs Trommel on its own pull requests: plan, test shards and a gate, in shadow mode, with the map cached from `main`.
-- `tools/corpus` archives CI history into [trommelci/trommel-corpus](https://github.com/trommelci/trommel-corpus).
-- A [foundation review](docs/research/2026-11-foundation-review.md) on 2026-11-13 led to seven ADRs being corrected in place. The documents now describe several things the code does not do yet; [HANDOFF.md](HANDOFF.md) §1.1 lists them in the order to build them. The first two are built: the static map holds no environment, and unmapped inputs escalate along the graph.
+---
 
-To continue the work, start with [HANDOFF.md](HANDOFF.md).
+## The core idea: uncertainty means the test runs
+
+Instead of guessing from a commit diff, Trommel's target design ([ADR-0005](docs/adr/0005-closure-equality-safety-criterion.md)) will decide skips by **content-addressed closure equality**: once dynamic test records exist in M2–M3, a test would be skipped safely only if every input it depends on — source files, directory listings, lockfile packages, configs, globs, and absent paths checked during module resolution — matched the content hash of a trusted passing record, under the same execution environment.
+
+Anything Trommel cannot resolve or verify is never dropped silently. **Uncertainty always widens the run set**:
+
+- **Uncertain files (`u:` nodes):** non-literal imports (`import(expr)`, computed `new URL(expr, import.meta.url)`), unresolved specifiers, lexer diagnostics, or unreadable configs mark a file with a `u:` node that is seeded in every plan, so any test reaching it runs.
+- **Resolution probes (`r:`, `c:`, `d:`, absent `⊥`):** missing paths that module resolution probed and directory listings are part of the graph, so adding a shadowing file (`util.ts` next to `util.js`) invalidates the hub or listing node.
+- **Package escalations (`L1`):** a changed non-ignored file outside the graph — or a changed node that no test in the map reaches — escalates to every node in its owning workspace package (or the repository root), following dependencies across packages.
+- **Run-all escalations and fallbacks (`L3`):** changing `trommel.config.json`, switching lockfiles or changing one that Trommel cannot parse, encountering non-UTF-8 paths, or reading a missing, corrupt, or engine-mismatched map causes Trommel to plan every test and exit `0` so CI is never blocked.
+
+```mermaid
+flowchart LR
+  subgraph S["Inputs checked against the map at HEAD"]
+    D["Changed nodes Δ(S, H)<br/>files · dir listings · globs · packages"]
+    U["Uncertain nodes (u:)<br/>non-literal or unresolved imports · lexer errors"]
+    L1["Unmapped input<br/>changed non-ignored file outside graph, or unreached"]
+    L3["Untrusted state (L3)<br/>config changed · unparseable lockfile · invalid map"]
+  end
+
+  D -->|"reverse BFS"| A["Affected tests<br/>would run + why-path"]
+  U -->|"always seeded"| A
+  L1 -->|"all nodes in owning package"| F["Forced tests<br/>L1 package scope"]
+  L3 -->|"run-all fallback"| ALL["Every test runs<br/>exits 0"]
+  N["Tests with no path to Δ, u:, or L1"] -.->|"M1 shadow mode:<br/>still executed today"| WS["Would skip<br/>unproven static reachability"]
+
+  classDef warn fill:#b45309,stroke:#f59e0b,color:#ffffff
+  classDef alert fill:#be123c,stroke:#fb7185,color:#ffffff
+  classDef run fill:#15803d,stroke:#22c55e,color:#ffffff
+  class D,L1 warn
+  class U,L3 alert
+  class A,F,ALL run
+```
+*How changes and uncertainty determine test selection: only tests with no path to `Δ(S, H)`, `u:` seeds, or `L1`/`L3` escalations appear as would-skips (all tests still run in M1 shadow mode).*
+
+<img src="docs/assets/readme/uncertainty-runs.svg" alt="Animation showing an uncertain u: node seeding every plan even with zero modified files, and a modified unmapped JSON file triggering an L1 package escalation." width="820" />
+
+*Two uncertainty paths observed in this repository: a computed `new URL(...)` creating a `u:` seed in [pnpm.test.ts](packages/core/test/lockfile/pnpm.test.ts), and a modified golden `summary.json` triggering an `L1` escalation scoped to `tools/golden` (commit `510e8eb`).*
+
+---
+
+## How it works
+
+### Works today (M1, in progress — static graph and shadow mode)
+
+Everything currently implemented lives in [`packages/core`](packages/core/src/index.ts) and [`packages/cli`](packages/cli/src/main.ts), written in erasable TypeScript with **zero runtime dependencies**, running directly on Node.js `>=22.18` from git objects (never working-tree bytes) so outputs are deterministic across operating systems.
+
+```mermaid
+flowchart LR
+  GIT["Git objects at HEAD<br/>ls-tree -z · cat-file --batch"] --> LEX["TS/JS import lexer<br/>12 import kinds · u: diagnostics"]
+  GIT --> DIFF["TreeIndex + Merkle diff<br/>changed files and dir listings"]
+  GIT --> LOCK["Lockfile reader<br/>npm · pnpm · yarn"]
+  LEX --> RES["Union resolver (GitVfs)<br/>probes + r: and c: hubs"]
+  LOCK --> GRAPH["Static graph + SMAP v0<br/>engine trommel-static-4"]
+  RES --> GRAPH
+  DIFF --> SEL["selectStatic<br/>reverse BFS + L1 and L3"]
+  GRAPH --> SEL
+  SEL --> OUT["Shadow-mode outputs<br/>plan JSON · matrix · summary · explain"]
+
+  classDef built fill:#0369a1,stroke:#38bdf8,color:#ffffff
+  class GIT,LEX,DIFF,LOCK,RES,GRAPH,SEL,OUT built
+```
+*The M1 static pipeline implemented today: from git tree/blob objects to a deterministic SMAP v0 map, shadow-mode plan, and per-test explanation.*
+
+<img src="docs/assets/readme/change-reach.svg" alt="Animation showing an edit to packages/core/src/lex/ts.ts propagating backward through packages/core/src/index.ts and packages/core/src/graph/static.ts to mark dependent tests as would run while leaving unrelated tests as would skip." width="820" />
+
+*Reverse BFS in action on a real edit to [lex/ts.ts](packages/core/src/lex/ts.ts) (commit `49cf54e`): affected tests receive shortest `whyPath` chains, while unreached tests are reported as `would skip (unproven static reachability)`.*
+
+What works in the repository at the current `main`:
+
+- **Snapshot & Merkle diff (`packages/core/src/git`):** streams `git ls-tree -r -t -z --full-tree` and `git cat-file --batch` for SHA-1 and SHA-256 repositories, tracks mode changes and undecodable non-UTF-8 paths, and skips matching subtree OIDs in `merkleDiff`.
+- **Import lexer (`packages/core/src/lex/ts.ts`):** hand-written zero-dependency state machine covering 12 runtime import/mock/URL/glob forms across `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` (excluding `.d.ts` declaration files), ignoring statement-level `import type`/`export type` while keeping inline type-only specifiers (`import { type X }`), handling `createRequire`, and raising diagnostics or `specifier: null` for uncertainty.
+- **Module resolver (`packages/core/src/resolve`):** resolves over `GitVfs` using the union of TypeScript, Vite, and Jest candidate orders, `tsconfig.json` `paths`/`baseUrl`/`extends`, `package.json` `exports`/`imports`, npm/pnpm/yarn workspaces, `import.meta.glob`, directory `new URL(..., import.meta.url)`, and `__mocks__`, consolidating shared probes and config chains into `r:<path>` and `c:<dir>` hubs.
+- **Lockfiles (`packages/core/src/lockfile`):** parses npm v2/v3, pnpm 9.0, yarn Berry (`__metadata` 6, 8, 9, 10), and classic yarn (`# yarn lockfile v1`) behind one `Lockfile` interface; unsupported formats (such as bun or npm v1) or multiple lockfile kinds report `unparseable` and escalate to `L3` when changed.
+- **CSR graph & SMAP v0 (`packages/core/src/graph`, `packages/core/src/smap`):** builds a canonical sorted CSR graph (`trommel-static-4`) and serializes it into the binary SMAP v0 format (`\x89SMAP\r\n\x1a` + `SNAP` layer + 7 static sections + SHA-256 trailer; [docs/smap-format.md](docs/smap-format.md)) that is byte-identical across OSes.
+- **CLI (`packages/cli`):** provides `graph`, `diff`, `plan --mode shadow --static`, and `explain`. `--mode safe` and `--mode budget` are refused with exit code `2` until test records (M2/M3) and durations (M7) exist, and every would-skip is labelled **unproven static reachability**.
+- **CI workflows & verification tools:**
+  - [ci.yml](.github/workflows/ci.yml): zero-dependency check, ESLint, `tsc --noEmit`, unit/property tests (`1,275 passed` on Windows; `1,274 passed, 1 skipped` off Windows), and DCO sign-off enforcement on PRs.
+  - [trommel.yml](.github/workflows/trommel.yml): shadow-mode walking skeleton (`plan` → sharded Vitest matrix via `TROMMEL_TEST_FILES` → `trommel-gate`, caching `map.smap` on pushes to `main`).
+  - [golden.yml](.github/workflows/golden.yml) & [`tools/golden`](tools/golden/README.md): compares static graphs of 6 pinned OSS TypeScript repositories against TypeScript 6.0.3's parser and resolver on Ubuntu and Windows.
+  - [corpus-collect.yml](.github/workflows/corpus-collect.yml) & `tools/corpus`: archives GitHub Actions metadata and permissive test-report artifacts for 25 repositories into [trommelci/trommel-corpus](https://github.com/trommelci/trommel-corpus).
+- **Recorded M1 benchmarks ([bench/README.md](bench/README.md)):** on Windows 11 (Node 26.4), building a cold SMAP map for a synthetic 10,023-file TypeScript monorepo took `1.8 s` (`1.11 MB` map, vs `< 30 s` target T6; `2.55 s` in a later comparison run under `trommel-static-4`), and worst-case reverse BFS over `100,000` nodes / `999,950` edges took `7.6–8.5 ms`. Linux benchmarks, golden-repo T6 measurements, and cached incremental rebuilds (`< 3 s` target) are not yet measured.
+
+See [docs/architecture.md](docs/architecture.md) for the full algorithm specifications, data model, and verification strategy.
+
+### Stubs and planned system (M2–M10 — design only, not yet built)
+
+The following components do **not** exist yet — they are placeholders or design specifications only:
+
+- **Empty workspace stubs:** [`packages/vitest`](packages/vitest/README.md), [`packages/jest`](packages/jest/README.md), [`tools/toyrepo`](tools/toyrepo/README.md), and [`tools/replay`](tools/replay/README.md) currently contain `export {};`.
+- **Unbuilt CLI commands:** `init`, `record`, `run`, `gate`, `upload`, `verify`, and `doctor` are planned for M2–M6 and do not exist in `packages/cli`.
+- **Unbuilt backend & integrations (M5–M10):** there is no HTTP/WebSocket server, Postgres 18 schema/queue/RLS, blob store, GitHub App, OIDC trust-lane verification, SPRT flake quarantine, CUSUM duration detector, LPT/knapsack budget mode, pytest support, or React UI.
+- **Open M1 work:** 9 static-graph fixes closing 17 `open` findings across the 6 golden-graph reviews (including one `open` check disagreement on `prettier/prettier`), T6 measurement on the 6 golden repositories, and final review sign-offs remain before M1 closes ([HANDOFF.md](HANDOFF.md) §8).
+
+```mermaid
+flowchart LR
+  subgraph CI["Planned: CI runner (M2–M3)"]
+    PLUG["Runner plugins<br/>Vitest · Jest · pytest (M2, M8)"] --> CLI["trommel CLI<br/>plan · run · record · verify (M3)"]
+  end
+  subgraph SRV["Planned: Self-hosted service (M5–M7)"]
+    API["API + Webhooks<br/>OIDC · Postgres RLS (M5)"] --> PG[("Postgres 18<br/>queue · ledger · partitions")]
+    API --> CAS[("Blob store<br/>CAS · proofs")]
+    WK["Workers (M5–M7)<br/>ingest · map · SPRT · CUSUM"] <--> PG
+    WK <--> CAS
+  end
+  CLI -->|"2-round-trip select + uploads"| API
+  GH["GitHub App (M6)<br/>checks · merge_group · forks"] <--> API
+  UI["Real-time Web UI (M9)<br/>runs · why-paths · flakes"] --> API
+
+  classDef planned fill:#334155,stroke:#64748b,color:#f8fafc
+  class PLUG,CLI,API,PG,CAS,WK,GH,UI planned
+```
+*Planned target architecture (M2–M10 — design only; none of these server, plugin, App, or UI components exist yet).*
+
+---
+
+## Status per milestone
+
+Milestones follow [docs/roadmap.md](docs/roadmap.md) and finish when their exit criteria are met rather than on fixed dates.
+
+```mermaid
+flowchart TB
+  subgraph P1["Selection core (M1–M4)"]
+    direction LR
+    M1["M1: Static graph engine<br/>In progress"] --> M2["M2: Dynamic recording<br/>Planned"]
+    M2 --> M3["M3: Safe selector + Lite<br/>Planned"]
+    M3 --> M4["M4: Replay + K1 gate<br/>Planned"]
+  end
+  subgraph P2["Service and flake ledger (M5–M7)"]
+    direction LR
+    M5["M5: Server + Postgres RLS<br/>Planned"] --> M6["M6: Ingest + GitHub App<br/>Planned"]
+    M6 --> M7["M7: Flake SPRT + CUSUM<br/>Planned"]
+  end
+  subgraph P3["Scale and launch (M8–M10)"]
+    direction LR
+    M8["M8: pytest + tenancy<br/>Planned"] --> M9["M9: Real-time UI<br/>Planned"]
+    M9 --> M10["M10: Launch<br/>Planned"]
+  end
+  M4 --> M5
+  M7 --> M8
+
+  classDef inprog fill:#d97706,stroke:#f59e0b,color:#ffffff
+  classDef planned fill:#334155,stroke:#64748b,color:#f8fafc
+  class M1 inprog
+  class M2,M3,M4,M5,M6,M7,M8,M9,M10 planned
+```
+*Milestone progression across M1–M10: only M1 is under way; M2–M10 have not started.*
+
+| Milestone | Status | Built or remaining |
+|---|---|---|
+| **M1: Snapshots + static graph engine** | **In progress** | **Built:** `core/git`, TS/JS lexer, union resolver with `r:`/`c:` hubs, npm/pnpm/yarn lockfile readers, CSR graph + `whyPath`, SMAP v0 codec, CLI (`graph`, `diff`, `plan`, `explain`), shadow CI skeleton, `tools/corpus` collector, `tools/golden` + CI.<br/>**Remaining:** 9 static-graph fixes across 17 `open` review findings, T6 on the 6 golden repos, final review sign-off ([HANDOFF.md](HANDOFF.md) §8). |
+| **M2: Dynamic recording** | Not started (planned) | Vitest/Jest coverage + fs-hook plugins (empty stubs today), shard-independent merge, `trommel record`, overhead benchmark (T7). |
+| **M3: Safe selector + GitHub + Lite mode** | Not started (planned) | Union closure checks, `trommel run`/`gate`/`verify`, SMAP record layer, signed/unsigned proofs, Lite-mode cache trust, ≥10k-mutant seeded gate. |
+| **M4: Replay harness + kill gate (K1)** | Not started (planned) | Containerized historical replay (`tools/replay` stub) across ≥5 repos × ≥200 commits; K1 kill/pivot check (T1). |
+| **M5: Server core** | Not started (planned) | Postgres 18 schema + RLS + `SKIP LOCKED` job queue, CAS blob store, select API v1, OIDC/JWKS, degraded run-all fallback (T8). |
+| **M6: Ingest + GitHub App** | Not started (planned) | Streaming JUnit/JSON parsers (T4), webhooks, check runs, fork `workflow_run` ingest, `merge_group`. |
+| **M7: Flake ledger + quarantine + durations + budget** | Not started (planned) | Closure-fingerprint flake classes, SPRT quarantine FSM (T3), CUSUM duration alarms, knapsack budget mode, enforcement after 4 clean shadow weeks. |
+| **M8: pytest + tenancy hardening** | Not started (planned) | `trommel-pytest` (`sys.monitoring` / `coverage.py` + `open` hook), Python lexer/resolver, orgs/roles/audit log/isolation fuzzer (T5). |
+| **M9: Real-time UI** | Not started (planned) | Live run WebSocket view, impact explorer, proofs browser, flake heatmap, savings ledger, usability study (K3). |
+| **M10: Launch** | Not started (planned) | Public benchmark report vs [bench/TARGETS.md](bench/TARGETS.md), docs site, Helm, invite-only beta, formal trademark clearance. |
+
+---
+
+## Quick start
+
+Requires **Node.js 22.18 or later** (for built-in TypeScript type stripping) and `git`.
+
+### 1. Install dev dependencies and run the test suite
+
+```bash
+npm ci
+npm test
+npm run lint
+npm run typecheck
+npm run check:deps
+```
+
+On Windows 11 with Node `v26.4.0`, `npm test` runs all 61 test files (`1,275 passed`; `HANDOFF.md` notes `1,274 passed` and `1` Windows-only test skipped off Windows), and `lint`, `typecheck`, and `check:deps` exit `0`.
+
+### 2. Build a SMAP map and run a shadow plan at `HEAD`
+
+```bash
+node packages/cli/src/main.ts graph --out .trommel/map/map.smap
+```
+
+Observed output at commit `dbcdec7` (written to stderr; the counts grow with the repository):
+
+```text
+trommel graph: 363 files, 197 lexed; 605 nodes, 1610 edges; 61 tests, 22 uncertain files; 56103 bytes of SMAP in 280 ms
+```
+
+Plan `HEAD` against that map in shadow mode (writes the full canonical JSON report to stdout; stderr prints the one-line summary):
+
+```bash
+node packages/cli/src/main.ts plan --mode shadow --static --map .trommel/map
+```
+
+Observed stderr output:
+
+```text
+trommel plan: shadow mode runs all 61 test files; static reachability would run 3 and skip 58 (unproven)
+```
+
+Notice why **3** tests would still run even with zero files changed between the map and `HEAD`: each reaches a `u:` node from a non-literal `new URL(..., import.meta.url)`. You can inspect individual test decisions with `explain`:
+
+```bash
+node packages/cli/src/main.ts explain packages/core/test/lockfile/pnpm.test.ts
+```
+
+```text
+packages/core/test/lockfile/pnpm.test.ts would run: it reaches 1 changed or uncertain node.
+  packages/core/test/lockfile/pnpm.test.ts → uncertain: line 10: a url import with a non-literal specifier is unresolved (non-literal)
+Shadow mode runs every test; this is what static selection would do.
+```
+
+```bash
+node packages/cli/src/main.ts explain packages/cli/test/report.test.ts
+```
+
+```text
+packages/cli/test/report.test.ts would be skipped (unproven static reachability): none of the 146 nodes it depends on changed.
+Shadow mode runs every test; this is what static selection would do.
+```
+
+### 3. Diff two revisions and explain a historical change
+
+Inspect snapshot and lockfile changes between two commits with `diff`:
+
+```bash
+node packages/cli/src/main.ts diff c3c75c0 19f3ba5
+```
+
+```json
+{
+  "base": {
+    "rev": "c3c75c0",
+    "rootTree": "14aad2332130f67c07c528a1962d5e71a77310c5"
+  },
+  "files": [
+    {
+      "after": {
+        "mode": "100644",
+        "oid": "88c86aa8752fc20b2cff894a222a25c996d8b4e0"
+      },
+      "before": {
+        "mode": "100644",
+        "oid": "74eab8e4a97115cfca3227b61ab8a6f2b771da6a"
+      },
+      "kind": "modified",
+      "path": "packages/cli/src/explain.ts"
+    },
+    {
+      "after": {
+        "mode": "100644",
+        "oid": "ac0d77d08191295daf3e5538273c780a43fa1bf1"
+      },
+      "before": {
+        "mode": "100644",
+        "oid": "f04a7c5421850adb2d4b9f3e053355a7bfdcac7a"
+      },
+      "kind": "modified",
+      "path": "packages/cli/test/cli.test.ts"
+    },
+    {
+      "after": {
+        "mode": "100644",
+        "oid": "608c34a3622b93ea27f992d208b8cd88564de889"
+      },
+      "before": {
+        "mode": "100644",
+        "oid": "ea9ce840d4f26cf7cd601eadf53ec82d697f196c"
+      },
+      "kind": "modified",
+      "path": "packages/cli/test/explain.test.ts"
+    }
+  ],
+  "head": {
+    "rev": "19f3ba5",
+    "rootTree": "6827902e3f3883067ffd9ed44488e4cf208eeb30"
+  },
+  "listings": [],
+  "packages": {
+    "added": [],
+    "after": "package-lock.json",
+    "before": "package-lock.json",
+    "changed": [],
+    "removed": []
+  }
+}
+```
+
+Or replay commit `49cf54e` (editing [packages/core/src/lex/ts.ts](packages/core/src/lex/ts.ts)):
+
+```bash
+node packages/cli/src/main.ts graph --rev 49cf54e~1 --out .trommel/map/map.smap
+```
+
+```text
+trommel graph: 299 files, 165 lexed; 564 nodes, 1345 edges; 46 tests, 22 uncertain files; 51973 bytes of SMAP in 259 ms
+```
+
+```bash
+node packages/cli/src/main.ts plan --mode shadow --static --map .trommel/map --head 49cf54e
+```
+
+Observed stderr output (full canonical JSON plan written to stdout):
+
+```text
+trommel plan: shadow mode runs all 46 test files; static reachability would run 20 and skip 26 (unproven)
+```
+
+```bash
+node packages/cli/src/main.ts explain packages/cli/test/report.test.ts --map .trommel/map --head 49cf54e --to packages/core/src/lex/ts.ts
+```
+
+```text
+packages/cli/test/report.test.ts would run: it reaches 1 changed or uncertain node.
+  packages/cli/test/report.test.ts → packages/core/src/index.ts → packages/core/src/lex/ts.ts (changed)
+Path to packages/core/src/lex/ts.ts: packages/cli/test/report.test.ts → packages/core/src/index.ts → packages/core/src/lex/ts.ts
+Shadow mode runs every test; this is what static selection would do.
+```
+
+```bash
+node packages/cli/src/main.ts explain packages/cli/test/args.test.ts --map .trommel/map --head 49cf54e --to packages/core/src/lex/ts.ts
+```
+
+```text
+packages/cli/test/args.test.ts would be skipped (unproven static reachability): none of the 109 nodes it depends on changed.
+packages/cli/test/args.test.ts does not reach packages/core/src/lex/ts.ts in the map. Static reachability cannot see what a test reads through fs.
+Shadow mode runs every test; this is what static selection would do.
+```
+
+---
 
 ## Documents
 
+To continue implementation work, start with [HANDOFF.md](HANDOFF.md).
+
 | Document | What it holds |
 |---|---|
-| [HANDOFF.md](HANDOFF.md) | Where implementation stands, what is next, and how to continue |
+| [HANDOFF.md](HANDOFF.md) | Where implementation stands, what remains in M1 (§8), recorded numbers (§9), and how to continue |
 | [DECISIONS.md](DECISIONS.md) | Numbered implementation decisions with evidence, and session hand-overs |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, ground rules, workflow and the Developer Certificate of Origin |
-| [docs/architecture.md](docs/architecture.md) | Product definition, architecture diagrams, algorithm specs, data model, interfaces, verification strategy, risks, research spike results |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, ground rules, golden-graph workflow, and the Developer Certificate of Origin |
+| [docs/architecture.md](docs/architecture.md) | Product definition, planned system diagrams, algorithm specs, data model, interfaces, verification strategy, risks, research spike results |
+| [docs/smap-format.md](docs/smap-format.md) | Normative byte specification for the SMAP v0 binary container, snapshot layer, and static layer |
 | [docs/threat-model.md](docs/threat-model.md) | Security model (tenancy, auth, trust lanes, privacy) and the adversarial review |
-| [docs/roadmap.md](docs/roadmap.md) | 10 milestones with their scope and exit criteria, what is left in M1, M1's first steps in detail, walking skeleton, cut list, pivot plan |
-| [docs/adr/](docs/adr/README.md) | 21 architecture decision records, seven of them corrected in place on 2026-11-13 |
-| [docs/research/2026-11-foundation-review.md](docs/research/2026-11-foundation-review.md) | The 2026-11-13 review of the design and the M1 code: findings with evidence, the ADR corrections, and the recommendations still open |
-| [bench/TARGETS.md](bench/TARGETS.md) | Pre-registered benchmark targets and the kill criterion |
-| [bench/CORPUS.md](bench/CORPUS.md) · [bench/README.md](bench/README.md) | Corpus selection criteria and vetting · recorded benchmark numbers |
+| [docs/roadmap.md](docs/roadmap.md) | 10 milestones with their scope and exit criteria, M1's first steps, walking skeleton, cut list, pivot plan |
+| [docs/adr/](docs/adr/README.md) | 21 architecture decision records; ten of them were corrected in place between 2026-11-13 and 2026-11-15, as the index lists |
+| [docs/research/2026-11-foundation-review.md](docs/research/2026-11-foundation-review.md) | The 2026-11-13 review of the design and the M1 code: findings with evidence, the ADR corrections, and recommendations |
+| [tools/golden/README.md](tools/golden/README.md) | Golden-graph checker comparing Trommel maps against TypeScript 6.0.3 across 6 pinned OSS repositories |
+| [bench/TARGETS.md](bench/TARGETS.md) | Pre-registered benchmark targets (T1–T8) and the K1 kill criterion |
+| [bench/CORPUS.md](bench/CORPUS.md) · [bench/README.md](bench/README.md) | Corpus selection criteria and vetting · recorded M1 benchmark numbers |
 | [docs/research/RESEARCH_REPORT.md](docs/research/RESEARCH_REPORT.md) | The 2026-11-04 study that chose Trommel (a copy; only the project's name is updated) |
+
+---
 
 ## Naming
 
-A trommel is a rotating drum sieve, the kind that sorts gravel and ore at scale. Until 2026-11-14 the project was developed under the codename SIEVE. That name was taken: the npm name `sieve` is taken, and "SIEVE" is also an NSDI'24 cache-eviction algorithm and the RFC 5228 mail-filtering language.
+A trommel is a rotating drum sieve that sorts gravel and ore at scale. Until 2026-11-14 the project was developed under the codename SIEVE, which was already taken by the npm package `sieve`, the NSDI'24 SIEVE cache-eviction algorithm, and RFC 5228 Sieve.
 
-Trommel was screened against the US, EU, UK and international trademark registers before it was chosen, and no live mark for software was found. A screen is not legal clearance, so a formal check stays on the launch milestone (M10). The repositories live in the GitHub organisation [trommelci](https://github.com/trommelci), and the packages will be published under the npm scope `@trommel`. [DECISIONS.md](DECISIONS.md) entry 30 records the rename.
+Trommel was screened against US, EU, UK, and international trademark registers with no live software mark found; formal trademark clearance stays on the launch milestone (M10). The repositories live under [trommelci](https://github.com/trommelci), and packages are planned under `@trommel` (currently `"private": true`; [DECISIONS.md](DECISIONS.md) entry 30).
 
 ## License
 
-Apache-2.0 ([ADR-0018](docs/adr/0018-license-apache-2.md)); see [LICENSE](LICENSE). Contributions are signed off under the Developer Certificate of Origin ([CONTRIBUTING.md](CONTRIBUTING.md)).
+Apache-2.0 ([ADR-0018](docs/adr/0018-license-apache-2.md)); see [LICENSE](LICENSE). Contributions must be signed off under the Developer Certificate of Origin ([CONTRIBUTING.md](CONTRIBUTING.md)).

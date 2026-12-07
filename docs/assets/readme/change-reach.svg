@@ -1,0 +1,279 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 370" role="img" aria-labelledby="title desc">
+  <title id="title">How a changed file reaches tests through the static graph</title>
+  <desc id="desc">Animated reverse breadth-first traversal starting from packages/core/src/lex/ts.ts, propagating through packages/core/src/index.ts and packages/core/src/graph/static.ts to mark dependent tests as would run while leaving unrelated tests as would skip (unproven static reachability in M1 shadow mode).</desc>
+  <style>
+    .bg { fill: #0f172a; stroke: #30363d; stroke-width: 1.5; }
+    .title { font: 600 15px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f8fafc; }
+    .sub { font: 400 11.5px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #94a3b8; }
+    .legend { font: 500 11px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #cbd5e1; }
+    .col-hdr { font: 600 10.5px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #64748b; letter-spacing: 0.05em; }
+    .mono { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #f1f5f9; }
+    .mono-muted { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #94a3b8; }
+    .note { font: 400 10.5px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #94a3b8; }
+    .footer-txt { font: 400 11px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #cbd5e1; }
+    .footer-bold { font: 600 11px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f8fafc; }
+
+    .node-base { fill: #1e293b; stroke: #334155; stroke-width: 1.5; }
+    .node-muted { fill: #111827; stroke: #273244; stroke-width: 1.5; stroke-dasharray: 4 3; }
+
+    .edge-bg { fill: none; stroke: #273449; stroke-width: 2; stroke-linecap: round; }
+    .edge-muted { fill: none; stroke: #273244; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .arrow-muted { fill: #334155; }
+
+    .edge-hop1 {
+      fill: none; stroke: #f59e0b; stroke-width: 2.5; stroke-linecap: round;
+      stroke-dasharray: 360; stroke-dashoffset: 0; opacity: 1;
+      animation: hop1-draw 8s ease-in-out infinite;
+    }
+    .edge-hop2 {
+      fill: none; stroke: #38bdf8; stroke-width: 2.5; stroke-linecap: round;
+      stroke-dasharray: 120; stroke-dashoffset: 0; opacity: 1;
+      animation: hop2-draw 8s ease-in-out infinite;
+    }
+
+    .arrow-hop1 { fill: #f59e0b; opacity: 1; animation: arrow1-vis 8s linear infinite; }
+    .arrow-hop2 { fill: #38bdf8; opacity: 1; animation: arrow2-vis 8s linear infinite; }
+
+    .box-changed { fill: #2b1d0e; stroke: #f59e0b; stroke-width: 2; opacity: 1; animation: changed-glow 8s ease-in-out infinite; }
+    .box-mid { fill: #0c233a; stroke: #38bdf8; stroke-width: 2; opacity: 1; animation: mid-glow 8s ease-in-out infinite; }
+    .box-test1 { fill: #0a291f; stroke: #22c55e; stroke-width: 2; opacity: 1; animation: test1-glow 8s ease-in-out infinite; }
+    .box-test2 { fill: #0a291f; stroke: #22c55e; stroke-width: 2; opacity: 1; animation: test2-glow 8s ease-in-out infinite; }
+
+    .pulse-ring {
+      fill: none; stroke: #f59e0b; stroke-width: 2; opacity: 0;
+      animation: pulse 8s ease-out infinite;
+    }
+
+    .badge-run1 { opacity: 1; animation: badge1-vis 8s ease-in-out infinite; }
+    .badge-run2 { opacity: 1; animation: badge2-vis 8s ease-in-out infinite; }
+    .badge-wait1 { opacity: 0; animation: wait1-vis 8s ease-in-out infinite; }
+    .badge-wait2 { opacity: 0; animation: wait2-vis 8s ease-in-out infinite; }
+
+    .pill-chg { fill: #f59e0b; }
+    .pill-hop { fill: #38bdf8; }
+    .pill-run { fill: #22c55e; }
+    .pill-skip { fill: #334155; }
+    .pill-txt-dark { font: 700 9.5px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #0f172a; letter-spacing: 0.03em; }
+    .pill-txt-light { font: 600 9.5px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #cbd5e1; letter-spacing: 0.03em; }
+
+    @keyframes changed-glow {
+      0%, 10% { opacity: 0; }
+      18%, 90% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+    @keyframes pulse {
+      0%, 10% { opacity: 0; stroke-width: 2.5; }
+      15% { opacity: 0.9; stroke-width: 2.5; }
+      28%, 100% { opacity: 0; stroke-width: 0.5; }
+    }
+    @keyframes hop1-draw {
+      0%, 22% { stroke-dashoffset: 360; opacity: 0; }
+      24% { opacity: 1; }
+      42%, 90% { stroke-dashoffset: 0; opacity: 1; }
+      97%, 100% { stroke-dashoffset: 0; opacity: 0; }
+    }
+    @keyframes arrow1-vis {
+      0%, 38% { opacity: 0; }
+      42%, 90% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+    @keyframes mid-glow {
+      0%, 36% { opacity: 0; }
+      44%, 90% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+    @keyframes badge1-vis {
+      0%, 38% { opacity: 0; }
+      46%, 90% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+    @keyframes wait1-vis {
+      0%, 38% { opacity: 1; }
+      46%, 90% { opacity: 0; }
+      97%, 100% { opacity: 1; }
+    }
+    @keyframes hop2-draw {
+      0%, 46% { stroke-dashoffset: 120; opacity: 0; }
+      48% { opacity: 1; }
+      62%, 90% { stroke-dashoffset: 0; opacity: 1; }
+      97%, 100% { stroke-dashoffset: 0; opacity: 0; }
+    }
+    @keyframes arrow2-vis {
+      0%, 58% { opacity: 0; }
+      62%, 90% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+    @keyframes test2-glow {
+      0%, 58% { opacity: 0; }
+      66%, 90% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+    @keyframes test1-glow {
+      0%, 38% { opacity: 0; }
+      46%, 90% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+    @keyframes badge2-vis {
+      0%, 60% { opacity: 0; }
+      68%, 90% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+    @keyframes wait2-vis {
+      0%, 60% { opacity: 1; }
+      68%, 90% { opacity: 0; }
+      97%, 100% { opacity: 1; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .edge-hop1, .edge-hop2, .arrow-hop1, .arrow-hop2,
+      .box-changed, .box-mid, .box-test1, .box-test2,
+      .badge-run1, .badge-run2, .badge-wait1, .badge-wait2, .pulse-ring {
+        animation: none !important;
+      }
+      .edge-hop1, .edge-hop2 { stroke-dashoffset: 0 !important; opacity: 1 !important; }
+      .arrow-hop1, .arrow-hop2, .box-changed, .box-mid,
+      .box-test1, .box-test2, .badge-run1, .badge-run2 { opacity: 1 !important; }
+      .badge-wait1, .badge-wait2, .pulse-ring { opacity: 0 !important; }
+    }
+  </style>
+
+  <rect class="bg" x="1" y="1" width="818" height="368" rx="12" />
+
+  <text class="title" x="24" y="30">How a changed file reaches tests (reverse BFS)</text>
+  <text class="sub" x="24" y="49">Example from this repo (commit 49cf54e): editing packages/core/src/lex/ts.ts</text>
+
+  <!-- Legend -->
+  <circle cx="540" cy="26" r="5" fill="#f59e0b" />
+  <text class="legend" x="550" y="30">Changed (Δ)</text>
+  <circle cx="634" cy="26" r="5" fill="#38bdf8" />
+  <text class="legend" x="644" y="30">Reached</text>
+  <circle cx="708" cy="26" r="5" fill="#22c55e" />
+  <text class="legend" x="718" y="30">Would run</text>
+
+  <!-- Column headers -->
+  <text class="col-hdr" x="24" y="76">SOURCE NODES (f:)</text>
+  <text class="col-hdr" x="266" y="76">INTERMEDIATE MODULES</text>
+  <text class="col-hdr" x="510" y="76">TEST FILES (STATIC PLAN)</text>
+
+  <!-- Base static edges -->
+  <path class="edge-bg" d="M 216 124 C 242 124, 242 114, 260 114" />
+  <path class="edge-bg" d="M 216 138 C 242 138, 242 174, 260 174" />
+  <path class="edge-bg" d="M 216 150 C 242 150, 242 228, 286 228 L 504 228" />
+  <path class="edge-bg" d="M 454 114 C 482 114, 482 112, 504 112" />
+  <path class="edge-bg" d="M 454 174 C 482 174, 482 170, 504 170" />
+  <path class="edge-muted" d="M 216 286 L 504 286" />
+  <polygon class="arrow-muted" points="502,282 510,286 502,290" />
+
+  <!-- Animated hop 1 edges (changed -> intermediate / direct test) -->
+  <path class="edge-hop1" d="M 216 124 C 242 124, 242 114, 260 114" />
+  <polygon class="arrow-hop1" points="258,110 266,114 258,118" />
+
+  <path class="edge-hop1" d="M 216 138 C 242 138, 242 174, 260 174" />
+  <polygon class="arrow-hop1" points="258,170 266,174 258,178" />
+
+  <path class="edge-hop1" d="M 216 150 C 242 150, 242 228, 286 228 L 504 228" />
+  <polygon class="arrow-hop1" points="502,224 510,228 502,232" />
+
+  <!-- Animated hop 2 edges (intermediate -> tests) -->
+  <path class="edge-hop2" d="M 454 114 C 482 114, 482 112, 504 112" />
+  <polygon class="arrow-hop2" points="502,108 510,112 502,116" />
+
+  <path class="edge-hop2" d="M 454 174 C 482 174, 482 170, 504 170" />
+  <polygon class="arrow-hop2" points="502,166 510,170 502,174" />
+
+  <!-- Col 1: Changed node -->
+  <g>
+    <rect class="pulse-ring" x="20" y="106" width="200" height="60" rx="11" />
+    <rect class="node-base" x="24" y="110" width="192" height="52" rx="8" />
+    <rect class="box-changed" x="24" y="110" width="192" height="52" rx="8" />
+    <text class="mono" x="34" y="130">packages/core/src/lex/ts.ts</text>
+    <rect class="pill-chg" x="34" y="139" width="84" height="15" rx="4" />
+    <text class="pill-txt-dark" x="40" y="150">MODIFIED · Δ</text>
+  </g>
+
+  <!-- Col 1: Unchanged node -->
+  <g>
+    <rect class="node-muted" x="24" y="262" width="192" height="48" rx="8" />
+    <text class="mono-muted" x="34" y="282">packages/cli/src/args.ts</text>
+    <text class="note" x="34" y="299">unchanged</text>
+  </g>
+
+  <!-- Col 2: Intermediate 1 -->
+  <g>
+    <rect class="node-base" x="266" y="90" width="188" height="48" rx="8" />
+    <rect class="box-mid" x="266" y="90" width="188" height="48" rx="8" />
+    <text class="mono" x="276" y="110">core/src/index.ts</text>
+    <text class="note" x="276" y="127">re-exports lex · hop 1</text>
+  </g>
+
+  <!-- Col 2: Intermediate 2 -->
+  <g>
+    <rect class="node-base" x="266" y="150" width="188" height="48" rx="8" />
+    <rect class="box-mid" x="266" y="150" width="188" height="48" rx="8" />
+    <text class="mono" x="276" y="170">core/src/graph/static.ts</text>
+    <text class="note" x="276" y="187">calls lexer · hop 1</text>
+  </g>
+
+  <!-- Col 3: Test 1 (2 hops) -->
+  <g>
+    <rect class="node-base" x="510" y="88" width="286" height="48" rx="8" />
+    <rect class="box-test2" x="510" y="88" width="286" height="48" rx="8" />
+    <text class="mono" x="522" y="106">packages/cli/test/report.test.ts</text>
+    <g class="badge-wait2">
+      <rect class="pill-skip" x="522" y="114" width="66" height="15" rx="4" />
+      <text class="pill-txt-light" x="528" y="125">CHECKING</text>
+    </g>
+    <g class="badge-run2">
+      <rect class="pill-run" x="522" y="114" width="78" height="15" rx="4" />
+      <text class="pill-txt-dark" x="528" y="125">WOULD RUN</text>
+      <text class="note" x="608" y="125">hop 2 via index.ts</text>
+    </g>
+  </g>
+
+  <!-- Col 3: Test 2 (2 hops) -->
+  <g>
+    <rect class="node-base" x="510" y="146" width="286" height="48" rx="8" />
+    <rect class="box-test2" x="510" y="146" width="286" height="48" rx="8" />
+    <text class="mono" x="522" y="164">packages/core/test/graph/static.test.ts</text>
+    <g class="badge-wait2">
+      <rect class="pill-skip" x="522" y="172" width="66" height="15" rx="4" />
+      <text class="pill-txt-light" x="528" y="183">CHECKING</text>
+    </g>
+    <g class="badge-run2">
+      <rect class="pill-run" x="522" y="172" width="78" height="15" rx="4" />
+      <text class="pill-txt-dark" x="528" y="183">WOULD RUN</text>
+      <text class="note" x="608" y="183">hop 2 via static.ts</text>
+    </g>
+  </g>
+
+  <!-- Col 3: Test 3 (1 hop direct) -->
+  <g>
+    <rect class="node-base" x="510" y="204" width="286" height="48" rx="8" />
+    <rect class="box-test1" x="510" y="204" width="286" height="48" rx="8" />
+    <text class="mono" x="522" y="222">packages/core/test/lex/golden.test.ts</text>
+    <g class="badge-wait1">
+      <rect class="pill-skip" x="522" y="230" width="66" height="15" rx="4" />
+      <text class="pill-txt-light" x="528" y="241">CHECKING</text>
+    </g>
+    <g class="badge-run1">
+      <rect class="pill-run" x="522" y="230" width="78" height="15" rx="4" />
+      <text class="pill-txt-dark" x="528" y="241">WOULD RUN</text>
+      <text class="note" x="608" y="241">hop 1 direct</text>
+    </g>
+  </g>
+
+  <!-- Col 3: Test 4 (Unreached) -->
+  <g>
+    <rect class="node-muted" x="510" y="262" width="286" height="48" rx="8" />
+    <text class="mono-muted" x="522" y="280">packages/cli/test/args.test.ts</text>
+    <rect class="pill-skip" x="522" y="288" width="78" height="15" rx="4" />
+    <text class="pill-txt-light" x="528" y="299">WOULD SKIP</text>
+    <text class="note" x="608" y="299">unproven static reachability</text>
+  </g>
+
+  <!-- Footer -->
+  <line x1="24" y1="328" x2="796" y2="328" stroke="#1e293b" stroke-width="1" />
+  <text class="footer-txt" x="24" y="349">
+    <tspan class="footer-bold">Today (M1 shadow mode):</tspan> all tests still execute; why-paths and would-skips are reported as unproven until M2 test records exist.
+  </text>
+</svg>
