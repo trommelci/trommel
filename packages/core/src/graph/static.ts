@@ -477,7 +477,12 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
   if (resolution.kind === 'unresolved') {
     b.uncertain(path, `${where}: ${label} is unresolved (${resolution.reason ?? 'unknown'})`);
   } else if (resolution.uncertain === true) {
-    b.uncertain(path, `${where}: ${label} depends on a config that cannot be read`);
+    b.uncertain(
+      path,
+      resolution.reason === undefined
+        ? `${where}: ${label} depends on a config that cannot be read`
+        : `${where}: ${label} is uncertain (${resolution.reason})`,
+    );
   }
   const name = resolution.packageName;
   if (name === undefined) {
