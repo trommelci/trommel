@@ -556,8 +556,9 @@ describe('static selection soundness (property)', () => {
         for (const target of resolution.targets.filter((t) => !queue.includes(t))) {
           queue.push(target);
         }
-        if (resolution.packageName !== undefined) {
-          const location = npm !== null ? npm.locate(resolution.packageName, path.slice(0, Math.max(0, path.lastIndexOf('/')))) : null;
+        const names = resolution.packageNames ?? (resolution.packageName === undefined ? [] : [resolution.packageName]);
+        for (const name of names) {
+          const location = npm !== null ? npm.locate(name, path.slice(0, Math.max(0, path.lastIndexOf('/')))) : null;
           if (location !== null) {
             pkg(location);
           } else if (lock.kind === 'unparseable') {
