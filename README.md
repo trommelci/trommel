@@ -15,7 +15,7 @@ Anything Trommel cannot resolve or verify is never dropped silently. **Uncertain
 - **Uncertain files (`u:` nodes):** non-literal imports (`import(expr)`, computed `new URL(expr, import.meta.url)`), unresolved specifiers, lexer diagnostics, or unreadable configs mark a file with a `u:` node that is seeded in every plan, so any test reaching it runs.
 - **Resolution probes (`r:`, `c:`, `d:`, absent `⊥`):** missing paths that module resolution probed and directory listings are part of the graph, so adding a shadowing file (`util.ts` next to `util.js`) invalidates the hub or listing node.
 - **Package escalations (`L1`):** a changed non-ignored file outside the graph — or a changed node that no test in the map reaches — escalates to every node in its owning workspace package (or the repository root), following dependencies across packages.
-- **Run-all escalations and fallbacks (`L3`):** changing `trommel.config.json`, switching or failing to parse a lockfile, encountering non-UTF-8 paths, or reading a missing, corrupt, or engine-mismatched map causes Trommel to plan every test and exit `0` so CI is never blocked.
+- **Run-all escalations and fallbacks (`L3`):** changing `trommel.config.json`, switching lockfiles or changing one that Trommel cannot parse, encountering non-UTF-8 paths, or reading a missing, corrupt, or engine-mismatched map causes Trommel to plan every test and exit `0` so CI is never blocked.
 
 ```mermaid
 flowchart LR
@@ -191,7 +191,7 @@ On Windows 11 with Node `v26.4.0`, `npm test` runs all 61 test files (`1,275 pas
 node packages/cli/src/main.ts graph --out .trommel/map/map.smap
 ```
 
-Observed output (written to stderr):
+Observed output at commit `dbcdec7` (written to stderr; the counts grow with the repository):
 
 ```text
 trommel graph: 363 files, 197 lexed; 605 nodes, 1610 edges; 61 tests, 22 uncertain files; 56103 bytes of SMAP in 280 ms
@@ -353,7 +353,7 @@ To continue implementation work, start with [HANDOFF.md](HANDOFF.md).
 | [docs/smap-format.md](docs/smap-format.md) | Normative byte specification for the SMAP v0 binary container, snapshot layer, and static layer |
 | [docs/threat-model.md](docs/threat-model.md) | Security model (tenancy, auth, trust lanes, privacy) and the adversarial review |
 | [docs/roadmap.md](docs/roadmap.md) | 10 milestones with their scope and exit criteria, M1's first steps, walking skeleton, cut list, pivot plan |
-| [docs/adr/](docs/adr/README.md) | 21 architecture decision records, corrected in place during the 2026-11-13–15 review and M1 updates |
+| [docs/adr/](docs/adr/README.md) | 21 architecture decision records; ten of them were corrected in place between 2026-11-13 and 2026-11-15, as the index lists |
 | [docs/research/2026-11-foundation-review.md](docs/research/2026-11-foundation-review.md) | The 2026-11-13 review of the design and the M1 code: findings with evidence, the ADR corrections, and recommendations |
 | [tools/golden/README.md](tools/golden/README.md) | Golden-graph checker comparing Trommel maps against TypeScript 6.0.3 across 6 pinned OSS repositories |
 | [bench/TARGETS.md](bench/TARGETS.md) | Pre-registered benchmark targets (T1–T8) and the K1 kill criterion |
