@@ -1,8 +1,9 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
+import { canonicalJson } from '../../src/canonical-json.ts';
 import { parseNpmLockfile, type NpmLockfile } from '../../src/lockfile/npm.ts';
-import { fileHash, isLexed, readLockfile, type StaticInput } from '../../src/graph/static.ts';
+import { fileHash, isLexed, readLockfile, sha256, type StaticInput } from '../../src/graph/static.ts';
 import { dialectOf, lexImportsFromBytes } from '../../src/lex/ts.ts';
 import { matchGlobs } from '../../src/resolve/glob.ts';
 import { Resolver } from '../../src/resolve/resolver.ts';
@@ -11,6 +12,8 @@ import { selectStatic, type HeadState, type PlanRules, type Selection } from '..
 import { decodeSmap, encodeSmap } from '../../src/smap/smap.ts';
 import { fakeRepo, type FakeRepo } from '../graph/fake-repo.ts';
 import { headOf, isTest, mapOf, materialize, PATHS, randomRepo, type Files } from './repos.ts';
+
+const globNode = (patterns: readonly string[]) => `g:glob:${sha256(canonicalJson(patterns))}`;
 
 function plan(base: Files, head: Files, rules: PlanRules = {}, mapOptions: Partial<StaticInput> = {}, headOptions: Partial<HeadState> = {}): Selection {
   return selectStatic(mapOf(fakeRepo(base), mapOptions), headOf(fakeRepo(head), headOptions), rules);
@@ -159,8 +162,42 @@ describe('selectStatic', () => {
   it('selects importers of a glob when a new file matches it', () => {
     const base = { ...BASE, 'src/a.ts': "import.meta.glob('./pages/*.ts');\n", 'src/pages/x.ts': '' };
     const selection = plan(base, { ...base, 'src/pages/y.ts': '' });
-    expect(selection.changed).toContain('g:glob:src/pages/*.ts');
+    expect(selection.changed).toContain(globNode(['src/pages/*.ts']));
     expect(selected(selection)).toEqual(['test/a.test.ts']);
+  });
+
+  it.each([
+    ['array first lexically', 'src/a.ts', 'src/c.ts'],
+    ['bar first lexically', 'src/c.ts', 'src/a.ts'],
+  ] as const)('selects the multi-pattern glob test without collision when another glob holds "|" (%s, L2 probe 9)', (_order, multiFile, barFile) => {
+    const multiMod = multiFile.replace('src/', '').replace('.ts', '');
+    const barMod = barFile.replace('src/', '').replace('.ts', '');
+    const base: Files = {
+      ...BASE,
+      [multiFile]: "import.meta.glob(['./p/*.ts', './q/*.ts']);\n",
+      [barFile]: "import.meta.glob('./p/*.ts|src/q/*.ts');\n",
+      'test/a.test.ts': `import '../src/${multiMod}';\n`,
+      'test/c.test.ts': `import '../src/${barMod}';\n`,
+    };
+    const selection = plan(base, { ...base, 'src/p/a.ts': 'export const a = 1;\n' });
+    expect(selection.changed).toEqual([globNode(['src/p/*.ts', 'src/q/*.ts'])]);
+    expect(selected(selection)).toEqual(['test/a.test.ts']);
+  });
+
+  it('still shares one g:glob node between identical pattern lists and selects every importer', () => {
+    const base: Files = {
+      ...BASE,
+      'src/a.ts': "import.meta.glob('./pages/*.ts');\n",
+      'src/sub/c.ts': "import.meta.glob('../pages/*.ts');\n",
+      'src/pages/x.ts': '',
+      'test/a.test.ts': "import '../src/a';\n",
+      'test/c.test.ts': "import '../src/sub/c';\n",
+    };
+    const key = globNode(['src/pages/*.ts']);
+    expect(Object.keys(mapOf(fakeRepo(base)).globs)).toEqual([key]);
+    const selection = plan(base, { ...base, 'src/pages/y.ts': '' });
+    expect(selection.changed).toEqual([key]);
+    expect(selected(selection)).toEqual(['test/a.test.ts', 'test/c.test.ts']);
   });
 
   describe('a directory named by new URL(…, import.meta.url)', () => {
@@ -179,7 +216,7 @@ describe('selectStatic', () => {
 
     it('selects its importers when a file appears below it, which needs no escalation', () => {
       const selection = plan(base, { ...base, 'src/data/z.json': '1' });
-      expect(selection.changed).toContain('g:glob:src/data/**');
+      expect(selection.changed).toContain(globNode(['src/data/**']));
       expect(selection.escalations).toEqual([]);
       expect(selected(selection)).toEqual(['test/a.test.ts']);
     });
@@ -276,7 +313,7 @@ describe('selectStatic', () => {
     it('treats a glob that no test reaches as an unmapped input of the root, since its matches can lie anywhere', () => {
       const base = { ...BASE, 'scripts/gen.ts': "import.meta.glob('./templates/*.ts');\n" };
       const selection = plan(base, { ...base, 'scripts/templates/b.ts': '' });
-      expect(selection.escalations).toEqual([{ level: 'L1', scope: '', cause: 'g:glob:scripts/templates/*.ts changed and no test reaches it' }]);
+      expect(selection.escalations).toEqual([{ level: 'L1', scope: '', cause: `${globNode(['scripts/templates/*.ts'])} changed and no test reaches it` }]);
     });
 
     it('lets inputs.ignore cover unreached nodes and files outside the graph, and lists what it ignored', () => {
