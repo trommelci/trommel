@@ -37,8 +37,9 @@ export const MAP_VERSION = 1;
  * `trommel-static-2` has no `e:` nodes: a plan no longer compares the environment (DECISIONS 28).
  * `trommel-static-3` has resolution hubs, whose hashes a plan recomputes (DECISIONS 32).
  * `trommel-static-4` reads pnpm and yarn lockfiles, whose maps have new `p:` nodes (DECISIONS 37).
+ * `trommel-static-5` keys `g:glob:` nodes by the SHA-256 of canonical JSON of their pattern lists (L2).
  */
-export const ENGINE = 'trommel-static-4';
+export const ENGINE = 'trommel-static-5';
 
 const MODULE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 /** `.d.ts`, `.d.mts`, `.d.cts` and arbitrary-extension declarations such as `.d.css.ts`. */
