@@ -24,7 +24,7 @@
     "edges": {
       "declared": 163,
       "dynamic": 0,
-      "static": 12879
+      "static": 13380
     },
     "files": 1343,
     "lexed": 722,
@@ -34,7 +34,7 @@
       "f": 1096,
       "g": 2,
       "p": 1509,
-      "r": 624,
+      "r": 628,
       "u": 20
     },
     "tests": 154,
@@ -44,9 +44,9 @@
   "engine": "trommel-static-5",
   "goldenTree": "b6b6f0edb8412e501608035dc71a706ec7d938bf",
   "map": {
-    "jsonSha256": "297d79702f9176a98c37cbf203d1125a8a875eb8c6b410511ef9fb42e4fa45c3",
-    "smapLength": 225571,
-    "smapSha256": "a9c6d1356405029d61119fdaa13428c3088be24a65ae1da6fea82d6be7f3a3ab"
+    "jsonSha256": "0afcad050575a837bdbb62a3a581a7e20659f660bafcc000555a68257fec4cf9",
+    "smapLength": 226856,
+    "smapSha256": "cf598bcaff65d17dc80f3d1224d083d7302301376b6dccfea506265f18f760c7"
   },
   "patterns": {
     "createRequireSites": 0,
@@ -143,23 +143,23 @@
       1
     ],
     [
+      "f:excalidraw-app/collab/Portal.tsx",
+      "p:npm:excalidraw-app/node_modules/react",
+      1
+    ],
+    [
       "f:excalidraw-app/components/AppSidebar.tsx",
       "f:packages/excalidraw/index.tsx",
       1
     ],
     [
+      "f:excalidraw-app/tests/LanguageList.test.tsx",
+      "r:react/jsx-dev-runtime",
+      1
+    ],
+    [
       "f:excalidraw-app/vite.config.mts",
       "p:npm:excalidraw-app/node_modules/vite-plugin-sitemap",
-      1
-    ],
-    [
-      "f:packages/element/src/shape.ts",
-      "p:yarn:perfect-freehand@*",
-      1
-    ],
-    [
-      "f:packages/element/src/stickyNote.ts",
-      "g:workspaces",
       1
     ],
     [
@@ -238,6 +238,11 @@
       1
     ],
     [
+      "f:packages/excalidraw/components/ColorPicker/PickerHeading.tsx",
+      "d:packages/excalidraw/__mocks__",
+      1
+    ],
+    [
       "f:packages/excalidraw/components/CursorHint.tsx",
       "f:pnpm-workspace.yaml",
       1
@@ -245,6 +250,11 @@
     [
       "f:packages/excalidraw/components/DefaultSidebar.test.tsx",
       "d:packages/excalidraw/__mocks__",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/DefaultSidebar.tsx",
+      "p:yarn:react@*",
       1
     ],
     [
@@ -258,8 +268,8 @@
       1
     ],
     [
-      "f:packages/excalidraw/components/FontPicker/FontPickerList.tsx",
-      "r:packages/excalidraw/components/dropdownMenu/DropdownMenuGroup",
+      "f:packages/excalidraw/components/LibraryMenuBrowseButton.tsx",
+      "d:packages/excalidraw/__mocks__",
       1
     ],
     [
@@ -278,11 +288,6 @@
       1
     ],
     [
-      "f:packages/excalidraw/components/ScrollableList.tsx",
-      "d:packages/excalidraw/__mocks__",
-      1
-    ],
-    [
       "f:packages/excalidraw/components/SearchMenu.tsx",
       "p:yarn:react@*",
       1
@@ -295,11 +300,6 @@
     [
       "f:packages/excalidraw/components/TTDDialog/TTDDialog.tsx",
       "d:packages/excalidraw/__mocks__/@excalidraw",
-      1
-    ],
-    [
-      "f:packages/excalidraw/components/TTDDialog/mermaid-lang-lite.ts",
-      "p:npm:packages/excalidraw/node_modules/@codemirror/language",
       1
     ],
     [
@@ -330,6 +330,11 @@
     [
       "f:packages/excalidraw/components/main-menu/MainMenu.tsx",
       "r:packages/excalidraw/i18n",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/welcome-screen/WelcomeScreen.Hints.tsx",
+      "g:workspaces",
       1
     ],
     [
@@ -380,11 +385,6 @@
     [
       "f:packages/excalidraw/tests/minimap.test.tsx",
       "g:workspaces",
-      1
-    ],
-    [
-      "f:packages/excalidraw/tests/queries/dom.ts",
-      "d:packages/excalidraw/__mocks__",
       1
     ],
     [
