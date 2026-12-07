@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 382" role="img" aria-labelledby="title desc">
+  <title id="title">Why uncertainty always runs the test</title>
+  <desc id="desc">Two cases where uncertainty forces tests to run: Case 1 shows an uncertain node (u:) from a non-literal import seeding every test that reaches it even with zero file edits; Case 2 shows a modified file outside the static graph triggering an L1 escalation to its owning package.</desc>
+  <style>
+    .bg { fill: #0f172a; stroke: #30363d; stroke-width: 1.5; }
+    .panel { fill: #111827; stroke: #273244; stroke-width: 1.25; }
+    .title { font: 600 15px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f8fafc; }
+    .sub { font: 400 11.5px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #94a3b8; }
+    .sec-hdr { font: 700 10.5px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #e2e8f0; letter-spacing: 0.04em; }
+    .sec-sub { font: 400 11px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #94a3b8; }
+    .mono { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #f1f5f9; }
+    .mono-muted { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #94a3b8; }
+    .note { font: 400 10.5px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #94a3b8; }
+    .footer-txt { font: 400 11px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #cbd5e1; }
+    .footer-bold { font: 600 11px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f8fafc; }
+
+    .node-base { fill: #1e293b; stroke: #334155; stroke-width: 1.5; }
+    .node-muted { fill: #0f172a; stroke: #273244; stroke-width: 1.5; stroke-dasharray: 4 3; }
+
+    .edge-bg { fill: none; stroke: #273449; stroke-width: 2; stroke-linecap: round; }
+    .edge-rose {
+      fill: none; stroke: #fb7185; stroke-width: 2.5; stroke-linecap: round;
+      stroke-dasharray: 90; stroke-dashoffset: 0; opacity: 1;
+      animation: draw-rose 8s ease-in-out infinite;
+    }
+    .edge-amber {
+      fill: none; stroke: #f59e0b; stroke-width: 2.5; stroke-linecap: round;
+      stroke-dasharray: 90; stroke-dashoffset: 0; opacity: 1;
+      animation: draw-amber 8s ease-in-out infinite;
+    }
+    .arrow-rose { fill: #fb7185; opacity: 1; animation: vis-step2 8s linear infinite; }
+    .arrow-amber { fill: #f59e0b; opacity: 1; animation: vis-step2 8s linear infinite; }
+
+    .box-rose { fill: #311020; stroke: #fb7185; stroke-width: 2; opacity: 1; animation: vis-step1 8s ease-in-out infinite; }
+    .box-amber { fill: #2b1d0e; stroke: #f59e0b; stroke-width: 2; opacity: 1; animation: vis-step1 8s ease-in-out infinite; }
+    .box-run-rose { fill: #311020; stroke: #fb7185; stroke-width: 2; opacity: 1; animation: vis-step3 8s ease-in-out infinite; }
+    .box-run-amber { fill: #2b1d0e; stroke: #f59e0b; stroke-width: 2; opacity: 1; animation: vis-step3 8s ease-in-out infinite; }
+
+    .badge-step3 { opacity: 1; animation: vis-step3 8s ease-in-out infinite; }
+    .pill-rose { fill: #fb7185; }
+    .pill-amber { fill: #f59e0b; }
+    .pill-slate { fill: #334155; }
+    .pill-txt-dark { font: 700 9.5px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #0f172a; letter-spacing: 0.03em; }
+    .pill-txt-light { font: 600 9.5px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #cbd5e1; letter-spacing: 0.03em; }
+
+    @keyframes vis-step1 {
+      0%, 10% { opacity: 0; }
+      20%, 90% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+    @keyframes draw-rose {
+      0%, 22% { stroke-dashoffset: 90; opacity: 0; }
+      24% { opacity: 1; }
+      44%, 90% { stroke-dashoffset: 0; opacity: 1; }
+      97%, 100% { stroke-dashoffset: 0; opacity: 0; }
+    }
+    @keyframes draw-amber {
+      0%, 22% { stroke-dashoffset: 90; opacity: 0; }
+      24% { opacity: 1; }
+      44%, 90% { stroke-dashoffset: 0; opacity: 1; }
+      97%, 100% { stroke-dashoffset: 0; opacity: 0; }
+    }
+    @keyframes vis-step2 {
+      0%, 40% { opacity: 0; }
+      46%, 90% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+    @keyframes vis-step3 {
+      0%, 46% { opacity: 0; }
+      58%, 90% { opacity: 1; }
+      97%, 100% { opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .edge-rose, .edge-amber, .arrow-rose, .arrow-amber,
+      .box-rose, .box-amber, .box-run-rose, .box-run-amber, .badge-step3 {
+        animation: none !important;
+      }
+      .edge-rose, .edge-amber { stroke-dashoffset: 0 !important; opacity: 1 !important; }
+      .arrow-rose, .arrow-amber, .box-rose, .box-amber,
+      .box-run-rose, .box-run-amber, .badge-step3 { opacity: 1 !important; }
+    }
+  </style>
+
+  <rect class="bg" x="1" y="1" width="818" height="380" rx="12" />
+
+  <text class="title" x="24" y="30">Uncertainty means the test runs</text>
+  <text class="sub" x="24" y="49">Unresolvable imports and unmapped files become explicit graph seeds or package escalations — never silent skips</text>
+
+  <!-- Panel A: Uncertain node u: -->
+  <rect class="panel" x="20" y="64" width="780" height="118" rx="10" />
+  <text class="sec-hdr" x="36" y="84">1. UNCERTAIN NODE (u:)</text>
+  <text class="sec-sub" x="200" y="84">Non-literal or unresolved imports seed every plan, even when 0 files changed (Δ = ∅)</text>
+
+  <path class="edge-bg" d="M 264 134 L 312 134" />
+  <path class="edge-bg" d="M 512 134 L 558 134" />
+  <path class="edge-rose" d="M 264 134 L 306 134" />
+  <polygon class="arrow-rose" points="304,130 312,134 304,138" />
+  <path class="edge-rose" d="M 512 134 L 552 134" />
+  <polygon class="arrow-rose" points="550,130 558,134 550,138" />
+
+  <!-- Panel A Left -->
+  <rect class="node-base" x="36" y="102" width="228" height="64" rx="8" />
+  <text class="mono" x="48" y="122">new URL(expr, import.meta.url)</text>
+  <text class="note" x="48" y="139">computed path in pnpm.test.ts</text>
+  <text class="note" x="48" y="155">0 files modified in commit</text>
+
+  <!-- Panel A Mid -->
+  <rect class="node-base" x="312" y="106" width="200" height="56" rx="8" />
+  <rect class="box-rose" x="312" y="106" width="200" height="56" rx="8" />
+  <text class="mono" x="324" y="126">u:…/lockfile/pnpm.test.ts</text>
+  <rect class="pill-rose" x="324" y="136" width="96" height="15" rx="4" />
+  <text class="pill-txt-dark" x="330" y="147">ALWAYS SEEDED</text>
+
+  <!-- Panel A Right -->
+  <rect class="node-base" x="558" y="102" width="226" height="64" rx="8" />
+  <rect class="box-run-rose" x="558" y="102" width="226" height="64" rx="8" />
+  <text class="mono" x="570" y="122">…/lockfile/pnpm.test.ts</text>
+  <g class="badge-step3">
+    <rect class="pill-rose" x="570" y="136" width="90" height="15" rx="4" />
+    <text class="pill-txt-dark" x="576" y="147">RUN · u: SEED</text>
+  </g>
+
+  <!-- Panel B: Unmapped input L1 -->
+  <rect class="panel" x="20" y="194" width="780" height="142" rx="10" />
+  <text class="sec-hdr" x="36" y="214">2. UNMAPPED INPUT ESCALATION (L1)</text>
+  <text class="sec-sub" x="266" y="214">Changed non-ignored file outside graph edges escalates its owning package (commit 510e8eb)</text>
+
+  <path class="edge-bg" d="M 264 268 L 312 268" />
+  <path class="edge-bg" d="M 512 256 C 534 256, 534 248, 552 248" />
+  <path class="edge-amber" d="M 264 268 L 306 268" />
+  <polygon class="arrow-amber" points="304,264 312,268 304,272" />
+  <path class="edge-amber" d="M 512 256 C 534 256, 534 248, 552 248" />
+  <polygon class="arrow-amber" points="550,244 558,248 550,252" />
+
+  <!-- Panel B Left -->
+  <rect class="node-base" x="36" y="236" width="228" height="64" rx="8" />
+  <rect class="box-amber" x="36" y="236" width="228" height="64" rx="8" />
+  <text class="mono" x="48" y="256">tools/golden/…/summary.json</text>
+  <text class="note" x="48" y="273">modified; not a graph node</text>
+  <text class="note" x="48" y="289">not matched by inputs.ignore</text>
+
+  <!-- Panel B Mid -->
+  <rect class="node-base" x="312" y="240" width="200" height="56" rx="8" />
+  <rect class="box-amber" x="312" y="240" width="200" height="56" rx="8" />
+  <text class="mono" x="324" y="260">package: tools/golden</text>
+  <rect class="pill-amber" x="324" y="270" width="94" height="15" rx="4" />
+  <text class="pill-txt-dark" x="330" y="281">L1 ESCALATION</text>
+
+  <!-- Panel B Right Top -->
+  <rect class="node-base" x="558" y="226" width="226" height="44" rx="8" />
+  <rect class="box-run-amber" x="558" y="226" width="226" height="44" rx="8" />
+  <text class="mono" x="570" y="243">tools/golden/test/*.test.ts</text>
+  <g class="badge-step3">
+    <rect class="pill-amber" x="570" y="250" width="92" height="14" rx="4" />
+    <text class="pill-txt-dark" x="576" y="260">RUN · L1 SCOPE</text>
+  </g>
+
+  <!-- Panel B Right Bottom -->
+  <rect class="node-muted" x="558" y="278" width="226" height="44" rx="8" />
+  <text class="mono-muted" x="570" y="295">packages/cli/test/*.test.ts</text>
+  <rect class="pill-slate" x="570" y="302" width="106" height="14" rx="4" />
+  <text class="pill-txt-light" x="576" y="312">OUTSIDE PACKAGE</text>
+
+  <!-- Footer -->
+  <text class="footer-txt" x="24" y="362">
+    <tspan class="footer-bold">Also escalates to L3 (run all):</tspan> changed config, unparseable/switched lockfile, or missing/invalid map (exits 0 so CI never blocks).
+  </text>
+</svg>
