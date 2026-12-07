@@ -676,7 +676,8 @@ describe('regex state after postfix !, }, and ASI end-to-end (F8, D8)', () => {
     );
     expect(edgesFrom(map, 'f:test/bang.test.ts')['f:src/secret.ts']).toBe(STATIC);
     expect(edgesFrom(map, 'f:test/bang.test.ts')['f:packages/secret/index.ts']).toBe(STATIC);
-    expect(map.uncertain['u:test/bang.test.ts']).toBeUndefined();
+    // No regex-state cause; with no lockfile the workspace import is uncertain (DECISIONS 46).
+    expect(map.uncertain['u:test/bang.test.ts']).toEqual(['line 3: secret-pkg: there is no lockfile']);
     expect(map.uncertain['u:test/brace-bare.test.js']).toEqual(['line 1: lexer ambiguous-slash']);
     expect(edgesFrom(map, 'f:test/asi.test.ts')['f:src/asi.ts']).toBe(STATIC);
     expect(map.uncertain['u:test/asi.test.ts']).toEqual(['line 2: lexer ambiguous-slash']);
@@ -738,7 +739,8 @@ describe('package scope fixes (X1, F4, F5, F9)', () => {
     );
     expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['f:packages/app/src/mock.ts']).toBe(STATIC);
     expect(edgesFrom(map, 'f:packages/app/test/tilde.test.ts')['f:packages/app/src/util.ts']).toBe(STATIC);
-    expect(map.uncertain).toEqual({});
+    // With no lockfile a workspace import is uncertain: a nearer copy could shadow it (DECISIONS 46).
+    expect(map.uncertain).toEqual({ 'u:packages/app/test/app.test.ts': ['line 1: @acme/lib: there is no lockfile'] });
   });
 
   it('F9: links every package named by a package.json imports key and flags missing ones', () => {
@@ -827,7 +829,8 @@ describe('symlinks and root index in buildStaticMap (F6, F7, F13)', () => {
         'packages/app/test/app.test.ts': "import { v } from '@acme/lib';\n",
       }),
     );
-    expect(map.uncertain).toEqual({});
+    // With no lockfile a workspace import is uncertain: a nearer copy could shadow it (DECISIONS 46).
+    expect(map.uncertain).toEqual({ 'u:packages/app/test/app.test.ts': ['line 1: @acme/lib: there is no lockfile'] });
     expect(edgesFrom(map, 'c:packages/app/test')['f:tsconfig.base.json']).toBe(STATIC);
     expect(edgesFrom(map, 'c:packages/app/test')['f:packages/app/tsconfig.json']).toBe(STATIC);
     expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['f:packages/app/src/local-lib.ts']).toBe(STATIC);
@@ -1175,6 +1178,19 @@ describe('a workspace package shadowed by an installed copy (M6, probe 6)', () =
       }),
     );
     expect(map.uncertain['u:src/a.ts']).toEqual(['line 1: lib/internal is unresolved (not exported)']);
+    expect(edgesFrom(map, 'f:src/a.ts')['p:npm:node_modules/lib']).toBe(STATIC);
+  });
+
+  it('a workspace import that finds no file is unresolved, not external', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","workspaces":["packages/*"]}\n',
+        'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'node_modules/lib': { resolved: 'packages/lib', link: true } } }),
+        'packages/lib/package.json': '{"name":"lib","main":"missing.js"}\n',
+        'src/a.ts': "import 'lib';\n",
+      }),
+    );
+    expect(map.uncertain['u:src/a.ts']).toEqual(['line 1: lib is unresolved (not found)']);
     expect(edgesFrom(map, 'f:src/a.ts')['p:npm:node_modules/lib']).toBe(STATIC);
   });
 });

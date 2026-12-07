@@ -38,8 +38,10 @@ export const MAP_VERSION = 1;
  * `trommel-static-3` has resolution hubs, whose hashes a plan recomputes (DECISIONS 32).
  * `trommel-static-4` reads pnpm and yarn lockfiles, whose maps have new `p:` nodes (DECISIONS 37).
  * `trommel-static-5` keys `g:glob:` nodes by the SHA-256 of canonical JSON of their pattern lists (L2).
+ * `trommel-static-6` gives a bare import of a workspace package the edge of the lockfile's lookup
+ * too, since a nearer installed copy can shadow the member (DECISIONS 46).
  */
-export const ENGINE = 'trommel-static-5';
+export const ENGINE = 'trommel-static-6';
 
 const MODULE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 /** `.d.ts`, `.d.mts`, `.d.cts` and arbitrary-extension declarations such as `.d.css.ts`. */
@@ -489,7 +491,8 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
   if (names.length === 0) {
     return;
   }
-  // A bare specifier may load from node_modules even when tsconfig paths also found a file.
+  // A bare specifier may load from node_modules even when tsconfig paths also found a file, or a
+  // workspace package of that name: a nearer installed copy can shadow its link (M6, probe 6).
   const onlyPackage = resolution.kind === 'external';
   if (lockfile.kind === 'parsed') {
     const lock = lockfile.lockfile;
@@ -516,7 +519,8 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
     for (const lock of lockfile.paths) {
       b.edge(from, b.file(lock), STATIC);
     }
-  } else if (onlyPackage) {
+  } else if (onlyPackage || resolution.workspace !== undefined) {
+    // With no lockfile, which copy of a workspace name is nearest is unknowable (M6, probe 6).
     for (const name of names) {
       b.uncertain(path, `${where}: ${name}: there is no lockfile`);
     }

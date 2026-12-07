@@ -92,6 +92,13 @@ export interface Resolution {
   readonly packageName?: string;
   /** Every npm package the specifier may load from node_modules (e.g. multi-target `imports`), sorted. */
   readonly packageNames?: readonly string[];
+  /**
+   * The workspace package a bare specifier named, by its directory ('' for the root). Its files are
+   * among the targets, and `packageNames` holds its name too: a nearer installed copy can shadow the
+   * member's link for this importer, so the builder also adds the edge of the lockfile's lookup (M6,
+   * probe 6).
+   */
+  readonly workspace?: string;
   /** Why the import is unresolved. */
   readonly reason?: string;
   /** Inputs the resolver could not read (an unparseable config): the result may be incomplete. */
@@ -156,6 +163,7 @@ class Evidence {
   readonly hubs = new Set<string>();
   readonly fromHubs = { targets: new Set<string>(), absent: new Set<string>(), dirs: new Set<string>(), configs: new Set<string>() };
   readonly packageNames = new Set<string>();
+  workspace: string | undefined;
   reason: string | undefined;
   uncertain = false;
 
@@ -549,8 +557,14 @@ export class Resolver {
     if (workspaces.uncertain) {
       ev.uncertain = true;
     }
+    ev.packageNames.add(name);
     const dir = workspaces.byName.get(name);
     if (dir !== undefined) {
+      // The member's files, through its link or a self-reference. The name also goes through
+      // node_modules, where a nearer installed copy can shadow that link (M6, probe 6), so it keeps
+      // its package name. The root is claimed for every importer, a superset: Node self-references
+      // only inside its package scope, and elsewhere loads it only where some workspace links it.
+      ev.workspace = dir;
       this.packageJson(dir, ev);
       this.resolvePackage(dir, subpath, ev);
       if (kind === 'mock' || kind === 'actual') {
@@ -558,7 +572,6 @@ export class Resolver {
       }
       return;
     }
-    ev.packageNames.add(name);
     this.rootMocks(name, from, ev);
   }
 
@@ -1255,13 +1268,14 @@ function finish(ev: Evidence, isGlob: boolean): Resolution {
   const configs = [...ev.configs].sort(compareStrings);
   const packageNames = [...ev.packageNames].sort(compareStrings);
   const packageName = packageNames[0];
+  // A workspace import that finds no file is unresolved, never external: its member's files decide.
   const kind: ResolutionKind = isGlob
     ? ev.reason === undefined
       ? 'file'
       : 'unresolved'
     : targets.length > 0
       ? 'file'
-      : packageName !== undefined && ev.reason === undefined
+      : packageName !== undefined && ev.workspace === undefined && ev.reason === undefined
         ? 'external'
         : 'unresolved';
   return {
@@ -1272,6 +1286,7 @@ function finish(ev: Evidence, isGlob: boolean): Resolution {
     configs,
     globs: [...ev.globs].sort(([a], [b]) => compareStrings(a, b)).map(([key, glob]) => ({ key, ...glob })),
     ...(packageName === undefined ? {} : { packageName, packageNames }),
+    ...(ev.workspace === undefined ? {} : { workspace: ev.workspace }),
     ...(kind === 'unresolved' ? { reason: ev.reason ?? 'not found' } : ev.uncertain && ev.reason !== undefined ? { reason: ev.reason } : {}),
     ...(ev.uncertain ? { uncertain: true as const } : {}),
     hubs: [...ev.hubs].sort(compareStrings),

@@ -56,7 +56,7 @@ header
   format    u16       0
   hash      u8        1 = sha1, 2 = sha256
   reserved  u8        0
-  engine    str       the static engine id, such as "trommel-static-5"
+  engine    str       the static engine id, such as "trommel-static-6"
   count     u16       number of sections
 section table, 16 bytes per section
   tag       4 bytes   ASCII, each A-Z or 0-9
@@ -247,7 +247,7 @@ Each failure makes the file invalid.
 The map, as the canonical JSON model has it:
 
 ```
-objectFormat  sha1          engine   trommel-static-5
+objectFormat  sha1          engine   trommel-static-6
 rootTree      aa × 20       config   none        undecodable  0
 lockfile      npm, package-lock.json
 snapshot      100644  11 × 20  a.test.ts
@@ -264,7 +264,7 @@ tests         a.test.ts
 uncertain     u:a.ts: "line 1: lexer E"
 ```
 
-The file is 460 bytes. Its SHA-256 is `3373998fda8b7fa4f5dd2c8dfc5fa864cf63e9ce053ee65b2b1fc8e9d75ec4d4`.
+The file is 460 bytes. Its SHA-256 is `e44284827c8174860476d2152fdeeb26f222746e1aad106afec6fa368d2e4931`.
 
 ```
 offset  bytes                                              meaning
@@ -274,7 +274,7 @@ header
      8  00 00                                              format 0
     10  01                                                 sha1
     11  00                                                 reserved
-    12  10 "trommel-static-5"                              engine: 16 bytes of text
+    12  10 "trommel-static-6"                              engine: 16 bytes of text
     29  08 00                                              8 sections
 
 section table            tag     layer flags version  offset       length
@@ -334,8 +334,8 @@ UNCT
    411  01  0f "line 1: lexer E"                           node 5: 1 cause, 15 bytes
 
 trailer
-   428  5c 10 35 28 d8 1b 71 54 58 1a 36 ad f5 3d 30 61
-        c2 8d a8 a5 ae 7c 9a 53 84 a8 13 f6 07 c0 5e 25    SHA-256 of bytes 0 to 427
+   428  09 32 9d e3 31 21 68 e5 44 d6 2d f1 13 bd ca 7e
+        57 07 f9 1d 81 89 2e 30 ae b9 f3 3f 0a 13 96 04    SHA-256 of bytes 0 to 427
 ```
 
 Its layer addresses are `38f18a7d6a2595be651d1daf28fea5272f2bf23028500a371f5d8132b7c33672` (snapshot) and `53ec635a3705a63f10ab8c00fa8d39d8faea93e9ca23fa882db9b949d91d0066` (static).
