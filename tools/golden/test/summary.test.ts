@@ -123,6 +123,9 @@ describe('causeClass', () => {
     ['line 3: ./x.ts is unresolved (x) is unresolved (not found)', '<name> is unresolved (not found)'],
     ['line 6: ~/config depends on a config that cannot be read', '<name> depends on a config that cannot be read'],
     ['line 8: react: there is no lockfile', '<name>: there is no lockfile'],
+    // A bare import below a nested project's lockfile (DECISIONS 47): one class per project.
+    ['line 2: lodash: dev-docs has its own lockfile', '<name>: dev-docs has its own lockfile'],
+    ['line 1: a: b: scripts/release has its own lockfile', '<name>: scripts/release has its own lockfile'],
   ])('%s', (reason, expected) => {
     expect(causeClass(reason)).toBe(expected);
   });

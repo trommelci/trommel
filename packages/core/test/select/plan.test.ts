@@ -783,3 +783,31 @@ describe('glob dialect selection', () => {
     expect(onNewX).toEqual(['test/base.test.ts', 'test/negclass.test.ts', 'test/nested.test.ts']);
   });
 });
+
+// HANDOFF §8 item 8, DECISIONS 47: what a bump of a nested project's own lockfile reaches.
+describe('a nested project lockfile', () => {
+  const NESTED: Files = {
+    ...BASE,
+    'scripts/release/package.json': '{"private":true}',
+    'scripts/release/yarn.lock': 'lodash@4:\n  version "4.0.0"\n',
+    'scripts/release/run.js': "import _ from 'lodash';\n",
+    'test/release.test.ts': "import '../scripts/release/run.js';\n",
+  };
+
+  it("runs a test that reaches a bare import below it on every plan, and a bump of it escalates nothing", () => {
+    const bumped = { ...NESTED, 'scripts/release/yarn.lock': 'lodash@4:\n  version "4.1.0"\n' };
+    const selection = plan(NESTED, bumped);
+    expect(selection.changed).toEqual(['f:scripts/release/yarn.lock']);
+    // A test reaches the nested lockfile through run.js, so its change is no unmapped input of the root.
+    expect(selection.escalations).toEqual([]);
+    expect(selected(selection)).toEqual(['test/release.test.ts']);
+    // Uncertain, so it runs with nothing changed too, while the root lockfile's lodash is the other copy.
+    expect(selected(plan(NESTED, NESTED))).toEqual(['test/release.test.ts']);
+  });
+
+  it('a bump of the root lockfile still selects the root project only through the root lockfile', () => {
+    const selection = plan(NESTED, { ...NESTED, 'package-lock.json': LOCK('sha512-2') });
+    expect(selected(selection)).toEqual(['test/c.test.ts', 'test/release.test.ts']);
+    expect(selection.affected.find((a) => a.test === 'test/c.test.ts')!.path.at(-1)).toBe('p:npm:node_modules/lodash');
+  });
+});
