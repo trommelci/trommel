@@ -465,3 +465,163 @@ describe('fileConfigs', () => {
     });
   });
 });
+
+describe('import.meta.glob dialect normalization', () => {
+  const glob = (files: Record<string, string>, from: string, patterns: readonly string[] | null, base?: string) =>
+    new Resolver(new MemoryVfs(files)).resolve({ from, specifier: null, kind: 'glob', patterns, ...(base === undefined ? {} : { base }) });
+
+  it('resolves a leading-slash base against the importer package root, including "/"', () => {
+    const files = {
+      'package.json': '{}',
+      'src/plugins/a.ts': '',
+      'src/plugins/d.ts': '',
+      'src/pages/base.ts': '',
+      'packages/app/package.json': '{}',
+      'packages/app/src/plugins/p.ts': '',
+      'packages/app/src/pages/base.ts': '',
+    };
+    expect(glob(files, 'src/pages/base.ts', ['./*.ts'], '/src/plugins')).toMatchObject({
+      kind: 'file',
+      targets: ['src/plugins/a.ts', 'src/plugins/d.ts'],
+      globs: [{ key: 'src/plugins/*.ts', matches: ['src/plugins/a.ts', 'src/plugins/d.ts'], patterns: ['src/plugins/*.ts'] }],
+    });
+    expect(glob(files, 'src/pages/base.ts', ['src/plugins/*.ts'], '/')).toMatchObject({
+      kind: 'file',
+      targets: ['src/plugins/a.ts', 'src/plugins/d.ts'],
+    });
+    const pkgBase = glob(files, 'packages/app/src/pages/base.ts', ['./*.ts'], '/src/plugins');
+    expect(pkgBase).toMatchObject({
+      kind: 'file',
+      targets: ['packages/app/src/plugins/p.ts'],
+      globs: [{ key: 'packages/app/src/plugins/*.ts', matches: ['packages/app/src/plugins/p.ts'], patterns: ['packages/app/src/plugins/*.ts'] }],
+    });
+    expect(pkgBase.configs).toContain('packages/app/package.json');
+    expect(glob(files, 'src/pages/base.ts', ['./*.ts'], '../plugins').targets).toEqual(['src/plugins/a.ts', 'src/plugins/d.ts']);
+    expect(glob(files, 'src/pages/base.ts', ['./*.ts'], '/../outside')).toMatchObject({
+      kind: 'unresolved',
+      reason: 'outside repository',
+    });
+  });
+
+  it('rewrites [!...] negation after joinPath while preserving literal [!] and unclosed [', () => {
+    const files = {
+      'src/plugins/a.ts': '',
+      'src/plugins/c.ts': '',
+      'src/plugins/d.ts': '',
+      'src/plugins/.hidden.ts': '',
+      'src/plugins/!neg.ts': '',
+      'src/plugins/x/y.ts': '',
+      'src/pages/neg.ts': '',
+    };
+    expect(glob(files, 'src/pages/neg.ts', ['../plugins/[!a-c].ts'])).toMatchObject({
+      kind: 'file',
+      targets: ['src/plugins/d.ts'],
+      globs: [{ key: 'src/plugins/[^/a-c].ts', matches: ['src/plugins/d.ts'], patterns: ['src/plugins/[^/a-c].ts'] }],
+    });
+    expect(glob(files, 'src/pages/neg.ts', ['../plugins/[!./a]*.ts'])).toMatchObject({
+      kind: 'file',
+      targets: ['src/plugins/!neg.ts', 'src/plugins/c.ts', 'src/plugins/d.ts'],
+      globs: [
+        {
+          key: 'src/plugins/[^/./a]*.ts',
+          matches: ['src/plugins/!neg.ts', 'src/plugins/c.ts', 'src/plugins/d.ts'],
+          patterns: ['src/plugins/[^/./a]*.ts'],
+        },
+      ],
+    });
+    expect(glob(files, 'src/pages/neg.ts', ['../plugins/[!a-c]*.ts']).targets).toEqual([
+      'src/plugins/!neg.ts',
+      'src/plugins/.hidden.ts',
+      'src/plugins/d.ts',
+    ]);
+    expect(glob(files, 'src/pages/neg.ts', ['../plugins/[!]neg.ts']).targets).toEqual(['src/plugins/!neg.ts']);
+    expect(glob(files, 'src/pages/neg.ts', ['../plugins/[!a'])).toMatchObject({ kind: 'file', targets: [] });
+  });
+
+  it('expands nested braces, wildcards inside braces, path-segment braces and negated excludes', () => {
+    const files = {
+      'src/plugins/a.ts': '',
+      'src/plugins/b.mts': '',
+      'src/plugins/c.ts': '',
+      'src/plugins/d.ts': '',
+      'src/plugins/sub/c.ts': '',
+      'src/plugins/sub/x.jsx': '',
+      'src/pages/nested.ts': '',
+      'src/pages/local.ts': '',
+    };
+    expect(glob(files, 'src/pages/nested.ts', ['../plugins/{a,{c,x}}.ts'])).toMatchObject({
+      kind: 'file',
+      targets: ['src/plugins/a.ts', 'src/plugins/c.ts'],
+      globs: [{
+        key: 'src/plugins/a.ts|src/plugins/c.ts|src/plugins/x.ts',
+        matches: ['src/plugins/a.ts', 'src/plugins/c.ts'],
+        patterns: ['src/plugins/a.ts', 'src/plugins/c.ts', 'src/plugins/x.ts'],
+      }],
+    });
+    expect(glob(files, 'src/pages/nested.ts', ['../plugins/{a,sub/{c,x}}.ts']).targets).toEqual([
+      'src/plugins/a.ts',
+      'src/plugins/sub/c.ts',
+    ]);
+    expect(glob(files, 'src/pages/nested.ts', ['../plugins/*.{ts,{m,c}ts}']).targets).toEqual([
+      'src/plugins/a.ts',
+      'src/plugins/b.mts',
+      'src/plugins/c.ts',
+      'src/plugins/d.ts',
+    ]);
+    expect(glob(files, 'src/pages/nested.ts', ['../plugins/{*.ts,sub/*.{js,jsx}}']).targets).toEqual([
+      'src/plugins/a.ts',
+      'src/plugins/c.ts',
+      'src/plugins/d.ts',
+      'src/plugins/sub/x.jsx',
+    ]);
+    expect(glob(files, 'src/pages/nested.ts', ['../plugins/*.ts', '!../plugins/{a,{b,c}}.ts']).targets).toEqual([
+      'src/plugins/d.ts',
+    ]);
+    expect(glob(files, 'src/pages/nested.ts', ['../plugins/{a,[!a-c]}.ts']).targets).toEqual([
+      'src/plugins/a.ts',
+      'src/plugins/d.ts',
+    ]);
+    expect(glob(files, 'src/pages/nested.ts', ['{./local,../plugins/d}.ts']).targets).toEqual([
+      'src/pages/local.ts',
+      'src/plugins/d.ts',
+    ]);
+  });
+
+  it('keeps simple patterns and single-level literal braces byte-identical', () => {
+    const files = { 'src/pages/home.ts': '', 'src/pages/a.ts': '', 'src/pages/b.ts': '', 'src/pages.ts': '' };
+    expect(glob(files, 'src/pages.ts', ['./pages/*.ts']).globs).toEqual([
+      { key: 'src/pages/*.ts', matches: ['src/pages/a.ts', 'src/pages/b.ts', 'src/pages/home.ts'], patterns: ['src/pages/*.ts'] },
+    ]);
+    expect(glob(files, 'src/pages.ts', ['./pages/{a,b}.ts']).globs).toEqual([
+      { key: 'src/pages/{a,b}.ts', matches: ['src/pages/a.ts', 'src/pages/b.ts'], patterns: ['src/pages/{a,b}.ts'] },
+    ]);
+  });
+
+  it('leaves braces inside [...] untouched and marks unbalanced or oversized brace expansions uncertain', () => {
+    const files = { 'src/{.ts': '', 'src/,.ts': '', 'src/a.ts': '', 'src/index.ts': '' };
+    expect(glob(files, 'src/index.ts', ['./[{a,b}].ts']).globs).toEqual([
+      { key: 'src/[{a,b}].ts', matches: ['src/,.ts', 'src/a.ts', 'src/{.ts'], patterns: ['src/[{a,b}].ts'] },
+    ]);
+    expect(glob(files, 'src/index.ts', ['./{a,{b,c}.ts'])).toMatchObject({
+      kind: 'unresolved',
+      reason: 'unsupported glob',
+    });
+    const tooMany = Array.from({ length: 5 }, () => '{a,{b,c,d}}').join('');
+    expect(glob(files, 'src/index.ts', [`./${tooMany}.ts`])).toMatchObject({
+      kind: 'unresolved',
+      reason: 'unsupported glob',
+    });
+  });
+
+  it('keeps extglobs matching nothing, matching Vite noextglob: true (D5)', () => {
+    const files = { 'src/plugins/a.ts': '', 'src/plugins/b.mts': '', 'src/pages/ext.ts': '' };
+    expect(glob(files, 'src/pages/ext.ts', ['../plugins/*.?(c|m)ts'])).toMatchObject({
+      kind: 'file',
+      targets: [],
+    });
+    expect(glob(files, 'src/pages/ext.ts', ['../plugins/*.@(ts|mts)'])).toMatchObject({
+      kind: 'file',
+      targets: [],
+    });
+  });
+});

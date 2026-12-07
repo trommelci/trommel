@@ -593,3 +593,30 @@ describe('static selection soundness (property)', () => {
     );
   });
 });
+
+describe('glob dialect selection', () => {
+  const GLOB_REPO: Files = {
+    'package.json': '{"name":"app","type":"module"}\n',
+    'src/plugins/a.ts': "export const a = 1;\n",
+    'src/plugins/c.ts': "export const c = 1;\n",
+    'src/plugins/d.ts': "export const d = 1;\n",
+    'src/pages/base.ts': "export const m = import.meta.glob('./*.ts', { base: '/src/plugins', eager: true });\n",
+    'src/pages/nested.ts': "export const m = import.meta.glob('../plugins/{a,{c,x}}.ts', { eager: true });\n",
+    'src/pages/negclass.ts': "export const m = import.meta.glob('../plugins/[!a-c].ts', { eager: true });\n",
+    'test/base.test.ts': "import '../src/pages/base';\n",
+    'test/nested.test.ts': "import '../src/pages/nested';\n",
+    'test/negclass.test.ts': "import '../src/pages/negclass';\n",
+    'test/plugins.test.ts': "import '../src/plugins/a';\nimport '../src/plugins/c';\nimport '../src/plugins/d';\n",
+  };
+
+  it('selects tests when edited or added files match leading-slash base, nested braces, or [!...] globs', () => {
+    const onD = selected(plan(GLOB_REPO, { ...GLOB_REPO, 'src/plugins/d.ts': 'export const d = 2;\n' }));
+    expect(onD).toEqual(['test/base.test.ts', 'test/negclass.test.ts', 'test/plugins.test.ts']);
+
+    const onC = selected(plan(GLOB_REPO, { ...GLOB_REPO, 'src/plugins/c.ts': 'export const c = 2;\n' }));
+    expect(onC).toEqual(['test/base.test.ts', 'test/nested.test.ts', 'test/plugins.test.ts']);
+
+    const onNewX = selected(plan(GLOB_REPO, { ...GLOB_REPO, 'src/plugins/x.ts': 'export const x = 1;\n' }));
+    expect(onNewX).toEqual(['test/base.test.ts', 'test/negclass.test.ts', 'test/nested.test.ts']);
+  });
+});

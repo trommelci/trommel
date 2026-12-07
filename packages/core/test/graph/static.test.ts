@@ -506,3 +506,38 @@ describe('module-relative URL', () => {
     expect(map.uncertain['u:src/a.ts']).toBeDefined();
   });
 });
+
+describe('import.meta.glob dialect in static maps', () => {
+  it('links leading-slash base, nested braces, [!...] and negated excludes without uncertainty, and leaves extglobs empty', () => {
+    const repo = fakeRepo({
+      'package.json': '{"name":"app","type":"module"}\n',
+      'src/plugins/a.ts': "export const name = 'a';\n",
+      'src/plugins/b.mts': "export const name = 'b';\n",
+      'src/plugins/c.ts': "export const name = 'c';\n",
+      'src/plugins/d.ts': "export const name = 'd';\n",
+      'src/pages/base.ts': "export const mods = import.meta.glob('./*.ts', { base: '/src/plugins', eager: true });\n",
+      'src/pages/extglob.ts': "export const mods = import.meta.glob('../plugins/*.?(c|m)ts', { eager: true });\n",
+      'src/pages/nested.ts': "export const mods = import.meta.glob('../plugins/{a,{c,x}}.ts', { eager: true });\n",
+      'src/pages/negclass.ts': "export const mods = import.meta.glob('../plugins/[!a-c].ts', { eager: true });\n",
+      'src/pages/negexclude.ts': "export const mods = import.meta.glob(['../plugins/*.ts', '!../plugins/{a,{b,c}}.ts'], { eager: true });\n",
+    });
+    const map = build(repo);
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:src/pages/base.ts')['f:src/plugins/a.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/base.ts')['f:src/plugins/d.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/nested.ts')['f:src/plugins/a.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/nested.ts')['f:src/plugins/c.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/negclass.ts')['f:src/plugins/d.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/negclass.ts')['f:src/plugins/a.ts']).toBeUndefined();
+    expect(edgesFrom(map, 'f:src/pages/negclass.ts')['f:src/plugins/c.ts']).toBeUndefined();
+    expect(edgesFrom(map, 'f:src/pages/negexclude.ts')['f:src/plugins/d.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/negexclude.ts')['f:src/plugins/a.ts']).toBeUndefined();
+    expect(edgesFrom(map, 'f:src/pages/extglob.ts')['f:src/plugins/a.ts']).toBeUndefined();
+    expect(edgesFrom(map, 'f:src/pages/extglob.ts')['f:src/plugins/b.mts']).toBeUndefined();
+  });
+
+  it('marks unclosed nested brace globs uncertain', () => {
+    const map = build(fakeRepo({ 'src/a.ts': "import.meta.glob('./{a,{b,c}.ts');\n" }));
+    expect(map.uncertain['u:src/a.ts']).toBeDefined();
+  });
+});
