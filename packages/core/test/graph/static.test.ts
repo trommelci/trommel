@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { canonicalJson } from '../../src/canonical-json.ts';
 import { DECLARED, STATIC } from '../../src/graph/graph.ts';
-import { buildStaticMap, isLexed, isModule, listingHash, type TrommelMap, type StaticInput } from '../../src/graph/static.ts';
+import { buildStaticMap, globHash, isLexed, isModule, listingHash, sha256, type TrommelMap, type StaticInput } from '../../src/graph/static.ts';
 import { fakeRepo, type FakeRepo } from './fake-repo.ts';
+
+const globNode = (patterns: readonly string[]) => `g:glob:${sha256(canonicalJson(patterns))}`;
 
 const LOCK = JSON.stringify({
   lockfileVersion: 3,
@@ -445,10 +447,72 @@ describe('uncertainty', () => {
 describe('globs and declared inputs', () => {
   it('records import.meta.glob as a g: node with its patterns', () => {
     const map = build(fakeRepo({ 'src/r.ts': "import.meta.glob(['./pages/*.ts', '!./pages/_*.ts']);\n", 'src/pages/a.ts': '', 'src/pages/_b.ts': '' }));
-    const key = 'g:glob:src/pages/*.ts|!src/pages/_*.ts';
+    const key = globNode(['src/pages/*.ts', '!src/pages/_*.ts']);
     expect(edgesFrom(map, 'f:src/r.ts')[key]).toBe(STATIC);
     expect(edgesFrom(map, 'f:src/r.ts')['f:src/pages/a.ts']).toBe(STATIC);
     expect(map.globs[key]).toEqual(['src/pages/*.ts', '!src/pages/_*.ts']);
+  });
+
+  it('gives distinct g: nodes when one pattern holds a vertical bar (L2 probe 9)', () => {
+    const map = build(
+      fakeRepo({
+        'a.ts': "import.meta.glob(['./p/*.ts', './q/*.ts']);\n",
+        'b.ts': "import.meta.glob('./p/*.ts|q/*.ts');\n",
+        'c.ts': "import.meta.glob('./p/*.ts|./q/*.ts');\n",
+        'p/one.ts': '',
+      }),
+    );
+    const multiKey = globNode(['p/*.ts', 'q/*.ts']);
+    const barKey = globNode(['p/*.ts|q/*.ts']);
+    const barSlashKey = globNode(['p/*.ts|./q/*.ts']);
+    expect(new Set([multiKey, barKey, barSlashKey]).size).toBe(3);
+    expect(edgesFrom(map, 'f:a.ts')[multiKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:b.ts')[barKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:c.ts')[barSlashKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:b.ts')[multiKey]).toBeUndefined();
+    expect(map.nodes[multiKey]).toBe(globHash(['p/one.ts']));
+    expect(map.nodes[barKey]).toBe(globHash([]));
+    expect(map.nodes[barSlashKey]).toBe(globHash([]));
+    expect(map.globs[multiKey]).toEqual(['p/*.ts', 'q/*.ts']);
+    expect(map.globs[barKey]).toEqual(['p/*.ts|q/*.ts']);
+    expect(map.globs[barSlashKey]).toEqual(['p/*.ts|./q/*.ts']);
+  });
+
+  it('shares one g: node between identical normalized pattern lists and directory URLs', () => {
+    const map = build(
+      fakeRepo({
+        'src/a.ts': "import.meta.glob('./pages/*.ts');\n",
+        'src/sub/b.ts': "import.meta.glob('../pages/*.ts');\n",
+        'src/c.ts': "export const d = new URL('./data/', import.meta.url);\n",
+        'src/d.ts': "import.meta.glob('./data/**');\n",
+        'src/pages/home.ts': '',
+        'src/data/x.json': '1',
+      }),
+    );
+    const pagesKey = globNode(['src/pages/*.ts']);
+    const dataKey = globNode(['src/data/**']);
+    expect(edgesFrom(map, 'f:src/a.ts')[pagesKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/sub/b.ts')[pagesKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/c.ts')[dataKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/d.ts')[dataKey]).toBe(STATIC);
+    expect(Object.keys(map.globs).sort()).toEqual([dataKey, pagesKey].sort());
+  });
+
+  it('keeps directory URLs with vertical bars distinct from multi-pattern globs', () => {
+    const map = build(
+      fakeRepo({
+        'a.ts': "export const d = new URL('./p|q/', import.meta.url);\n",
+        'b.ts': "import.meta.glob(['./p', './q/**']);\n",
+        'p|q/x.json': '1',
+      }),
+    );
+    const urlKey = globNode(['p|q/**']);
+    const globKey = globNode(['p', 'q/**']);
+    expect(urlKey).not.toBe(globKey);
+    expect(map.nodes[urlKey]).toBe(globHash(['p|q/x.json']));
+    expect(map.nodes[globKey]).toBe(globHash([]));
+    expect(map.globs[urlKey]).toEqual(['p|q/**']);
+    expect(map.globs[globKey]).toEqual(['p', 'q/**']);
   });
 
   it('makes a bare import depend on the workspaces node', () => {
