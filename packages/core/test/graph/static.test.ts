@@ -969,3 +969,152 @@ describe('cross-lane integrations (A1 + A4 + A5 + A6 + A7)', () => {
     expect(map.globs[expectedKey]).toBeDefined();
   });
 });
+
+describe('files that an import loads and the engine does not lex (DECISIONS 48)', () => {
+  const unknown = (what: string) => `a ${what} that is imported is not lexed, so its own imports are unknown`;
+
+  it.each(['vue', 'svelte', 'astro', 'mdx', 'md', 'html'])('gives a loaded .%s file a u: node of its own, which every importer reaches', (ext) => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/main.ts': `import App from './App.${ext}';\n`,
+      [`src/App.${ext}`]: "<script>import x from './x';</script>\n",
+      'src/x.ts': '',
+      'test/a.test.ts': "import '../src/main';\n",
+    });
+    const map = build(repo);
+    expect(map.uncertain[`u:src/App.${ext}`]).toEqual([unknown(`.${ext} file`)]);
+    expect(edgesFrom(map, `f:src/App.${ext}`)[`u:src/App.${ext}`]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/main.ts')[`f:src/App.${ext}`]).toBe(STATIC);
+    expect(map.uncertain['u:src/main.ts']).toBeUndefined();
+  });
+
+  it('makes a file with no extension uncertain when require loads it, since Node runs it as CommonJS', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'scripts/run.cjs': "require('../.yarn/sdks/typescript/bin/tsc');\n",
+      '.yarn/sdks/typescript/bin/tsc': "#!/usr/bin/env node\nrequire('../lib/tsc.js');\n",
+      '.yarn/sdks/typescript/bin/tsserver': "#!/usr/bin/env node\nrequire('../lib/tsserver.js');\n",
+      '.yarn/sdks/typescript/lib/tsc.js': '',
+    });
+    const map = build(repo);
+    expect(map.uncertain['u:.yarn/sdks/typescript/bin/tsc']).toEqual([unknown('file with no extension')]);
+    // Nothing loads tsserver, so nothing can reach what it would import.
+    expect(map.uncertain['u:.yarn/sdks/typescript/bin/tsserver']).toBeUndefined();
+  });
+
+  it('makes a .vue file uncertain whether a glob, a dynamic import or a mock loads it', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/glob.ts': "export const pages = import.meta.glob('./pages/*.vue');\n",
+      'src/pages/A.vue': '',
+      'src/lazy.ts': "export const B = () => import('./B.vue');\n",
+      'src/B.vue': '',
+      'test/c.test.ts': "vi.mock('../src/C.vue');\n",
+      'src/C.vue': '',
+    });
+    const map = build(repo);
+    expect(Object.keys(map.uncertain).sort()).toEqual(['u:src/B.vue', 'u:src/C.vue', 'u:src/pages/A.vue']);
+  });
+
+  it('gives a loaded data file or declaration no uncertainty', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/a.ts': ["import './x.json';", "import './logo.png';", "import './font.woff2';", "import './icon.svg';", "import './y.yaml';", "import './notes.txt';", "require('./addon.node');", "import './types.d';"].join('\n'),
+      'src/x.json': '{}',
+      'src/logo.png': 'png',
+      'src/font.woff2': 'woff2',
+      'src/icon.svg': '<svg/>',
+      'src/y.yaml': 'a: 1',
+      'src/notes.txt': 'notes',
+      'src/addon.node': 'elf',
+      'src/types.d.ts': "import './never';\n",
+    });
+    const map = build(repo);
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:src/a.ts')['f:src/logo.png']).toBe(STATIC);
+  });
+
+  it('leaves a file that only a URL names, or that nothing imports, as it is', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/a.ts': "const u = new URL('./App.vue', import.meta.url);\n",
+      'src/App.vue': '',
+      'src/Other.vue': '',
+    });
+    const map = build(repo);
+    expect(edgesFrom(map, 'f:src/a.ts')['f:src/App.vue']).toBe(STATIC);
+    expect(map.uncertain).toEqual({});
+  });
+
+  it("follows a loaded stylesheet's @use, @import, composes and url(), to every candidate a preprocessor may pick", () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/a.ts': "import './a.scss';\n",
+      'src/a.scss': [
+        '@use "sass:math";',
+        '@use "./vars" as *;',
+        '@import "theme";',
+        '.x { background: url(./img/x.png); }',
+        '.y { background: url("data:image/png;base64,AAAA"); }',
+        ".z { background: url('/public/z.png'); }",
+      ].join('\n'),
+      'src/_vars.scss': '$a: 1;\n',
+      'src/theme.css': '@import url("./base.css") screen;\n.t { composes: u from "./u.module.css"; }\n',
+      'src/base.css': '',
+      'src/u.module.css': '.u {}\n',
+      'src/img/x.png': 'png',
+      'test/a.test.ts': "import '../src/a';\n",
+    });
+    const map = build(repo);
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:src/a.scss')).toMatchObject({
+      'f:src/_vars.scss': STATIC,
+      'f:src/theme.css': STATIC,
+      'f:src/img/x.png': STATIC,
+      // A candidate that is not there is a ⊥ node: if it appears, Sass picks it.
+      'f:src/vars.scss': STATIC,
+      'f:src/vars/_index.scss': STATIC,
+    });
+    expect(map.nodes['f:src/vars.scss']).toBeNull();
+    expect(edgesFrom(map, 'f:src/theme.css')).toMatchObject({ 'f:src/base.css': STATIC, 'f:src/u.module.css': STATIC });
+    expect(map.nodes['f:src/u.module.css']).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  it('makes a stylesheet uncertain where it cannot read what it loads', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/a.ts': "import './a.scss';\n",
+      'src/a.scss': ['@import $x;', '@use "./missing";', '.z { background: url(#{$b}.png); }', '@import url(https://fonts.example/css);', '@import "/root.css";', '/* open'].join('\n'),
+    });
+    const map = build(repo);
+    expect(map.uncertain['u:src/a.scss']).toEqual([
+      'line 6: stylesheet unterminated-comment',
+      'line 1: a stylesheet @import with a non-literal specifier',
+      'line 2: ./missing is unresolved (not found)',
+      'line 3: a stylesheet url() with a non-literal specifier',
+      'line 4: https://fonts.example/css is unresolved (not a repository path)',
+      'line 5: /root.css is unresolved (root-relative)',
+    ]);
+  });
+
+  it('resolves a bare stylesheet import through the lockfile when no relative candidate is there', () => {
+    const lock = JSON.stringify({
+      lockfileVersion: 3,
+      packages: { '': { name: 'app' }, 'node_modules/normalize.css': { version: '8.0.1', integrity: 'sha512-N' } },
+    });
+    const repo = fakeRepo({
+      'package-lock.json': lock,
+      'src/a.ts': "import './a.css';\n",
+      'src/a.css': '@import "normalize.css";\n@import "~normalize.css/opinionated.css";\n',
+    });
+    const map = build(repo);
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:src/a.css')['p:npm:node_modules/normalize.css']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/a.css')['f:src/normalize.css']).toBe(STATIC);
+  });
+
+  it('refuses to build without the bytes of a stylesheet that an import loads', () => {
+    const repo = fakeRepo({ 'src/a.ts': "import './a.css';\n", 'src/a.css': '' });
+    expect(() => build({ ...repo, sources: new Map([...repo.sources].filter(([path]) => path !== 'src/a.css')) })).toThrow(/src\/a\.css/);
+  });
+});

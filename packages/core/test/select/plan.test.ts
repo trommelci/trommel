@@ -658,3 +658,35 @@ describe('glob dialect selection', () => {
     expect(onNewX).toEqual(['test/base.test.ts', 'test/negclass.test.ts', 'test/nested.test.ts']);
   });
 });
+
+describe('files that an import loads and the engine does not lex (DECISIONS 48)', () => {
+  const STYLED: Files = {
+    'package.json': '{"name":"app"}',
+    'package-lock.json': LOCK('sha512-1'),
+    'src/a.ts': "import './a.scss';\n",
+    'src/a.scss': '@use "./vars";\n',
+    'src/_vars.scss': '$a: 1;\n',
+    'test/a.test.ts': "import '../src/a';\n",
+    'test/plain.test.ts': '',
+  };
+
+  it('selects the test, with no escalation, when a partial that its stylesheet uses is edited', () => {
+    const selection = plan(STYLED, { ...STYLED, 'src/_vars.scss': '$a: 2;\n' });
+    expect(selection.escalations).toEqual([]);
+    expect(selected(selection)).toEqual(['test/a.test.ts']);
+    expect(selection.affected[0]!.path).toEqual(['f:test/a.test.ts', 'f:src/a.ts', 'f:src/a.scss', 'f:src/_vars.scss']);
+  });
+
+  it('selects it, with no escalation, when a candidate that Sass would pick first appears', () => {
+    const selection = plan(STYLED, { ...STYLED, 'src/vars.scss': '$a: 3;\n' });
+    expect(selection.escalations).toEqual([]);
+    expect(selected(selection)).toEqual(['test/a.test.ts']);
+  });
+
+  it('always runs a test that loads a .vue file', () => {
+    const base: Files = { ...BASE, 'src/v.ts': "import './App.vue';\n", 'src/App.vue': '<template/>\n', 'test/v.test.ts': "import '../src/v';\n" };
+    const selection = plan(base, base);
+    expect(selected(selection)).toEqual(['test/v.test.ts']);
+    expect(selection.affected[0]!.path.at(-1)).toBe('u:src/App.vue');
+  });
+});
