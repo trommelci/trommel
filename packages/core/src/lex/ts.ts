@@ -49,6 +49,7 @@ export type DiagnosticCode =
   | 'jsx-syntax'
   | 'unbalanced'
   | 'unrecognized-import'
+  | 'ambiguous-slash'
   | 'too-deep'
   | 'invalid-utf8';
 
@@ -129,6 +130,35 @@ const PUNCTUATORS_2: ReadonlySet<string> = new Set([
 const ID_START = /[\p{ID_Start}$_]/u;
 const ID_CONTINUE = /[\p{ID_Continue}$‌‍]/u;
 
+type StmtState =
+  | 'start'
+  | 'expr'
+  | 'type-head'
+  | 'type-name'
+  | 'import-head'
+  | 'export-head'
+  | 'export-default'
+  | 'declare-head'
+  | 'async-head'
+  | 'fn-head'
+  | 'var-no-init'
+  | 'var-typed'
+  | 'asi-decl';
+
+const AMBIGUOUS_SLASH_BODY = /['"`]|\b(?:import|require)\b/;
+const NO_ASI_END_WORDS: ReadonlySet<string> = new Set([
+  'const', 'let', 'var', 'using', 'type', 'interface', 'class', 'function', 'enum', 'import', 'export',
+  'extends', 'implements', 'typeof', 'keyof', 'readonly', 'infer', 'as', 'satisfies', 'is', 'in', 'of',
+  'new', 'delete', 'void', 'await', 'yield', 'case', 'async', 'static',
+]);
+const NO_ASI_START_WORDS: ReadonlySet<string> = new Set([
+  'extends', 'implements', 'as', 'satisfies', 'is', 'in', 'of', 'instanceof',
+]);
+const NO_ASI_START_PUNCTS: ReadonlySet<string> = new Set([
+  '.', '?.', '=', ':', '?', '|', '&', '&&', '||', '??', '+', '-', '*', '/', '%', '**',
+  '<<', '>>', '>>>', '<', '<=', '>', '>=', '==', '!=', '===', '!==', '=>', ',', ';', ')', ']', '}',
+]);
+
 class Scanner {
   readonly src: string;
   readonly jsx: boolean;
@@ -136,6 +166,7 @@ class Scanner {
   pos = 0;
   /** True where an expression may start: `/` then begins a regex and `<` may begin JSX. */
   regexOk = true;
+  newlineBeforeToken = false;
   depth = 0;
   aborted = false;
   controlPending = false;
@@ -199,6 +230,19 @@ class Scanner {
     const src = this.src;
     const open: number[] = [];
     const openAt: number[] = [];
+    const stmtStack: { stmt: StmtState; varAngle: number }[] = [];
+    let parenDepth = 0;
+    let stmt: StmtState = 'start';
+    let varAngle = 0;
+    let prevCanEndAsi = false;
+    const asiMayEnd = (): boolean => this.newlineBeforeToken && parenDepth === 0 && prevCanEndAsi;
+    const stmtAfterLiteral = (isString: boolean): StmtState => {
+      if (stmt === 'asi-decl' || stmt === 'var-typed') {
+        return stmt;
+      }
+      return isString && (stmt === 'import-head' || stmt === 'declare-head') ? 'asi-decl' : 'expr';
+    };
+
     for (;;) {
       this.skipTrivia();
       if (this.pos >= src.length) {
@@ -209,43 +253,133 @@ class Scanner {
       }
       const c = src.charCodeAt(this.pos);
       if (isIdentStartAt(src, this.pos)) {
-        this.scanIdentifier();
+        const prevLineBreak = asiMayEnd();
+        const afterDot = this.scanIdentifier();
+        const word = this.texts[this.texts.length - 1]!;
+        if (afterDot) {
+          if (
+            stmt === 'import-head' ||
+            stmt === 'type-head' ||
+            stmt === 'declare-head' ||
+            stmt === 'async-head' ||
+            stmt === 'export-default'
+          ) {
+            stmt = 'expr';
+          }
+          prevCanEndAsi = true;
+        } else {
+          if (
+            prevLineBreak &&
+            !NO_ASI_START_WORDS.has(word) &&
+            !(word === 'from' && (stmt === 'asi-decl' || stmt === 'export-head'))
+          ) {
+            stmt = 'start';
+            varAngle = 0;
+          }
+          stmt = nextStmtOnIdent(stmt, word);
+          prevCanEndAsi = !NO_ASI_END_WORDS.has(word);
+        }
         continue;
       }
       if (isDigit(c) || (c === 0x2e && isDigit(src.charCodeAt(this.pos + 1)))) {
+        if (asiMayEnd()) {
+          stmt = 'start';
+          varAngle = 0;
+        }
         this.scanNumber();
+        stmt = stmtAfterLiteral(false);
+        prevCanEndAsi = true;
         continue;
       }
       switch (c) {
         case 0x27: // '
         case 0x22: // "
+          if (asiMayEnd()) {
+            stmt = 'start';
+            varAngle = 0;
+          }
           this.scanString(c);
+          stmt = stmtAfterLiteral(true);
+          prevCanEndAsi = true;
           continue;
         case 0x60: // `
+          if (asiMayEnd()) {
+            stmt = 'start';
+            varAngle = 0;
+          }
           this.scanTemplate();
+          stmt = stmtAfterLiteral(false);
+          prevCanEndAsi = true;
           continue;
-        case 0x2f: // /
+        case 0x2f: {
+          // /
           if (this.regexOk) {
-            this.scanRegex();
+            const last = this.kinds.length - 1;
+            const afterBrace = last >= 0 && this.kinds[last] === T_PUNCT && this.texts[last] === '}';
+            const isRegex = this.scanRegexAndCheck(afterBrace);
+            stmt = stmt === 'start' || isRegex ? 'expr' : stmt;
+            prevCanEndAsi = isRegex;
+          } else if (
+            this.newlineBeforeToken &&
+            parenDepth === 0 &&
+            (stmt === 'asi-decl' || stmt === 'var-no-init' || stmt === 'var-typed' || stmt === 'fn-head')
+          ) {
+            const isRegex = this.scanRegexAndCheck(true);
+            stmt = 'expr';
+            varAngle = 0;
+            prevCanEndAsi = isRegex;
           } else {
             this.scanPunctuator();
+            if (
+              stmt === 'start' ||
+              stmt === 'type-head' ||
+              stmt === 'import-head' ||
+              stmt === 'declare-head' ||
+              stmt === 'async-head' ||
+              stmt === 'export-default'
+            ) {
+              stmt = 'expr';
+            }
+            prevCanEndAsi = false;
           }
           continue;
+        }
         case 0x3c: // <
           if (this.jsx && this.regexOk && this.looksLikeJsx()) {
+            if (asiMayEnd()) {
+              varAngle = 0;
+            }
             this.scanJsxElement();
             this.regexOk = false;
             this.controlPending = false;
+            stmt = 'expr';
+            prevCanEndAsi = true;
           } else {
-            this.scanPunctuator();
+            const text = this.scanPunctuator();
+            ({ stmt, varAngle } = nextStmtOnPunct(stmt, varAngle, text, parenDepth, asiMayEnd()));
+            prevCanEndAsi = false;
           }
           continue;
-        case 0x7b: // {
+        case 0x7b: {
+          // {
           open.push(OPEN_BRACE);
           openAt.push(this.pos);
+          const savedStmt: StmtState =
+            stmt === 'import-head'
+              ? 'asi-decl'
+              : stmt === 'type-head'
+                ? 'export-head'
+                : stmt === 'fn-head'
+                  ? 'expr'
+                  : stmt;
+          stmtStack.push({ stmt: savedStmt, varAngle });
+          stmt = 'start';
+          varAngle = 0;
+          prevCanEndAsi = false;
           this.emitPunct(1);
           this.regexOk = true;
           continue;
+        }
         case 0x7d: {
           // }
           if (open.length === 0) {
@@ -256,15 +390,33 @@ class Scanner {
             this.diag('unbalanced', this.pos);
           } else if (open.pop() !== OPEN_BRACE) {
             this.diag('unbalanced', this.pos);
+            parenDepth = Math.max(0, parenDepth - 1);
+          }
+          if (stmtStack.length > 0) {
+            const prev = stmtStack.pop()!;
+            stmt = prev.stmt;
+            varAngle = prev.varAngle;
+          } else {
+            stmt = 'start';
+            varAngle = 0;
           }
           openAt.pop();
           this.emitPunct(1);
           this.regexOk = true;
+          prevCanEndAsi = true;
           continue;
         }
         case 0x28: // (
           open.push(this.controlPending ? OPEN_CONTROL_PAREN : OPEN_PAREN);
           openAt.push(this.pos);
+          if (stmt === 'import-head' || stmt === 'type-head' || stmt === 'declare-head' || stmt === 'async-head' || stmt === 'export-default') {
+            stmt = 'expr';
+          }
+          stmtStack.push({ stmt, varAngle });
+          parenDepth++;
+          stmt = 'expr';
+          varAngle = 0;
+          prevCanEndAsi = false;
           this.emitPunct(1);
           this.regexOk = true;
           continue;
@@ -274,47 +426,102 @@ class Scanner {
           openAt.pop();
           if (top !== OPEN_PAREN && top !== OPEN_CONTROL_PAREN) {
             this.diag('unbalanced', this.pos);
+            if (top === OPEN_BRACKET) {
+              parenDepth = Math.max(0, parenDepth - 1);
+            }
+          } else {
+            parenDepth = Math.max(0, parenDepth - 1);
+          }
+          if (stmtStack.length > 0) {
+            const prev = stmtStack.pop()!;
+            stmt = top === OPEN_CONTROL_PAREN ? 'start' : prev.stmt;
+            varAngle = top === OPEN_CONTROL_PAREN ? 0 : prev.varAngle;
+          } else {
+            stmt = 'start';
+            varAngle = 0;
           }
           this.emitPunct(1);
           this.regexOk = top === OPEN_CONTROL_PAREN;
+          prevCanEndAsi = true;
           continue;
         }
         case 0x5b: // [
           open.push(OPEN_BRACKET);
           openAt.push(this.pos);
+          if (stmt === 'import-head' || stmt === 'type-head' || stmt === 'declare-head' || stmt === 'async-head' || stmt === 'export-default') {
+            stmt = 'expr';
+          }
+          stmtStack.push({ stmt, varAngle });
+          parenDepth++;
+          stmt = 'expr';
+          varAngle = 0;
+          prevCanEndAsi = false;
           this.emitPunct(1);
           this.regexOk = true;
           continue;
-        case 0x5d: // ]
-          if (open.pop() !== OPEN_BRACKET) {
-            this.diag('unbalanced', this.pos);
-          }
+        case 0x5d: {
+          // ]
+          const top = open.pop();
           openAt.pop();
+          if (top !== OPEN_BRACKET) {
+            this.diag('unbalanced', this.pos);
+            if (top === OPEN_PAREN || top === OPEN_CONTROL_PAREN) {
+              parenDepth = Math.max(0, parenDepth - 1);
+            }
+          } else {
+            parenDepth = Math.max(0, parenDepth - 1);
+          }
+          if (stmtStack.length > 0) {
+            const prev = stmtStack.pop()!;
+            stmt = prev.stmt;
+            varAngle = prev.varAngle;
+          } else {
+            stmt = 'start';
+            varAngle = 0;
+          }
           this.emitPunct(1);
           this.regexOk = false;
+          prevCanEndAsi = true;
           continue;
+        }
         case 0x23: // #
           if (isIdentStartAt(src, this.pos + 1)) {
+            if (asiMayEnd()) {
+              varAngle = 0;
+            }
             const start = this.pos++;
             this.consumeIdentifierChars();
             this.emit(T_PRIVATE, start, this.pos, src.slice(start, this.pos));
             this.regexOk = false;
             this.controlPending = false;
+            stmt = 'expr';
+            prevCanEndAsi = true;
             continue;
           }
-          this.scanPunctuator();
+          {
+            const text = this.scanPunctuator();
+            ({ stmt, varAngle } = nextStmtOnPunct(stmt, varAngle, text, parenDepth, asiMayEnd()));
+            prevCanEndAsi = false;
+          }
           continue;
-        default:
-          this.scanPunctuator();
+        default: {
+          const text = this.scanPunctuator();
+          ({ stmt, varAngle } = nextStmtOnPunct(stmt, varAngle, text, parenDepth, asiMayEnd()));
+          prevCanEndAsi = text === '++' || text === '--' || (text === '!' && !this.regexOk);
+        }
       }
     }
   }
 
   private skipTrivia(): void {
     const src = this.src;
+    let newline = false;
     while (this.pos < src.length) {
       const c = src.charCodeAt(this.pos);
       if (c === 0x20 || (c >= 0x09 && c <= 0x0d) || (c >= 0x80 && isUnicodeSpace(c))) {
+        if (isLineTerminator(c)) {
+          newline = true;
+        }
         this.pos++;
       } else if (c === 0x2f && src.charCodeAt(this.pos + 1) === 0x2f) {
         this.skipToLineEnd();
@@ -324,14 +531,24 @@ class Scanner {
           this.diag('unterminated-comment', this.pos);
           this.pos = src.length;
         } else {
+          if (!newline) {
+            for (let i = this.pos + 2; i < end; i++) {
+              if (isLineTerminator(src.charCodeAt(i))) {
+                newline = true;
+                break;
+              }
+            }
+          }
           this.pos = end + 2;
         }
       } else if (c === 0x23 && this.pos === 0 && src.charCodeAt(1) === 0x21) {
         this.skipToLineEnd(); // hashbang
       } else {
+        this.newlineBeforeToken = newline;
         return;
       }
     }
+    this.newlineBeforeToken = newline;
   }
 
   private skipToLineEnd(): void {
@@ -341,7 +558,7 @@ class Scanner {
     }
   }
 
-  private scanIdentifier(): void {
+  private scanIdentifier(): boolean {
     const start = this.pos;
     this.consumeIdentifierChars();
     const text = this.src.slice(start, this.pos);
@@ -351,6 +568,7 @@ class Scanner {
     this.regexOk = !afterDot && REGEX_AFTER_KEYWORDS.has(text);
     // `for await (` keeps the control flag alive across `await`.
     this.controlPending = !afterDot && (CONTROL_KEYWORDS.has(text) || (text === 'await' && this.controlPending));
+    return afterDot;
   }
 
   private consumeIdentifierChars(): void {
@@ -465,6 +683,26 @@ class Scanner {
     this.controlPending = false;
   }
 
+  private scanRegexAndCheck(ambiguous: boolean): boolean {
+    const prev = this.kinds.length;
+    this.scanRegex();
+    if (this.kinds.length > prev && this.kinds[prev] === T_REGEX) {
+      if (ambiguous) {
+        const start = this.starts[prev]!;
+        const closeSlash = this.src.lastIndexOf('/', this.ends[prev]! - 1);
+        if (closeSlash > start) {
+          const body = this.src.slice(start + 1, closeSlash);
+          const after = this.src.charCodeAt(closeSlash + 1);
+          if (AMBIGUOUS_SLASH_BODY.test(body) || after === 0x2a) {
+            this.diag('ambiguous-slash', start);
+          }
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
   /** A `/` where an expression may start. If no closing `/` comes before the line ends, it was division after all. */
   private scanRegex(): void {
     const src = this.src;
@@ -501,7 +739,7 @@ class Scanner {
     this.controlPending = false;
   }
 
-  private scanPunctuator(): void {
+  private scanPunctuator(): string {
     const src = this.src;
     const start = this.pos;
     let length = 1;
@@ -514,10 +752,19 @@ class Scanner {
       // `a?.5:1` is a conditional with `.5`, not optional chaining.
       length = four.startsWith('?.') && isDigit(src.charCodeAt(start + 2)) ? 1 : 2;
     }
+    const prevRegexOk = this.regexOk;
     this.emitPunct(length);
-    const text = this.texts[this.texts.length - 1];
-    // `?.` cannot precede a regex or JSX; keeping regexOk true would mis-scan `?.<Foo>()` as JSX.
-    this.regexOk = text !== '++' && text !== '--' && text !== '?.';
+    const text = this.texts[this.texts.length - 1]!;
+    if (text === '!') {
+      // In TS/TSX, postfix `!` follows an expression on the same line (`regexOk` was false)
+      // and keeps division or comparison (`a! / 2`, `a! < b`). Line-initial `!` remains prefix.
+      const isTs = !this.jsx || this.tsx;
+      this.regexOk = !isTs || prevRegexOk || this.newlineBeforeToken;
+    } else {
+      // `?.` cannot precede a regex or JSX; keeping regexOk true would mis-scan `?.<Foo>()` as JSX.
+      this.regexOk = text !== '++' && text !== '--' && text !== '?.';
+    }
+    return text;
   }
 
   private emitPunct(length: number): void {
@@ -684,6 +931,135 @@ class Scanner {
   }
 }
 
+function nextStmtOnIdent(stmt: StmtState, word: string): StmtState {
+  switch (stmt) {
+    case 'start':
+      switch (word) {
+        case 'type':
+          return 'type-head';
+        case 'import':
+          return 'import-head';
+        case 'export':
+          return 'export-head';
+        case 'declare':
+          return 'declare-head';
+        case 'let':
+        case 'var':
+        case 'const':
+          return 'var-no-init';
+        case 'async':
+          return 'async-head';
+        case 'function':
+          return 'fn-head';
+        case 'break':
+        case 'continue':
+        case 'debugger':
+          return 'asi-decl';
+        default:
+          return 'expr';
+      }
+    case 'type-head':
+      return 'type-name';
+    case 'type-name':
+      return 'expr';
+    case 'import-head':
+    case 'declare-head':
+      return 'asi-decl';
+    case 'export-head':
+      switch (word) {
+        case 'type':
+          return 'type-head';
+        case 'declare':
+          return 'declare-head';
+        case 'import':
+          return 'import-head';
+        case 'let':
+        case 'var':
+        case 'const':
+          return 'var-no-init';
+        case 'async':
+          return 'async-head';
+        case 'function':
+          return 'fn-head';
+        case 'default':
+          return 'export-default';
+        case 'as':
+        case 'from':
+          return 'asi-decl';
+        default:
+          return 'expr';
+      }
+    case 'export-default':
+      if (word === 'function') {
+        return 'fn-head';
+      }
+      return word === 'async' ? 'async-head' : 'expr';
+    case 'async-head':
+      return word === 'function' ? 'fn-head' : 'expr';
+    default:
+      return stmt;
+  }
+}
+
+function nextStmtOnPunct(
+  stmt: StmtState,
+  varAngle: number,
+  text: string,
+  parenDepth: number,
+  asiBreak: boolean,
+): { stmt: StmtState; varAngle: number } {
+  if (asiBreak && !NO_ASI_START_PUNCTS.has(text)) {
+    stmt = 'start';
+    varAngle = 0;
+  }
+  if (text === ';') {
+    return { stmt: 'start', varAngle: 0 };
+  }
+  if (text === ':' && (stmt === 'start' || stmt === 'expr') && parenDepth === 0) {
+    return { stmt: 'start', varAngle: 0 };
+  }
+  if (text === ':' && stmt === 'var-no-init') {
+    return { stmt: 'var-typed', varAngle: 0 };
+  }
+  if (stmt === 'var-no-init' && text === '=') {
+    return { stmt: 'expr', varAngle };
+  }
+  if (stmt === 'var-typed') {
+    if (text === '<') {
+      return { stmt, varAngle: varAngle + 1 };
+    }
+    if (text === '>') {
+      return { stmt, varAngle: Math.max(0, varAngle - 1) };
+    }
+    if (text === '>>') {
+      return { stmt, varAngle: Math.max(0, varAngle - 2) };
+    }
+    if (text === '>>>') {
+      return { stmt, varAngle: Math.max(0, varAngle - 3) };
+    }
+    if (text === '=' && varAngle === 0) {
+      return { stmt: 'expr', varAngle };
+    }
+    return { stmt, varAngle };
+  }
+  if (stmt === 'type-head') {
+    return { stmt: text === '*' ? 'export-head' : 'expr', varAngle };
+  }
+  if (stmt === 'type-name') {
+    return { stmt: text === '=' || text === '<' ? 'asi-decl' : 'expr', varAngle };
+  }
+  if (stmt === 'import-head' || stmt === 'declare-head' || stmt === 'async-head' || stmt === 'export-default') {
+    return { stmt: 'expr', varAngle };
+  }
+  if (stmt === 'export-head') {
+    return { stmt: text === '*' ? 'export-head' : 'expr', varAngle };
+  }
+  if (stmt === 'fn-head') {
+    return { stmt: text === '=' || text === ',' ? 'expr' : stmt, varAngle };
+  }
+  return { stmt: stmt === 'start' ? 'expr' : stmt, varAngle };
+}
+
 function isDigit(c: number): boolean {
   return c >= 0x30 && c <= 0x39;
 }
@@ -723,18 +1099,6 @@ const NOT_AN_IMPORT: ReadonlySet<string> = new Set([':', '=', ';', ')', ',', '}'
 const SAFE_REQUIRE_PROPS: ReadonlySet<string> = new Set(['cache', 'extensions', 'main']);
 const REQUIRE_DECL_PREFIXES: ReadonlySet<string> = new Set([
   'const', 'let', 'var', 'using', 'class', 'interface', 'enum', 'as', 'satisfies', 'is', 'break', 'continue',
-]);
-const NO_ASI_END_WORDS: ReadonlySet<string> = new Set([
-  'const', 'let', 'var', 'using', 'type', 'interface', 'class', 'function', 'enum', 'import', 'export',
-  'extends', 'implements', 'typeof', 'keyof', 'readonly', 'infer', 'as', 'satisfies', 'is', 'in', 'of',
-  'new', 'delete', 'void', 'await', 'yield', 'case', 'async', 'static',
-]);
-const NO_ASI_START_WORDS: ReadonlySet<string> = new Set([
-  'extends', 'implements', 'as', 'satisfies', 'is', 'in', 'of', 'instanceof',
-]);
-const NO_ASI_START_PUNCTS: ReadonlySet<string> = new Set([
-  '.', '?.', '=', ':', '?', '|', '&', '&&', '||', '??', '+', '-', '*', '/', '%', '**',
-  '<<', '>>', '>>>', '<', '<=', '>', '>=', '==', '!=', '===', '!==', '=>', ',', ';', ')', ']', '}',
 ]);
 const OBJECT_PREFIX_WORDS: ReadonlySet<string> = new Set([
   'return', 'throw', 'yield', 'await', 'default', 'typeof', 'void', 'delete', 'in', 'of', 'instanceof',
