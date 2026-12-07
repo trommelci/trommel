@@ -11,6 +11,7 @@
   - Precision costs, item 1, warns that its narrowing would make that test's would-skip live.
   - An outside review of the six first passes found the omission, and each fact was checked again at the pin.
 - **Corrected on 2026-12-07:** `causeClass` was fixed, so `summary.json`'s `causes` has 11 keys, not 13. Uncertain causes, its table and two class headings use the new keys. The counts were computed again from the map.
+- **Corrected on 2026-12-07:** Finding 1 is fixed (DECISIONS 46, engine `trommel-static-6`): each of the 285 runtime sites also has an edge to its package's link lookup, and the three name nodes of workspace names that some importer does not declare are new. The engine and map counts in this header are still the first pass's: with the fix the map has 12,832 nodes and 28,708 edges (28,348 static).
 - **How:** every source was read at the pin with `git -c core.longpaths=true -C .trommel/golden/typescript-eslint__typescript-eslint show c4bddb1:<path>` (some fixture paths are too long for Windows without `core.longpaths`). A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. It also ran the check's own TypeScript scan over every picked file, for the unparsed files, the unlexed imports and the `createRequire` sites, and walked TypeScript's syntax tree of every picked file for each use of the identifier `require`. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global` ("by own imports"). Escalations were sized as `packages/core/src/select/plan.ts` computes them. Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config
@@ -279,7 +280,7 @@ The five counts of spec §6, from `summary.json`'s `patterns`:
 | `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: `git grep -n '"file:' c4bddb1 -- '*package.json'` finds nothing. |
 | `createRequireSites` | 1 | `packages/website-eslint/build.mts:12`, `createRequire(__filename).resolve(targetPath)`. Since DECISIONS 41 it is a `require-resolve` record with a non-literal specifier, so the file is uncertain. No test reaches it. Finding 3. |
 | `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: `git grep -n import.meta.glob c4bddb1` finds nothing. |
-| `shadowedWorkspaces` | 7 | `@typescript-eslint/project-service`, `scope-manager`, `tsconfig-utils`, `types`, `typescript-estree`, `utils` and `visitor-keys`: workspace members that `pnpm-lock.yaml` also installs at 8.72.0. No import in the repository goes through an installed copy. Finding 1. |
+| `shadowedWorkspaces` | 7 | `@typescript-eslint/project-service`, `scope-manager`, `tsconfig-utils`, `types`, `typescript-estree`, `utils` and `visitor-keys`: workspace members that `pnpm-lock.yaml` also installs at 8.72.0. No import in the repository goes through an installed copy. Finding 1, fixed by DECISIONS 46. |
 
 **The coarse `createRequire` rule (DECISIONS 41).** `git grep -n -w createRequire c4bddb1` gives 10 lines: `packages/website-eslint/build.mts:5` (the import) and `:12` (the chained call); 6 lines inside the code strings of two rule tests (`packages/eslint-plugin/tests/rules/no-require-imports.test.ts:20`, `:21`, `:108` and `:109`, and `no-var-requires.test.ts:16` and `:17`), which the lexer reads as strings; and 2 changelog lines (`CHANGELOG.md:4931`, `packages/eslint-plugin/CHANGELOG.md:4499`). None is a reference that is neither an import specifier nor a call, so the rule makes no file uncertain.
 
@@ -365,7 +366,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
   - The oracle links every member repository-wide, so it could not show such a case as a disagreement anyway.
 - **Why unsafe in general:** a workspace name wins even where a nearer installed copy shadows it for the importer (HANDOFF §11). That is a wrong target.
 - **The planned fix:** §8.1, "A workspace package shadowed by a nearer installed copy" (M6, probe 6). All seven close with it.
-- **Status:** `open`.
+- **Status:** `fixed in 0ac8ac4` (DECISIONS 46, corrected 2026-12-07). Each bare import of the seven names keeps its edges to the member and also has the edge of `locate`'s answer, here the importer's link lookup, so a copy nearer than the link would be in the map.
 
 ### 2. Stylesheet imports are not followed (M6, probe 3)
 

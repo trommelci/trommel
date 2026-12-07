@@ -59,7 +59,7 @@ flowchart LR
   GIT --> DIFF["TreeIndex + Merkle diff<br/>changed files and dir listings"]
   GIT --> LOCK["Lockfile reader<br/>npm · pnpm · yarn"]
   LEX --> RES["Union resolver (GitVfs)<br/>probes + r: and c: hubs"]
-  LOCK --> GRAPH["Static graph + SMAP v0<br/>engine trommel-static-5"]
+  LOCK --> GRAPH["Static graph + SMAP v0<br/>engine trommel-static-6"]
   RES --> GRAPH
   DIFF --> SEL["selectStatic<br/>reverse BFS + L1 and L3"]
   GRAPH --> SEL
@@ -80,7 +80,7 @@ What works in the repository at the current `main`:
 - **Import lexer (`packages/core/src/lex/ts.ts`):** hand-written zero-dependency state machine covering 12 runtime import/mock/URL/glob forms across `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` (excluding `.d.ts` declaration files), ignoring statement-level `import type`/`export type` while keeping inline type-only specifiers (`import { type X }`), handling `<T>`/`?.`/ASI/`require.resolve` call forms, `import.meta.glob(..., { caseSensitive: false })`, `createRequire`, `require` used as a value, postfix `!` / `}` / ASI regex state, and raising diagnostics or `specifier: null` for uncertainty.
 - **Module resolver (`packages/core/src/resolve`):** resolves over `GitVfs` using the union of TypeScript, Vite, and Jest candidate orders, `tsconfig.json` `paths`/`baseUrl`/`extends`/`${configDir}`, `package.json` `exports`/`imports`/object `browser`, npm/pnpm/yarn workspaces, `import.meta.glob` dialect normalization, directory `new URL(..., import.meta.url)`, `__mocks__` (including root mocks on workspace mocks), and in-repo file symlinks, consolidating shared probes and config chains into `r:<path>` and `c:<dir>` hubs with canonical-JSON SHA-256 `g:glob:<digest>` glob keys.
 - **Lockfiles (`packages/core/src/lockfile`):** parses npm v2/v3, pnpm 9.0, yarn Berry (`__metadata` 6, 8, 9, 10), and classic yarn (`# yarn lockfile v1`) behind one `Lockfile` interface; unsupported formats (such as bun or npm v1) or multiple lockfile kinds report `unparseable` and escalate to `L3` when changed.
-- **CSR graph & SMAP v0 (`packages/core/src/graph`, `packages/core/src/smap`):** builds a canonical sorted CSR graph (`trommel-static-5`) and serializes it into the binary SMAP v0 format (`\x89SMAP\r\n\x1a` + `SNAP` layer + 7 static sections + SHA-256 trailer; [docs/smap-format.md](docs/smap-format.md)) that is byte-identical across OSes.
+- **CSR graph & SMAP v0 (`packages/core/src/graph`, `packages/core/src/smap`):** builds a canonical sorted CSR graph (`trommel-static-6`) and serializes it into the binary SMAP v0 format (`\x89SMAP\r\n\x1a` + `SNAP` layer + 7 static sections + SHA-256 trailer; [docs/smap-format.md](docs/smap-format.md)) that is byte-identical across OSes.
 - **CLI (`packages/cli`):** provides `graph`, `diff`, `plan --mode shadow --static`, and `explain`. `--mode safe` and `--mode budget` are refused with exit code `2` until test records (M2/M3) and durations (M7) exist, and every would-skip is labelled **unproven static reachability**.
 - **CI workflows & verification tools:**
   - [ci.yml](.github/workflows/ci.yml): zero-dependency check, ESLint, `tsc --noEmit`, unit/property tests (`1,349 passed` on Windows; `1,348 passed, 1 skipped` off Windows), and DCO sign-off enforcement on PRs.
@@ -98,7 +98,7 @@ The following components do **not** exist yet — they are placeholders or desig
 - **Empty workspace stubs:** [`packages/vitest`](packages/vitest/README.md), [`packages/jest`](packages/jest/README.md), [`tools/toyrepo`](tools/toyrepo/README.md), and [`tools/replay`](tools/replay/README.md) currently contain `export {};`.
 - **Unbuilt CLI commands:** `init`, `record`, `run`, `gate`, `upload`, `verify`, and `doctor` are planned for M2–M6 and do not exist in `packages/cli`.
 - **Unbuilt backend & integrations (M5–M10):** there is no HTTP/WebSocket server, Postgres 18 schema/queue/RLS, blob store, GitHub App, OIDC trust-lane verification, SPRT flake quarantine, CUSUM duration detector, LPT/knapsack budget mode, pytest support, or React UI.
-- **Open M1 work:** 7 remaining static-graph fixes across [HANDOFF.md §8](HANDOFF.md#8-after-day-10-the-rest-of-m1) (`require`-as-value and collision-free `g:glob:<digest>` keys are fixed alongside five lexer/resolver/glob triage fixes; the remaining items include the one `open` check disagreement on `prettier/prettier`), T6 measurement on the 6 golden repositories, and final review sign-offs remain before M1 closes ([HANDOFF.md](HANDOFF.md) §8).
+- **Open M1 work:** 6 remaining static-graph fixes across [HANDOFF.md §8](HANDOFF.md#8-after-day-10-the-rest-of-m1) (`require`-as-value and collision-free `g:glob:<digest>` keys are fixed alongside five lexer/resolver/glob triage fixes, and so is a workspace package shadowed by an installed copy, which closed the one `open` check disagreement on `prettier/prettier`), T6 measurement on the 6 golden repositories, and final review sign-offs remain before M1 closes ([HANDOFF.md](HANDOFF.md) §8).
 
 ```mermaid
 flowchart LR
