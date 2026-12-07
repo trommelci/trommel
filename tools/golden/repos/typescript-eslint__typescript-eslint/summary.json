@@ -44,12 +44,12 @@
     "testsReachingUncertain": 332,
     "uncertainFiles": 550
   },
-  "engine": "trommel-static-4",
+  "engine": "trommel-static-5",
   "goldenTree": "5952ac0b200c74bfc9c99be5b1dd6958f6ed765d",
   "map": {
-    "jsonSha256": "5e1e4ebb7cdba1154a2d958edc2b7ad3cb230d4ca4dd8781d4c6f90d9045ad1d",
-    "smapLength": 977975,
-    "smapSha256": "c3cde9040dcd13e3adeed608c06c85122b22e072c57003538eed984d084d8582"
+    "jsonSha256": "7c8a0f2bde4bd5759550d25cab01acde30b36ae40adc8d6d379fbe2c96a5623a",
+    "smapLength": 978126,
+    "smapSha256": "7ca73609d6d1e681d15b51782064fdf6c1a19e6af8d8afc9c29189165cba54f4"
   },
   "patterns": {
     "createRequireSites": 1,
