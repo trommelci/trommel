@@ -87,6 +87,8 @@ export interface Resolution {
   readonly globs: readonly GlobEvidence[];
   /** The npm package a bare specifier may load from node_modules (a `p:` node). */
   readonly packageName?: string;
+  /** Every npm package the specifier may load from node_modules (e.g. multi-target `imports`), sorted. */
+  readonly packageNames?: readonly string[];
   /** Why the import is unresolved. */
   readonly reason?: string;
   /** Inputs the resolver could not read (an unparseable config): the result may be incomplete. */
@@ -150,7 +152,7 @@ class Evidence {
   /** Hubs merged into the sets above, and what they put there. */
   readonly hubs = new Set<string>();
   readonly fromHubs = { targets: new Set<string>(), absent: new Set<string>(), dirs: new Set<string>(), configs: new Set<string>() };
-  packageName: string | undefined;
+  readonly packageNames = new Set<string>();
   reason: string | undefined;
   uncertain = false;
 
@@ -184,11 +186,17 @@ class Evidence {
   }
 }
 
+interface PathSubstitution {
+  /** Fixed base (`leafDir` for `${configDir}` entries), or null to use the tsconfig's `pathsBase`. */
+  readonly base: string | null;
+  readonly target: string;
+}
+
 interface Tsconfig {
   readonly files: readonly string[];
   readonly absent: readonly string[];
   readonly baseUrl: string | null;
-  readonly paths: Readonly<Record<string, readonly string[]>> | null;
+  readonly paths: Readonly<Record<string, readonly PathSubstitution[]>> | null;
   readonly pathsBase: string;
   readonly uncertain: boolean;
 }
@@ -260,9 +268,9 @@ export class Resolver {
         this.resolveRelative(root, `.${path}`, ev);
       }
     } else if (path.startsWith('#')) {
-      this.resolveImportsField(from, path, ev);
+      this.resolveImportsField(from, path, kind, ev);
     } else {
-      this.resolveBare(from, path, ev);
+      this.resolveBare(from, path, kind, ev);
     }
     if (kind === 'mock' || kind === 'actual') {
       this.mockCandidates(ev);
@@ -394,7 +402,12 @@ export class Resolver {
 
   /** The probes of `r:<path>`. They depend on the path alone, never on who imports it. */
   private probePath(path: string, ev: Evidence): void {
+    this.probePathWithBrowser(path, ev, new Set([path]), true);
+  }
+
+  private probePathWithBrowser(path: string, ev: Evidence, seenBrowser: Set<string>, checkPackageDir: boolean): void {
     const kind = this.probe(path, ev);
+    this.browserOverrideForPath(path, kind, ev, seenBrowser);
     if (kind === 'file' || kind === 'symlink') {
       return; // every runner tries the exact path first
     }
@@ -407,7 +420,7 @@ export class Resolver {
       this.probe(path + extension, ev);
     }
     if (kind === 'dir') {
-      if (this.packageJson(path, ev) !== null) {
+      if (checkPackageDir && this.packageJson(path, ev) !== null) {
         this.resolvePackage(path, '.', ev);
       }
       for (const extension of EXTENSIONS) {
@@ -418,7 +431,75 @@ export class Resolver {
     }
   }
 
-  private resolveBare(from: string, specifier: string, ev: Evidence): void {
+  /**
+   * Object `browser` remaps inside `path`'s owning package (e.g. `./src/util.ts` -> `./src/util-browser.ts`).
+   * Reads `package.json` silently first so non-browser packages keep exact-file hubs and unchanged configs.
+   */
+  private browserOverrideForPath(path: string, kind: EntryKind | null, ev: Evidence, seenBrowser: Set<string>): void {
+    if (path === '') {
+      return;
+    }
+    const pkgDir = this.ownerDir(path);
+    const pkgJsonPath = joinPath(pkgDir, 'package.json')!;
+    const pkgJson = this.readPackageJson(pkgJsonPath);
+    if (pkgJson === undefined || pkgJson === null || !isRecord(pkgJson['browser'])) {
+      return;
+    }
+    this.packageJson(pkgDir, ev);
+    const candidates = this.browserPathCandidates(path, kind);
+    this.applyBrowserMappings(pkgDir, pkgJson['browser'], candidates, ev, seenBrowser);
+  }
+
+  private browserPathCandidates(path: string, kind: EntryKind | null): Set<string> {
+    const candidates = new Set<string>([path]);
+    const dot = path.lastIndexOf('.');
+    const ext = dot > path.lastIndexOf('/') ? path.slice(dot) : '';
+    if (ext !== '') {
+      candidates.add(path.slice(0, dot));
+    }
+    for (const source of TS_SOURCE_FOR[ext] ?? []) {
+      candidates.add(path.slice(0, dot) + source);
+    }
+    for (const extension of EXTENSIONS) {
+      candidates.add(path + extension);
+    }
+    if (kind === 'dir') {
+      candidates.add(`${path}/index`);
+      for (const extension of EXTENSIONS) {
+        candidates.add(`${path}/index${extension}`);
+      }
+    }
+    return candidates;
+  }
+
+  private applyBrowserMappings(
+    pkgDir: string,
+    browser: Record<string, unknown>,
+    candidates: ReadonlySet<string>,
+    ev: Evidence,
+    seenBrowser: Set<string>,
+  ): void {
+    for (const [key, value] of Object.entries(browser)) {
+      if (!key.startsWith('./') && !key.startsWith('../') && key !== '.') {
+        continue;
+      }
+      const keyPath = joinPath(pkgDir, key);
+      if (keyPath === null || !candidates.has(keyPath) || typeof value !== 'string') {
+        continue;
+      }
+      if (!value.startsWith('./') && !value.startsWith('../') && !value.startsWith('/') && value !== '.') {
+        continue;
+      }
+      const targetPath = joinPath(pkgDir, value);
+      if (targetPath === null || targetPath === pkgDir || seenBrowser.has(targetPath)) {
+        continue;
+      }
+      seenBrowser.add(targetPath);
+      this.probePathWithBrowser(targetPath, ev, seenBrowser, this.hubCache.get(`r:${targetPath}`) !== null);
+    }
+  }
+
+  private resolveBare(from: string, specifier: string, kind: ImportKind, ev: Evidence, seenBare = new Set([specifier])): void {
     const match = /^((?:@[^/]+\/)?[^/]+)(\/.*)?$/.exec(specifier);
     if (match === null || match[1]!.startsWith('.')) {
       ev.note('invalid package name');
@@ -430,6 +511,28 @@ export class Resolver {
     const tsconfig = this.tsconfigFor(dirname(from), ev);
     if (tsconfig !== null) {
       this.applyTsconfig(tsconfig, specifier, ev);
+    }
+
+    const ownerDir = this.ownerDir(from);
+    const ownJson = this.readPackageJson(joinPath(ownerDir, 'package.json')!);
+    if (ownJson !== undefined && ownJson !== null && isRecord(ownJson['browser'])) {
+      this.packageJson(this.owner(from, ev), ev);
+      const browser = ownJson['browser'];
+      for (const candidate of new Set([specifier, name])) {
+        const value = browser[candidate];
+        if (typeof value !== 'string') {
+          continue;
+        }
+        if (value.startsWith('./') || value.startsWith('../') || value.startsWith('/') || value === '.') {
+          const targetPath = joinPath(ownerDir, value);
+          if (targetPath !== null && targetPath !== ownerDir) {
+            this.resolvePath(targetPath, ev);
+          }
+        } else if (!seenBare.has(value)) {
+          seenBare.add(value);
+          this.resolveBare(from, value, kind, ev, seenBare);
+        }
+      }
     }
 
     const workspaces = this.workspaces();
@@ -447,14 +550,17 @@ export class Resolver {
     if (dir !== undefined) {
       this.packageJson(dir, ev);
       this.resolvePackage(dir, subpath, ev);
+      if (kind === 'mock' || kind === 'actual') {
+        this.rootMocks(name, from, ev);
+      }
       return;
     }
-    ev.packageName = name;
+    ev.packageNames.add(name);
     this.rootMocks(name, from, ev);
   }
 
   /** `#name` from the nearest package.json's `imports`; targets may themselves be packages. */
-  private resolveImportsField(from: string, specifier: string, ev: Evidence): void {
+  private resolveImportsField(from: string, specifier: string, kind: ImportKind, ev: Evidence): void {
     const dir = this.owner(from, ev);
     const json = this.packageJson(dir, ev);
     const targets = json === null ? null : exportsTargets(json['imports'], specifier, true);
@@ -471,7 +577,7 @@ export class Resolver {
           this.probe(path, ev);
         }
       } else {
-        this.resolveBare(from, target, ev);
+        this.resolveBare(from, target, kind, ev);
       }
     }
   }
@@ -482,11 +588,17 @@ export class Resolver {
     if (json === null) {
       return;
     }
+    const browser = isRecord(json['browser']) ? json['browser'] : null;
     if (json['exports'] !== undefined) {
       const targets = exportsTargets(json['exports'], subpath);
       if (targets === null || targets.length === 0) {
         ev.note('not exported');
         return;
+      }
+      const browserCandidates = new Set<string>();
+      const subPath = joinPath(dir, subpath);
+      if (subPath !== null) {
+        browserCandidates.add(subPath);
       }
       for (const target of targets) {
         const path = joinPath(dir, target);
@@ -494,7 +606,15 @@ export class Resolver {
           ev.note('outside repository');
         } else {
           this.probe(path, ev);
+          if (browser !== null) {
+            for (const candidate of this.browserPathCandidates(path, null)) {
+              browserCandidates.add(candidate);
+            }
+          }
         }
+      }
+      if (browser !== null) {
+        this.applyBrowserMappings(dir, browser, browserCandidates, ev, new Set(browserCandidates));
       }
       return;
     }
@@ -512,6 +632,9 @@ export class Resolver {
       }
     }
     this.resolvePath(joinPath(dir, 'index')!, ev);
+    if (browser !== null) {
+      this.applyBrowserMappings(dir, browser, new Set([dir]), ev, new Set([dir]));
+    }
   }
 
   private applyTsconfig(tsconfig: Tsconfig, specifier: string, ev: Evidence): void {
@@ -538,8 +661,9 @@ export class Resolver {
         }
       }
       if (best !== null) {
-        for (const substitution of tsconfig.paths[best]!) {
-          const path = joinPath(tsconfig.pathsBase, substitution.replace('*', star));
+        for (const sub of tsconfig.paths[best]!) {
+          const base = sub.base ?? tsconfig.pathsBase;
+          const path = joinPath(base, sub.target.replace('*', star));
           if (path !== null) {
             this.resolvePath(path, ev);
           }
@@ -574,7 +698,7 @@ export class Resolver {
     const path = joinPath(dir, 'tsconfig.json')!;
     let found: Tsconfig;
     if (this.vfs.kind(path) === 'file') {
-      found = this.loadTsconfig(path, new Set());
+      found = this.loadTsconfig(path, new Set(), dir);
     } else if (dir === '') {
       found = { files: [], absent: [path], baseUrl: null, paths: null, pathsBase: '', uncertain: false };
     } else {
@@ -585,7 +709,7 @@ export class Resolver {
     return found;
   }
 
-  private loadTsconfig(path: string, seen: Set<string>): Tsconfig {
+  private loadTsconfig(path: string, seen: Set<string>, leafDir: string): Tsconfig {
     const dir = dirname(path);
     const files = [path];
     const absent: string[] = [];
@@ -598,7 +722,7 @@ export class Resolver {
       uncertain = true;
     }
     let baseUrl: string | null = null;
-    let paths: Record<string, readonly string[]> | null = null;
+    let paths: Record<string, readonly PathSubstitution[]> | null = null;
     let pathsBase = dir;
     const bases = json['extends'] === undefined ? [] : Array.isArray(json['extends']) ? json['extends'] : [json['extends']];
     for (const base of bases) {
@@ -622,7 +746,7 @@ export class Resolver {
         uncertain = true;
         continue;
       }
-      const inherited = this.loadTsconfig(target, new Set([...seen, path]));
+      const inherited = this.loadTsconfig(target, new Set([...seen, path]), leafDir);
       files.push(...inherited.files);
       absent.push(...inherited.absent);
       uncertain ||= inherited.uncertain;
@@ -636,13 +760,27 @@ export class Resolver {
     if (typeof options === 'object' && options !== null) {
       const own = options as Record<string, unknown>;
       if (typeof own['baseUrl'] === 'string') {
-        baseUrl = joinPath(dir, own['baseUrl']);
+        const rawBaseUrl = own['baseUrl'];
+        baseUrl =
+          rawBaseUrl === '${configDir}'
+            ? leafDir
+            : rawBaseUrl.startsWith('${configDir}/')
+              ? joinPath(leafDir, rawBaseUrl.slice('${configDir}/'.length))
+              : joinPath(dir, rawBaseUrl);
       }
       if (typeof own['paths'] === 'object' && own['paths'] !== null) {
         paths = {};
         for (const [pattern, targets] of Object.entries(own['paths'] as Record<string, unknown>)) {
           if (Array.isArray(targets)) {
-            paths[pattern] = targets.filter((t): t is string => typeof t === 'string');
+            paths[pattern] = targets
+              .filter((t): t is string => typeof t === 'string')
+              .map((t): PathSubstitution =>
+                t === '${configDir}'
+                  ? { base: leafDir, target: '' }
+                  : t.startsWith('${configDir}/')
+                    ? { base: leafDir, target: t.slice('${configDir}/'.length) }
+                    : { base: null, target: t },
+              );
           }
         }
         pathsBase = dir;
@@ -862,14 +1000,11 @@ export class Resolver {
     return false;
   }
 
-  /** The parsed package.json in `dir`, recorded as a config (or an absent probe). */
-  private packageJson(dir: string, ev: Evidence): Record<string, unknown> | null {
-    const path = joinPath(dir, 'package.json')!;
+  /** Silently reads and caches a `package.json` without recording it in `Evidence`; `undefined` when missing. */
+  private readPackageJson(path: string): Record<string, unknown> | null | undefined {
     if (this.vfs.kind(path) !== 'file') {
-      ev.absent.add(path);
-      return null;
+      return undefined;
     }
-    ev.configs.add(path);
     let json = this.packageJsonCache.get(path);
     if (json === undefined) {
       try {
@@ -880,6 +1015,18 @@ export class Resolver {
       }
       this.packageJsonCache.set(path, json);
     }
+    return json;
+  }
+
+  /** The parsed package.json in `dir`, recorded as a config (or an absent probe). */
+  private packageJson(dir: string, ev: Evidence): Record<string, unknown> | null {
+    const path = joinPath(dir, 'package.json')!;
+    const json = this.readPackageJson(path);
+    if (json === undefined) {
+      ev.absent.add(path);
+      return null;
+    }
+    ev.configs.add(path);
     if (json === null) {
       ev.uncertain = true;
       ev.note('invalid package.json');
@@ -964,7 +1111,17 @@ function finish(ev: Evidence, isGlob: boolean): Resolution {
   const absent = [...ev.absent].filter((path) => !ev.targets.has(path)).sort(compareStrings);
   const dirs = [...ev.dirs].sort(compareStrings);
   const configs = [...ev.configs].sort(compareStrings);
-  const kind: ResolutionKind = isGlob ? (ev.reason === undefined ? 'file' : 'unresolved') : targets.length > 0 ? 'file' : ev.packageName !== undefined ? 'external' : 'unresolved';
+  const packageNames = [...ev.packageNames].sort(compareStrings);
+  const packageName = packageNames[0];
+  const kind: ResolutionKind = isGlob
+    ? ev.reason === undefined
+      ? 'file'
+      : 'unresolved'
+    : targets.length > 0
+      ? 'file'
+      : packageName !== undefined && ev.reason === undefined
+        ? 'external'
+        : 'unresolved';
   return {
     kind,
     targets,
@@ -972,7 +1129,7 @@ function finish(ev: Evidence, isGlob: boolean): Resolution {
     dirs,
     configs,
     globs: [...ev.globs].sort(([a], [b]) => compareStrings(a, b)).map(([key, glob]) => ({ key, ...glob })),
-    ...(ev.packageName === undefined ? {} : { packageName: ev.packageName }),
+    ...(packageName === undefined ? {} : { packageName, packageNames }),
     ...(kind === 'unresolved' ? { reason: ev.reason ?? 'not found' } : {}),
     ...(ev.uncertain ? { uncertain: true as const } : {}),
     hubs: [...ev.hubs].sort(compareStrings),
