@@ -22,6 +22,7 @@ import type { ObjectFormat } from '../git/git.ts';
 import { dialectOf, lexImportsFromBytes, type ImportRecord } from '../lex/ts.ts';
 import type { Lockfile, LockfileKind } from '../lockfile/lockfile.ts';
 import { lockfileFromModel, type ResolvedModel } from '../lockfile/model.ts';
+import { loadsFromNodeModules, nestedProjects, projectOf } from '../lockfile/nested.ts';
 import { detectLockfile, LOCKFILE_PATHS, npmLockfile, parseNpmLockfile, type Unparseable } from '../lockfile/npm.ts';
 import { parsePnpmLockfile } from '../lockfile/pnpm.ts';
 import { parseYarnBerryLockfile } from '../lockfile/yarn-berry.ts';
@@ -407,6 +408,7 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
       addResolution(b, from, path, record, resolution, lockfile);
     }
   }
+  addNestedProjects(b, input, resolver, files);
 
   const globalKey = input.global !== undefined && input.global.length > 0 ? b.glob('g:inputs.global', matchGlobs(files, input.global), input.global) : null;
   if (globalKey !== null) {
@@ -457,6 +459,43 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
     tests,
     uncertain,
   };
+}
+
+/**
+ * Nested project lockfiles (DECISIONS 47): below a directory that holds its own lockfile and is no
+ * workspace member, a bare import loads from that project's install, which the map does not read. So
+ * each such import makes its file uncertain, and the file depends on the project's lockfiles, so a
+ * change to them reaches its tests. The edges the import got from the root lockfile stay: they
+ * cost nothing, and an uncertain file always runs. Only the files below a project are lexed again.
+ */
+function addNestedProjects(b: MapBuilder, input: StaticInput, resolver: Resolver, files: readonly string[]): void {
+  const projects = nestedProjects(files, resolver.workspaces().members);
+  if (projects.length === 0) {
+    return;
+  }
+  for (const path of files) {
+    const project = isLexed(path) ? projectOf(path, projects) : null;
+    if (project === null) {
+      continue;
+    }
+    let linked = false;
+    for (const record of lexImportsFromBytes(input.sources.get(path)!, dialectOf(path)).imports) {
+      const { specifier } = record;
+      if (record.typeOnly === true || specifier === null || record.kind === 'url' || record.kind === 'glob' || !loadsFromNodeModules(specifier)) {
+        continue;
+      }
+      if (resolver.resolve({ from: path, specifier, kind: record.kind, patterns: null }).kind === 'builtin') {
+        continue;
+      }
+      b.uncertain(path, `line ${record.line}: ${specifier}: ${project.dir} has its own lockfile`);
+      if (!linked) {
+        linked = true;
+        for (const lock of project.lockfiles) {
+          b.edge(`f:${path}`, b.file(lock), STATIC);
+        }
+      }
+    }
+  }
 }
 
 function addResolution(b: MapBuilder, from: string, path: string, record: ImportRecord, resolution: Resolution, lockfile: LockfileState): void {
