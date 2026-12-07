@@ -21,7 +21,7 @@
     "edges": {
       "declared": 718,
       "dynamic": 0,
-      "static": 20789
+      "static": 25279
     },
     "files": 4880,
     "lexed": 2027,
@@ -30,7 +30,7 @@
       "d": 19,
       "f": 4883,
       "g": 4,
-      "p": 1808,
+      "p": 2980,
       "r": 570,
       "u": 19
     },
@@ -38,12 +38,12 @@
     "testsReachingUncertain": 0,
     "uncertainFiles": 19
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "9986b3e040bf25475a1d0b2fbd5c92418c54c698",
   "map": {
-    "jsonSha256": "8ebabb71d9271c47862ed8f24914ca59fb1efcac72d6526b9a476d1291c8916e",
-    "smapLength": 405309,
-    "smapSha256": "e638c9a0d1148652008b5d19b92676125731135d4f2e38374b3e0dfc0ab7efa9"
+    "jsonSha256": "25af4d851c94fa422a92fba6349d19a3d623b3ac770e220442fccd3a96f30728",
+    "smapLength": 460559,
+    "smapSha256": "a64e92dafa2883f751e96d8a0591b14e70f8906a9e33fc094728f41374db9bdd"
   },
   "patterns": {
     "createRequireSites": 27,
@@ -465,8 +465,13 @@
       4
     ],
     [
-      "p:npm:benchmarks/node_modules/@types/object-hash",
-      "p:yarn:@types/object-hash@npm:3.0.6",
+      "p:yarn:#lockfile",
+      "p:yarn:@oxc-transform/binding-linux-arm64-gnu@*",
+      1
+    ],
+    [
+      "p:yarn:#lockfile",
+      "p:yarn:@types/debug@*",
       1
     ],
     [
@@ -475,8 +480,13 @@
       1
     ],
     [
-      "p:yarn:@babel/plugin-transform-modules-commonjs@npm:7.24.8",
-      "p:yarn:@babel/helper-simple-access@npm:7.24.7",
+      "p:yarn:@esbuild/linux-riscv64@npm:0.28.0",
+      "p:yarn:#lockfile",
+      1
+    ],
+    [
+      "p:yarn:@oxc-project/types@npm:0.138.0",
+      "p:yarn:#lockfile",
       1
     ],
     [
@@ -485,13 +495,8 @@
       1
     ],
     [
-      "p:yarn:cli-table@npm:0.3.11",
-      "p:yarn:colors@npm:1.0.3",
-      1
-    ],
-    [
-      "p:yarn:debug@npm:4.4.0",
-      "p:yarn:ms@npm:2.1.3",
+      "p:yarn:depd@npm:1.1.2",
+      "p:yarn:#lockfile",
       1
     ],
     [
@@ -502,11 +507,6 @@
     [
       "p:yarn:oxfmt@npm:0.76.0",
       "p:yarn:@oxfmt/binding-linux-x64-musl@npm:0.76.0",
-      1
-    ],
-    [
-      "p:yarn:sandpack-vue3@npm:3.1.11",
-      "p:yarn:ansi-to-vue3@npm:0.1.2",
       1
     ],
     [

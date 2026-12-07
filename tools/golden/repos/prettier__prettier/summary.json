@@ -29,7 +29,7 @@
     "edges": {
       "declared": 1615,
       "dynamic": 0,
-      "static": 77395
+      "static": 80340
     },
     "files": 9806,
     "lexed": 6057,
@@ -38,7 +38,7 @@
       "d": 77,
       "f": 9832,
       "g": 19,
-      "p": 1388,
+      "p": 2266,
       "r": 259,
       "u": 514
     },
@@ -46,12 +46,12 @@
     "testsReachingUncertain": 1610,
     "uncertainFiles": 514
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "b4e3e899a545da18e377b59241fa4fdbb3bef947",
   "map": {
-    "jsonSha256": "f399c525fd5ad4f05b6e3f61ed1f4dc2f937b19ef5643916ae0d2cf40c61875a",
-    "smapLength": 1137018,
-    "smapSha256": "3b44db0c3db36c54e7345c86c7e9fc7e0a7c74d2c2a1294238ac4ccd1ebcff74"
+    "jsonSha256": "355b3b77ccdc6c004c6ca2a110214a1aee6c3337d2dac1e5945a82dd236f346f",
+    "smapLength": 1177393,
+    "smapSha256": "c92f65d00c430b64d83f3c8175e1ec0aa4a338d9d4a4693ee1cdf95ce9b0e473"
   },
   "patterns": {
     "createRequireSites": 22,
@@ -473,38 +473,38 @@
       4
     ],
     [
-      "p:yarn:@babel/plugin-syntax-optional-catch-binding@npm:7.8.3",
-      "p:yarn:@babel/core@*",
+      "p:yarn:#lockfile",
+      "p:yarn:@types/debug@*",
       1
     ],
     [
-      "p:yarn:@babel/plugin-syntax-optional-chaining@npm:7.8.3",
-      "p:yarn:@babel/helper-plugin-utils@npm:7.29.7",
+      "p:yarn:#lockfile",
+      "p:yarn:open@*",
       1
     ],
     [
-      "p:yarn:@typescript-eslint/type-utils@npm:8.72.2",
-      "p:yarn:@typescript-eslint/typescript-estree@npm:8.72.2",
+      "p:yarn:#lockfile",
+      "p:yarn:postcss-selector-parser@*",
       1
     ],
     [
-      "p:yarn:cacheable@npm:2.5.0",
-      "p:yarn:qified@npm:0.10.1",
+      "p:yarn:#lockfile",
+      "p:yarn:tiny-colors@*",
       1
     ],
     [
-      "p:yarn:esbuild@npm:0.28.2",
-      "p:yarn:@esbuild/freebsd-arm64@npm:0.28.2",
+      "p:yarn:@oxc-parser/binding-freebsd-x64@*",
+      "p:yarn:@oxc-parser/binding-freebsd-x64@npm:0.156.0",
       1
     ],
     [
-      "p:yarn:jest-runner@npm:30.5.2",
-      "p:yarn:@jest/console@npm:30.5.2",
+      "p:yarn:@oxc-parser/binding-linux-arm64-musl@*",
+      "p:yarn:@oxc-parser/binding-linux-arm64-musl@npm:0.159.0",
       1
     ],
     [
-      "p:yarn:mdast-util-from-markdown@npm:2.1.0",
-      "p:yarn:devlop@npm:1.1.0",
+      "p:yarn:is-alphabetical@*",
+      "p:yarn:is-alphabetical@npm:1.0.4",
       1
     ],
     [
@@ -513,8 +513,8 @@
       1
     ],
     [
-      "p:yarn:unist-util-visit-parents@npm:6.1.0",
-      "p:yarn:@types/unist@npm:3.0.3",
+      "p:yarn:url-or-path@npm:2.7.1",
+      "p:yarn:#lockfile",
       1
     ],
     [

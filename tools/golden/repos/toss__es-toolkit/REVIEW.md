@@ -5,6 +5,7 @@
 - **The map:** 4,880 files, 2,027 lexed, 712 tests, 7,369 nodes, 21,506 edges (20,788 static, 718 declared), 18 uncertain files, 0 tests that reach one.
 - **The check:** 2,009 files, 0 unparsed, 5,662 sites, 25,732 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-12-04. Ojas's approval to merge the pull request is the sign-off (spec §10).
+- **Corrected on 2026-12-07:** the lockfile node of DECISIONS 45 moved the engine to `trommel-static-6`. `summary.json` now has 8,542 nodes (2,980 `p:`), 25,997 edges (25,279 static) and a SMAP file of 460,559 bytes; apart from the map's hashes and the sample, nothing else in it moved. 5 of the 100 sampled edges are new, each right by construction: 2 from the lockfile node to a name node, 3 from an entry to the lockfile node. The sample numbers below are those of the `trommel-static-5` summary, at `e0afef9`. Finding 2 is fixed by that node, and Precision costs item 1 folds into its cost.
 - **How:** every source was read at the pin with `git -C .trommel/golden/toss__es-toolkit show 24e7a7b:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. It also ran the check's own TypeScript scan over every lexed file, for the self-imports, the unlexed imports and the `createRequire` sites. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global`. What one edit reruns was counted by replaying the planner's unreached rule (`packages/core/src/select/plan.ts`) with `reverseReach`. Lockfile edges were read in `yarn.lock`.
 
 ## Config
@@ -286,7 +287,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 
   No oracle sees either, and there is no `accepted.json` entry.
 - **The planned fix:** spec §8.2's coarse lockfile node, the phantom-dependency fix, which covers both: one node per lockfile that every entry depends on, whose hash covers the whole resolved lockfile. The extensions' targets are entries of `yarn.lock`, so a bump of any changes that node. An edit to `packageExtensions` is an edit to `.yarnrc.yml`, which no test reaches, so it escalates the root (Precision costs, item 2).
-- **Status:** `open`.
+- **Status:** fixed on 2026-12-07 (DECISIONS 45). A test that reaches `sandpack-vue3` reaches `p:yarn:@lezer/common@*` through `p:yarn:#lockfile`, and so does a test that reaches any other package for whatever the fallback loads. An edit to `.yarnrc.yml` still escalates the root, as before.
 
 ### 3. `.vue` and stylesheet imports are not followed (M6, probe 3)
 

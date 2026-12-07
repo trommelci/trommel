@@ -24,7 +24,7 @@
     "edges": {
       "declared": 163,
       "dynamic": 0,
-      "static": 12879
+      "static": 16654
     },
     "files": 1343,
     "lexed": 722,
@@ -33,7 +33,7 @@
       "d": 39,
       "f": 1096,
       "g": 2,
-      "p": 1509,
+      "p": 2633,
       "r": 624,
       "u": 20
     },
@@ -41,12 +41,12 @@
     "testsReachingUncertain": 154,
     "uncertainFiles": 20
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "b6b6f0edb8412e501608035dc71a706ec7d938bf",
   "map": {
-    "jsonSha256": "297d79702f9176a98c37cbf203d1125a8a875eb8c6b410511ef9fb42e4fa45c3",
-    "smapLength": 225571,
-    "smapSha256": "a9c6d1356405029d61119fdaa13428c3088be24a65ae1da6fea82d6be7f3a3ab"
+    "jsonSha256": "6603bf97074e8f5b7ae4d94bd342af0095c0ea31155468d42ceb768ad2d5ca12",
+    "smapLength": 277294,
+    "smapSha256": "2e64d0fdb6d7cf207b4e8c75d94809d2bf74702be87ff2c826ea071fbf8d39c8"
   },
   "patterns": {
     "createRequireSites": 0,
@@ -468,18 +468,28 @@
       4
     ],
     [
+      "p:yarn:#lockfile",
+      "p:yarn:side-channel-weakmap@*",
+      1
+    ],
+    [
       "p:yarn:@babel/eslint-parser@7.26.8",
       "p:yarn:eslint-visitor-keys@2.1.0",
       1
     ],
     [
-      "p:yarn:@babel/plugin-bugfix-v8-static-class-fields-redefine-readonly@7.25.9",
-      "p:yarn:@babel/helper-plugin-utils@7.26.5",
+      "p:yarn:@rollup/rollup-linux-arm-gnueabihf@4.34.9",
+      "p:yarn:#lockfile",
       1
     ],
     [
-      "p:yarn:@sentry-internal/replay@9.0.1",
-      "p:yarn:@sentry/core@9.0.1",
+      "p:yarn:@swc/helpers@0.5.2",
+      "p:yarn:#lockfile",
+      1
+    ],
+    [
+      "p:yarn:@types/aria-query@*",
+      "p:yarn:@types/aria-query@5.0.4",
       1
     ],
     [
@@ -488,28 +498,18 @@
       1
     ],
     [
-      "p:yarn:eslint-plugin-react@7.37.4",
-      "p:yarn:object.entries@1.1.8",
+      "p:yarn:cli-cursor@*",
+      "p:yarn:cli-cursor@3.1.0",
       1
     ],
     [
-      "p:yarn:is-array-buffer@3.0.5",
-      "p:yarn:call-bound@1.0.3",
+      "p:yarn:data-view-byte-length@*",
+      "p:yarn:data-view-byte-length@1.0.2",
       1
     ],
     [
-      "p:yarn:istanbul-lib-report@3.0.1",
-      "p:yarn:make-dir@4.0.0",
-      1
-    ],
-    [
-      "p:yarn:schema-utils@4.3.0",
-      "p:yarn:ajv-keywords@5.1.0",
-      1
-    ],
-    [
-      "p:yarn:vite-plugin-checker@0.7.2",
-      "p:yarn:vscode-uri@3.1.0",
+      "p:yarn:typed-array-byte-length@*",
+      "p:yarn:typed-array-byte-length@1.0.3",
       1
     ],
     [
