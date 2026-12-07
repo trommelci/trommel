@@ -2,10 +2,11 @@
 
 - **Pin:** commit `7de9e41b61b2d890fd4be408068da75cbeb05709`, tree `9476c4bea6f1f7ab22e9cb00a24dfbef35035fd3`. The golden commit `f0025bddf3a633ab2107111ffa48a74a901d067d` (tree `413e47a9138fe26968bbc5e1f57b213e164d02f6`) adds only `trommel.config.json`.
 - **Engine:** `trommel-static-4`.
-- **The map:** 705 files, 517 lexed, 198 tests, 1,911 nodes, 8,494 edges (8,290 static, 204 declared), 44 uncertain files, 198 tests that reach one.
+- **The map:** 705 files, 517 lexed, 198 tests, 1,915 nodes, 8,498 edges (8,294 static, 204 declared), 48 uncertain files, 198 tests that reach one.
 - **The check:** 473 files, 0 unparsed, 1,727 sites, 9,095 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-12-04. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:** the date in "Who" said 2026-11-24. The first pass was committed on 2026-12-04 (`999dd91`, 00:20 +0530), the same convention the other five reviews' dates follow.
+- **Corrected on 2026-12-07:** Finding 2 is fixed (DECISIONS 48): each `.vue`, `.md` or `.html` file that an import loads has an uncertain node of its own. The map line, Uncertain causes and its table have 4 more uncertain files, which no test reaches. In the sample, `packages/vue/index.js`'s edge to its uncertain node (64) left and `download/template/index.html`'s came in (16), so samples 16 to 63 are now 17 to 64, and the references to them moved with them.
 - **How:** every source was read at the pin with `git -C .trommel/golden/vuejs__core show 7de9e41:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. For the runner aliases it took every import site that the check's own TypeScript scan finds, applied the aliases as Vite 8.3.8 does, and looked for the alias's file among what the importer reaches in the map. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global` ("by own imports"). Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config
@@ -62,7 +63,7 @@ That is 151 + 2 + 32 + 11 + 2 = 198, with no file in two projects. Task 10 compu
 | 9 | `@vue/reactivity` | `packages/reactivity/src/index.ts` | 37 in 34 files | the same file, plus `index.js` | same |
 | 10 | `@vue/runtime-core` | `packages/runtime-core/src/index.ts` | 23 in 21 files | the same file, plus `index.js` | same |
 | 11 | `@vue/runtime-dom` | `packages/runtime-dom/src/index.ts` | 39 in 30 files | the same file, plus `index.js` | same |
-| 12 | `@vue/runtime-test` | `packages/runtime-test/src/index.ts` | 40 in 37 files | the same file, plus `index.js` (sample 57) | same |
+| 12 | `@vue/runtime-test` | `packages/runtime-test/src/index.ts` | 40 in 37 files | the same file, plus `index.js` (sample 58) | same |
 | 13 | `@vue/server-renderer` | `packages/server-renderer/src/index.ts` | 7 in 6 files | the same file, plus `index.js` | same |
 | 14 | `@vue/shared` | `packages/shared/src/index.ts` | 162 in 160 files | the same file, plus `index.js` | same |
 | 15 | `@vue/vue-compat` | `packages/vue-compat/src/index.ts` | 0 | `@vue/*`: the same directory | no site |
@@ -127,65 +128,65 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 | 13 | `f:packages-private/dts-test/reactivity.test-d.ts` | `f:packages/vue/dist/vue.cjs.js` | 1 | right | Line 1 imports `vue`. Besides `paths` (`packages-private/tsconfig.json` inherits the root's), the resolver follows the workspace name to `packages/vue/package.json`. Its `exports["."]` names `./index.mjs` and `./dist/vue.runtime.esm-bundler.js` for `import`, and `./dist/vue.cjs.prod.js`, `./dist/vue.cjs.js` and `./index.js` for `require`. The resolver takes every condition but `types`. The three `dist/` files are absent (⊥). |
 | 14 | `f:packages-private/dts-test/ref.test-d.ts` | `g:workspaces` | 1 | right | Line 1 imports `vue`. A bare name is looked up in the workspace map, so the map's set of names is evidence. |
 | 15 | `f:packages-private/dts-test/tsx.test-d.tsx` | `u:packages-private/dts-test/tsx.test-d.tsx` | 1 | right | Line 10 imports `./utils`, as 12. |
-| 16 | `f:packages-private/template-explorer/src/index.ts` | `f:packages/compiler-dom/dist/compiler-dom.cjs.js` | 1 | right | Line 2 imports `@vue/compiler-dom`. As 13, with `packages/compiler-dom`'s `exports["."]`, whose `node.development` is `./dist/compiler-dom.cjs.js` (⊥). Through `paths` the import also lands on `packages/compiler-dom/src/index.ts`. |
-| 17 | `f:packages/compiler-core/__tests__/scopeId.spec.ts` | `c:packages/compiler-core/__tests__` | 1 | right | Its own directory's config hub. Every lexed file links it. |
-| 18 | `f:packages/compiler-core/__tests__/testUtils.ts` | `c:packages/compiler-core/__tests__` | 1 | right | Its own config hub. Line 11's bare `@vue/shared` reads the same hub for `paths`. |
-| 19 | `f:packages/compiler-core/src/codegen.ts` | `p:npm:packages/compiler-core/node_modules/source-map-js` | 1 | right | Line 31. `packages/compiler-core` declares `source-map-js: catalog:`, locked at 1.2.3 (`pnpm-lock.yaml:438`), so the lookup is its own install location. |
-| 20 | `f:packages/compiler-core/src/tokenizer.ts` | `d:__mocks__` | 1 | right | Line 34 imports `entities/decode`, a package. The resolver records the root `__mocks__` listing (absent, ⊥), where Jest finds a manual mock of a package without a `mock` call. |
-| 21 | `f:packages/compiler-dom/index.js` | `u:packages/compiler-dom/index.js` | 1 | right | Lines 4 and 6, `require('./dist/compiler-dom.cjs.prod.js')` and `require('./dist/compiler-dom.cjs.js')`, chosen by `NODE_ENV`. `dist/` is build output, not in git. |
-| 22 | `f:packages/compiler-dom/src/parserOptions.ts` | `c:packages/compiler-dom/src` | 1 | right | Its own config hub. Lines 1 and 2 import workspace names and read the same hub for `paths`. |
-| 23 | `f:packages/compiler-sfc/__tests__/compileScript/definePropsDestructure.spec.ts` | `f:packages/compiler-core/dist/compiler-core.esm-bundler.js` | 1 | right | Line 1 imports `@vue/compiler-core`. As 13: `exports["."]` names `./dist/compiler-core.esm-bundler.js` for `module` and `import` (⊥). Through `paths` the import lands on `packages/compiler-core/src/index.ts`, the alias's file. |
-| 24 | `f:packages/compiler-sfc/__tests__/compileStyle.spec.ts` | `r:packages/compiler-sfc/src/compileStyle` | 1 | right | Line 1, `from '../src/compileStyle'`; the hub lands on `compileStyle.ts`. |
-| 25 | `f:packages/compiler-sfc/__tests__/parse.spec.ts` | `g:workspaces` | 1 | right | Lines 2 and 8 import `@vue/compiler-core` and `source-map-js`, as 14. |
-| 26 | `f:packages/compiler-sfc/src/cache.ts` | `p:npm:packages/compiler-sfc/node_modules/lru-cache` | 1 | right | Line 1. `packages/compiler-sfc` declares `lru-cache: 10.1.0` (`pnpm-lock.yaml:494`). |
-| 27 | `f:packages/compiler-sfc/src/parse.ts` | `d:__mocks__/@babel` | 1 | right | Lines 55 and 56, `scriptAst?: import('@babel/types').Statement[]`, are types in an interface. The lexer records `import('…')` in a type position as a dynamic import (DECISIONS 14, HANDOFF §11), so the scoped package's mock listing `__mocks__/@babel` (absent) is recorded. A precision cost (item 7). |
-| 28 | `f:packages/compiler-sfc/src/parse.ts` | `f:packages/shared/dist/shared.esm-bundler.js` | 1 | right | Line 21 imports `@vue/shared`. As 23, with `packages/shared`'s `exports` (⊥). |
-| 29 | `f:packages/compiler-sfc/src/script/context.ts` | `f:packages/shared/dist/shared.cjs.prod.js` | 1 | right | Line 3 imports `@vue/shared`; `node.production` names `./dist/shared.cjs.prod.js` (⊥). |
-| 30 | `f:packages/compiler-sfc/src/script/defineOptions.ts` | `r:packages/compiler-sfc/src/script/defineSlots` | 1 | right | Line 8, `from './defineSlots'`. |
-| 31 | `f:packages/compiler-sfc/src/script/definePropsDestructure.ts` | `p:npm:packages/compiler-sfc/node_modules/estree-walker` | 1 | right | Line 12. Declared `catalog:`, locked at 2.0.2 (`pnpm-lock.yaml:472`). |
-| 32 | `f:packages/compiler-sfc/src/script/normalScript.ts` | `d:packages/compiler-sfc/__mocks__` | 1 | right | Line 3 imports `magic-string`. The importer's nearest `package.json` is `packages/compiler-sfc`'s, so that directory's `__mocks__` is recorded with the root's. Both are absent. |
-| 33 | `f:packages/compiler-sfc/src/script/normalScript.ts` | `p:npm:packages/compiler-sfc/node_modules/magic-string` | 1 | right | Line 3. Declared `catalog:`, locked at 0.30.21 (`pnpm-lock.yaml:475`). |
-| 34 | `f:packages/compiler-sfc/src/style/preprocessors.ts` | `p:npm:packages/compiler-sfc/node_modules/sass` | 1 | right | Line 26, `const nodeSass: typeof import('sass') = load('sass')`. The record comes from the type annotation, read as a dynamic import (as 27). The file does load `sass` on that line, through `load`, which defaults to `require` (line 25; Finding 3). Declared `^1.108.2`, locked at 1.108.2 (`pnpm-lock.yaml:512`). |
-| 35 | `f:packages/compiler-ssr/__tests__/ssrVFor.spec.ts` | `c:packages/compiler-ssr/__tests__` | 1 | right | Its own config hub. |
-| 36 | `f:packages/compiler-ssr/src/transforms/ssrTransformTeleport.ts` | `g:workspaces` | 1 | right | Line 1 imports `@vue/compiler-dom`, as 14. |
-| 37 | `f:packages/compiler-ssr/src/transforms/ssrTransformTransitionGroup.ts` | `c:packages/compiler-ssr/src/transforms` | 1 | right | Its own config hub. |
-| 38 | `f:packages/reactivity/__benchmarks__/computed.bench.ts` | `d:packages/reactivity/__mocks__` | 1 | right | Line 1 imports `vitest`, as 32 with `packages/reactivity`. |
-| 39 | `f:packages/reactivity/__benchmarks__/computed.bench.ts` | `u:packages/reactivity/__benchmarks__/computed.bench.ts` | 1 | right | Line 3 imports `../dist/reactivity.esm-browser.prod`, which `prebench` builds. A benchmark, not a test (Config). |
-| 40 | `f:packages/reactivity/__benchmarks__/reactiveArray.bench.ts` | `u:packages/reactivity/__benchmarks__/reactiveArray.bench.ts` | 1 | right | Line 2, as 39. |
-| 41 | `f:packages/reactivity/__benchmarks__/ref.bench.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 20. |
-| 42 | `f:packages/reactivity/index.js` | `u:packages/reactivity/index.js` | 1 | right | Lines 4 and 6, as 21. |
-| 43 | `f:packages/reactivity/src/watch.ts` | `c:packages/reactivity/src` | 1 | right | Its own config hub. Line 1's `@vue/shared` reads it for `paths`. |
-| 44 | `f:packages/runtime-core/__tests__/apiCreateApp.spec.ts` | `g:workspaces` | 1 | right | Line 1 imports `@vue/runtime-test`, as 14. |
-| 45 | `f:packages/runtime-core/__tests__/apiWatch.bench.ts` | `p:pnpm:vitest@*` | 1 | right | Line 2 imports `vitest`. `packages/runtime-core` does not declare it (the root does), so the import takes the name node, which links to every copy. There is one, `vitest@4.1.11(…)` (`pnpm-lock.yaml:6049`). A benchmark. |
-| 46 | `f:packages/runtime-core/__tests__/helpers/toHandlers.spec.ts` | `c:packages/runtime-core/__tests__/helpers` | 1 | right | Its own config hub. |
-| 47 | `f:packages/runtime-core/__tests__/helpers/withMemo.spec.ts` | `c:packages/runtime-core/__tests__/helpers` | 1 | right | Its own config hub. Line 7's bare `vue` reads it for `paths`. |
-| 48 | `f:packages/runtime-core/__tests__/scopeId.spec.ts` | `c:packages/runtime-core/__tests__` | 1 | right | Its own config hub. |
-| 49 | `f:packages/runtime-core/src/componentOptions.ts` | `r:packages/shared/src` | 1 | right | Line 11 imports `@vue/shared`. The root `paths` entry `@vue/*` → `./packages/*/src` maps it to the directory `packages/shared/src`; the hub lands on `index.ts`, the alias's file. |
-| 50 | `f:packages/runtime-core/src/componentPublicInstance.ts` | `g:workspaces` | 1 | right | Lines 16 and 29, as 14. |
-| 51 | `f:packages/runtime-core/src/components/BaseTransition.ts` | `r:packages/runtime-core/src/hmr` | 1 | right | Line 25, `from '../hmr'`. |
-| 52 | `f:packages/runtime-core/src/helpers/withMemo.ts` | `r:packages/shared/src` | 1 | right | Line 1, as 49. |
-| 53 | `f:packages/runtime-core/src/hydrationStrategies.ts` | `g:workspaces` | 1 | right | Line 1, as 14. |
-| 54 | `f:packages/runtime-core/src/index.ts` | `r:packages/runtime-core/src/helpers/resolveAssets` | 1 | right | Line 143 starts `export { resolveComponent, … } from './helpers/resolveAssets'`, and line 451 is `import { resolveFilter as _resolveFilter } from './helpers/resolveAssets'`. |
-| 55 | `f:packages/runtime-dom/__tests__/directives/vOn.spec.ts` | `c:packages/runtime-dom/__tests__/directives` | 1 | right | Its own config hub. |
-| 56 | `f:packages/runtime-dom/__tests__/directives/vShow.spec.ts` | `g:inputs.global` | 4 | right | A test of unit-jsdom. Every test depends on the global inputs. |
-| 57 | `f:packages/runtime-dom/__tests__/helpers/useCssModule.spec.ts` | `r:packages/runtime-test/index` | 1 | right | Line 1 imports `@vue/runtime-test`. That member has no `exports`: `main` is `index.js` and `module` is `dist/runtime-test.esm-bundler.js` (absent). The resolver probes `main` and Node's fallback `index` in the package directory; this hub is the fallback, and lands on `index.js`. Through `paths` the import also lands on `src/index.ts`. |
-| 58 | `f:packages/runtime-test/src/triggerEvent.ts` | `g:workspaces` | 1 | right | Line 1, as 14. |
-| 59 | `f:packages/shared/index.js` | `u:packages/shared/index.js` | 1 | right | Lines 4 and 6, as 21. |
-| 60 | `f:packages/vue-compat/__tests__/global.spec.ts` | `r:packages/reactivity/src` | 1 | right | Line 2 imports `@vue/reactivity`, as 49. |
-| 61 | `f:packages/vue-compat/src/createCompatVue.ts` | `r:packages/vue-compat/src/dev` | 1 | right | Line 3, `from './dev'`. |
-| 62 | `f:packages/vue/compiler-sfc/index.browser.js` | `f:packages/compiler-sfc/package.json` | 1 | right | Line 1, `require('@vue/compiler-sfc')`. The resolver reads the member's `package.json` for `exports`, whose targets are all under `dist/` (⊥). The import resolves through `paths` to `packages/compiler-sfc/src/index.ts` only. |
-| 63 | `f:packages/vue/compiler-sfc/index.browser.js` | `g:workspaces` | 1 | right | Line 1, as 14. |
-| 64 | `f:packages/vue/index.js` | `u:packages/vue/index.js` | 1 | right | Lines 4 and 6, as 21. |
+| 16 | `f:packages-private/sfc-playground/src/download/template/index.html` | `u:packages-private/sfc-playground/src/download/template/index.html` | 1 | right | `packages-private/sfc-playground/src/download/download.ts:3` imports `./template/index.html?raw`. Trommel does not lex an `.html` file, so its own imports are unknown, and it has an uncertain node of its own (DECISIONS 48). With `?raw` Vite loads it as a string, so this is a precision cost, not a gap. |
+| 17 | `f:packages-private/template-explorer/src/index.ts` | `f:packages/compiler-dom/dist/compiler-dom.cjs.js` | 1 | right | Line 2 imports `@vue/compiler-dom`. As 13, with `packages/compiler-dom`'s `exports["."]`, whose `node.development` is `./dist/compiler-dom.cjs.js` (⊥). Through `paths` the import also lands on `packages/compiler-dom/src/index.ts`. |
+| 18 | `f:packages/compiler-core/__tests__/scopeId.spec.ts` | `c:packages/compiler-core/__tests__` | 1 | right | Its own directory's config hub. Every lexed file links it. |
+| 19 | `f:packages/compiler-core/__tests__/testUtils.ts` | `c:packages/compiler-core/__tests__` | 1 | right | Its own config hub. Line 11's bare `@vue/shared` reads the same hub for `paths`. |
+| 20 | `f:packages/compiler-core/src/codegen.ts` | `p:npm:packages/compiler-core/node_modules/source-map-js` | 1 | right | Line 31. `packages/compiler-core` declares `source-map-js: catalog:`, locked at 1.2.3 (`pnpm-lock.yaml:438`), so the lookup is its own install location. |
+| 21 | `f:packages/compiler-core/src/tokenizer.ts` | `d:__mocks__` | 1 | right | Line 34 imports `entities/decode`, a package. The resolver records the root `__mocks__` listing (absent, ⊥), where Jest finds a manual mock of a package without a `mock` call. |
+| 22 | `f:packages/compiler-dom/index.js` | `u:packages/compiler-dom/index.js` | 1 | right | Lines 4 and 6, `require('./dist/compiler-dom.cjs.prod.js')` and `require('./dist/compiler-dom.cjs.js')`, chosen by `NODE_ENV`. `dist/` is build output, not in git. |
+| 23 | `f:packages/compiler-dom/src/parserOptions.ts` | `c:packages/compiler-dom/src` | 1 | right | Its own config hub. Lines 1 and 2 import workspace names and read the same hub for `paths`. |
+| 24 | `f:packages/compiler-sfc/__tests__/compileScript/definePropsDestructure.spec.ts` | `f:packages/compiler-core/dist/compiler-core.esm-bundler.js` | 1 | right | Line 1 imports `@vue/compiler-core`. As 13: `exports["."]` names `./dist/compiler-core.esm-bundler.js` for `module` and `import` (⊥). Through `paths` the import lands on `packages/compiler-core/src/index.ts`, the alias's file. |
+| 25 | `f:packages/compiler-sfc/__tests__/compileStyle.spec.ts` | `r:packages/compiler-sfc/src/compileStyle` | 1 | right | Line 1, `from '../src/compileStyle'`; the hub lands on `compileStyle.ts`. |
+| 26 | `f:packages/compiler-sfc/__tests__/parse.spec.ts` | `g:workspaces` | 1 | right | Lines 2 and 8 import `@vue/compiler-core` and `source-map-js`, as 14. |
+| 27 | `f:packages/compiler-sfc/src/cache.ts` | `p:npm:packages/compiler-sfc/node_modules/lru-cache` | 1 | right | Line 1. `packages/compiler-sfc` declares `lru-cache: 10.1.0` (`pnpm-lock.yaml:494`). |
+| 28 | `f:packages/compiler-sfc/src/parse.ts` | `d:__mocks__/@babel` | 1 | right | Lines 55 and 56, `scriptAst?: import('@babel/types').Statement[]`, are types in an interface. The lexer records `import('…')` in a type position as a dynamic import (DECISIONS 14, HANDOFF §11), so the scoped package's mock listing `__mocks__/@babel` (absent) is recorded. A precision cost (item 7). |
+| 29 | `f:packages/compiler-sfc/src/parse.ts` | `f:packages/shared/dist/shared.esm-bundler.js` | 1 | right | Line 21 imports `@vue/shared`. As 24, with `packages/shared`'s `exports` (⊥). |
+| 30 | `f:packages/compiler-sfc/src/script/context.ts` | `f:packages/shared/dist/shared.cjs.prod.js` | 1 | right | Line 3 imports `@vue/shared`; `node.production` names `./dist/shared.cjs.prod.js` (⊥). |
+| 31 | `f:packages/compiler-sfc/src/script/defineOptions.ts` | `r:packages/compiler-sfc/src/script/defineSlots` | 1 | right | Line 8, `from './defineSlots'`. |
+| 32 | `f:packages/compiler-sfc/src/script/definePropsDestructure.ts` | `p:npm:packages/compiler-sfc/node_modules/estree-walker` | 1 | right | Line 12. Declared `catalog:`, locked at 2.0.2 (`pnpm-lock.yaml:472`). |
+| 33 | `f:packages/compiler-sfc/src/script/normalScript.ts` | `d:packages/compiler-sfc/__mocks__` | 1 | right | Line 3 imports `magic-string`. The importer's nearest `package.json` is `packages/compiler-sfc`'s, so that directory's `__mocks__` is recorded with the root's. Both are absent. |
+| 34 | `f:packages/compiler-sfc/src/script/normalScript.ts` | `p:npm:packages/compiler-sfc/node_modules/magic-string` | 1 | right | Line 3. Declared `catalog:`, locked at 0.30.21 (`pnpm-lock.yaml:475`). |
+| 35 | `f:packages/compiler-sfc/src/style/preprocessors.ts` | `p:npm:packages/compiler-sfc/node_modules/sass` | 1 | right | Line 26, `const nodeSass: typeof import('sass') = load('sass')`. The record comes from the type annotation, read as a dynamic import (as 28). The file does load `sass` on that line, through `load`, which defaults to `require` (line 25; Finding 3). Declared `^1.108.2`, locked at 1.108.2 (`pnpm-lock.yaml:512`). |
+| 36 | `f:packages/compiler-ssr/__tests__/ssrVFor.spec.ts` | `c:packages/compiler-ssr/__tests__` | 1 | right | Its own config hub. |
+| 37 | `f:packages/compiler-ssr/src/transforms/ssrTransformTeleport.ts` | `g:workspaces` | 1 | right | Line 1 imports `@vue/compiler-dom`, as 14. |
+| 38 | `f:packages/compiler-ssr/src/transforms/ssrTransformTransitionGroup.ts` | `c:packages/compiler-ssr/src/transforms` | 1 | right | Its own config hub. |
+| 39 | `f:packages/reactivity/__benchmarks__/computed.bench.ts` | `d:packages/reactivity/__mocks__` | 1 | right | Line 1 imports `vitest`, as 33 with `packages/reactivity`. |
+| 40 | `f:packages/reactivity/__benchmarks__/computed.bench.ts` | `u:packages/reactivity/__benchmarks__/computed.bench.ts` | 1 | right | Line 3 imports `../dist/reactivity.esm-browser.prod`, which `prebench` builds. A benchmark, not a test (Config). |
+| 41 | `f:packages/reactivity/__benchmarks__/reactiveArray.bench.ts` | `u:packages/reactivity/__benchmarks__/reactiveArray.bench.ts` | 1 | right | Line 2, as 40. |
+| 42 | `f:packages/reactivity/__benchmarks__/ref.bench.ts` | `d:__mocks__` | 1 | right | Line 1 imports `vitest`, as 21. |
+| 43 | `f:packages/reactivity/index.js` | `u:packages/reactivity/index.js` | 1 | right | Lines 4 and 6, as 22. |
+| 44 | `f:packages/reactivity/src/watch.ts` | `c:packages/reactivity/src` | 1 | right | Its own config hub. Line 1's `@vue/shared` reads it for `paths`. |
+| 45 | `f:packages/runtime-core/__tests__/apiCreateApp.spec.ts` | `g:workspaces` | 1 | right | Line 1 imports `@vue/runtime-test`, as 14. |
+| 46 | `f:packages/runtime-core/__tests__/apiWatch.bench.ts` | `p:pnpm:vitest@*` | 1 | right | Line 2 imports `vitest`. `packages/runtime-core` does not declare it (the root does), so the import takes the name node, which links to every copy. There is one, `vitest@4.1.11(…)` (`pnpm-lock.yaml:6049`). A benchmark. |
+| 47 | `f:packages/runtime-core/__tests__/helpers/toHandlers.spec.ts` | `c:packages/runtime-core/__tests__/helpers` | 1 | right | Its own config hub. |
+| 48 | `f:packages/runtime-core/__tests__/helpers/withMemo.spec.ts` | `c:packages/runtime-core/__tests__/helpers` | 1 | right | Its own config hub. Line 7's bare `vue` reads it for `paths`. |
+| 49 | `f:packages/runtime-core/__tests__/scopeId.spec.ts` | `c:packages/runtime-core/__tests__` | 1 | right | Its own config hub. |
+| 50 | `f:packages/runtime-core/src/componentOptions.ts` | `r:packages/shared/src` | 1 | right | Line 11 imports `@vue/shared`. The root `paths` entry `@vue/*` → `./packages/*/src` maps it to the directory `packages/shared/src`; the hub lands on `index.ts`, the alias's file. |
+| 51 | `f:packages/runtime-core/src/componentPublicInstance.ts` | `g:workspaces` | 1 | right | Lines 16 and 29, as 14. |
+| 52 | `f:packages/runtime-core/src/components/BaseTransition.ts` | `r:packages/runtime-core/src/hmr` | 1 | right | Line 25, `from '../hmr'`. |
+| 53 | `f:packages/runtime-core/src/helpers/withMemo.ts` | `r:packages/shared/src` | 1 | right | Line 1, as 50. |
+| 54 | `f:packages/runtime-core/src/hydrationStrategies.ts` | `g:workspaces` | 1 | right | Line 1, as 14. |
+| 55 | `f:packages/runtime-core/src/index.ts` | `r:packages/runtime-core/src/helpers/resolveAssets` | 1 | right | Line 143 starts `export { resolveComponent, … } from './helpers/resolveAssets'`, and line 451 is `import { resolveFilter as _resolveFilter } from './helpers/resolveAssets'`. |
+| 56 | `f:packages/runtime-dom/__tests__/directives/vOn.spec.ts` | `c:packages/runtime-dom/__tests__/directives` | 1 | right | Its own config hub. |
+| 57 | `f:packages/runtime-dom/__tests__/directives/vShow.spec.ts` | `g:inputs.global` | 4 | right | A test of unit-jsdom. Every test depends on the global inputs. |
+| 58 | `f:packages/runtime-dom/__tests__/helpers/useCssModule.spec.ts` | `r:packages/runtime-test/index` | 1 | right | Line 1 imports `@vue/runtime-test`. That member has no `exports`: `main` is `index.js` and `module` is `dist/runtime-test.esm-bundler.js` (absent). The resolver probes `main` and Node's fallback `index` in the package directory; this hub is the fallback, and lands on `index.js`. Through `paths` the import also lands on `src/index.ts`. |
+| 59 | `f:packages/runtime-test/src/triggerEvent.ts` | `g:workspaces` | 1 | right | Line 1, as 14. |
+| 60 | `f:packages/shared/index.js` | `u:packages/shared/index.js` | 1 | right | Lines 4 and 6, as 22. |
+| 61 | `f:packages/vue-compat/__tests__/global.spec.ts` | `r:packages/reactivity/src` | 1 | right | Line 2 imports `@vue/reactivity`, as 50. |
+| 62 | `f:packages/vue-compat/src/createCompatVue.ts` | `r:packages/vue-compat/src/dev` | 1 | right | Line 3, `from './dev'`. |
+| 63 | `f:packages/vue/compiler-sfc/index.browser.js` | `f:packages/compiler-sfc/package.json` | 1 | right | Line 1, `require('@vue/compiler-sfc')`. The resolver reads the member's `package.json` for `exports`, whose targets are all under `dist/` (⊥). The import resolves through `paths` to `packages/compiler-sfc/src/index.ts` only. |
+| 64 | `f:packages/vue/compiler-sfc/index.browser.js` | `g:workspaces` | 1 | right | Line 1, as 14. |
 | 65 | `f:rollup.config.js` | `d:` | 1 | right | Line 32, `new URL('.', import.meta.url)`, names the repository root. A directory URL depends on the directory's listing and on every file below it (DECISIONS 26). |
 | 66 | `f:rollup.config.js` | `f:packages/compiler-core/__tests__/transforms/vFor.spec.ts` | 1 | right | As 65. |
 | 67 | `f:rollup.config.js` | `f:packages/shared/src/typeUtils.ts` | 1 | right | As 65. |
 | 68 | `f:rollup.config.js` | `p:npm:node_modules/@vue/consolidate` | 1 | right | Line 35, `require('@vue/consolidate/package.json')`, through `const require = createRequire(import.meta.url)` at line 31 (DECISIONS 41). The root declares `@vue/consolidate: 1.0.0` (`pnpm-lock.yaml:248`). No alias matches the name. |
 | 69 | `f:rollup.config.js` | `u:rollup.config.js` | 1 | right | Line 45, ``require(resolve(`package.json`))``, a non-literal argument. |
-| 70 | `f:rollup.dts.config.js` | `d:__mocks__` | 1 | right | Lines 3, 5 and 6 import packages, as 20. |
+| 70 | `f:rollup.dts.config.js` | `d:__mocks__` | 1 | right | Lines 3, 5 and 6 import packages, as 21. |
 | 71 | `f:rollup.dts.config.js` | `d:__mocks__/@babel` | 1 | right | Line 3 imports `@babel/parser`, a scoped package: its manual mock would sit in `__mocks__/@babel/` (absent). |
 | 72 | `f:scripts/aliases.js` | `f:packages/runtime-core/__tests__/hmr.spec.ts` | 1 | right | Line 13, `readdirSync(new URL('../packages', import.meta.url))`, names `packages/`, so the file depends on all 571 files below it (DECISIONS 26). A precision cost (item 4). |
-| 73 | `f:scripts/inline-enums.js` | `d:__mocks__` | 1 | right | Lines 23 and 25, as 20. |
-| 74 | `f:scripts/size-report.js` | `d:__mocks__` | 1 | right | Lines 3 and 4, as 20. |
+| 73 | `f:scripts/inline-enums.js` | `d:__mocks__` | 1 | right | Lines 23 and 25, as 21. |
+| 74 | `f:scripts/size-report.js` | `d:__mocks__` | 1 | right | Lines 3 and 4, as 21. |
 | 75 | `f:scripts/size-report.js` | `p:npm:node_modules/markdown-table` | 1 | right | Line 3. The root declares `markdown-table: ^3.1.0`, locked at 3.1.0 (`pnpm-lock.yaml:287`). |
 | 76 | `f:scripts/usage-size.js` | `p:npm:node_modules/picocolors` | 1 | right | Line 10. The root declares `picocolors: ^1.1.1`, locked at 1.1.1 (`pnpm-lock.yaml:296`). |
 | 77 | `g:inputs.global` | `f:package.json` | 4 | right | The default global input. |
@@ -215,11 +216,14 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 
 ## Uncertain causes
 
-44 files are uncertain, with 88 reasons in seven classes. One file falls in more than one: `packages-private/dts-test/defineComponent.test-d.tsx`, in the first class and the three lexer classes. "Tests reaching" counts the tests that reach a file with a reason of the class. "Alone" counts the tests whose uncertain files all have reasons of that class only. "By own imports" counts the tests that reach such a file with their edges to `g:inputs.global` removed.
+48 files are uncertain, with 92 reasons in ten classes. One file falls in more than one: `packages-private/dts-test/defineComponent.test-d.tsx`, in the first class and the three lexer classes. "Tests reaching" counts the tests that reach a file with a reason of the class. "Alone" counts the tests whose uncertain files all have reasons of that class only. "By own imports" counts the tests that reach such a file with their edges to `g:inputs.global` removed.
 
 | Class | Reasons | Files | Tests reaching | Alone | By own imports | Safe? |
 |---|---|---|---|---|---|---|
 | `<name> is unresolved (not found)` | 48 | 38 | 198 | 0 | 186 | Safe |
+| `a .html file that is imported is not lexed, so its own imports are unknown` | 1 | 1 | 0 | 0 | 0 | Safe |
+| `a .md file that is imported is not lexed, so its own imports are unknown` | 1 | 1 | 0 | 0 | 0 | Safe |
+| `a .vue file that is imported is not lexed, so its own imports are unknown` | 2 | 2 | 0 | 0 | 0 | Safe |
 | `a dynamic import with a non-literal specifier is unresolved (non-literal)` | 1 | 1 | 0 | 0 | 0 | Safe |
 | `a require import with a non-literal specifier is unresolved (non-literal)` | 4 | 3 | 0 | 0 | 0 | Safe |
 | `a url import with a non-literal specifier is unresolved (non-literal)` | 2 | 2 | 198 | 0 | 0 | Safe |
@@ -234,7 +238,7 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 
 **`<name> is unresolved (not found)`: build output and declaration files.**
 - **What:**
-  - The ten package entry files `packages/{compiler-core,compiler-dom,reactivity,runtime-core,runtime-dom,runtime-test,server-renderer,shared,vue-compat,vue}/index.js`, 2 reasons each: `require('./dist/<name>.cjs.prod.js')` and `require('./dist/<name>.cjs.js')`, chosen by `NODE_ENV` (sample 21).
+  - The ten package entry files `packages/{compiler-core,compiler-dom,reactivity,runtime-core,runtime-dom,runtime-test,server-renderer,shared,vue-compat,vue}/index.js`, 2 reasons each: `require('./dist/<name>.cjs.prod.js')` and `require('./dist/<name>.cjs.js')`, chosen by `NODE_ENV` (sample 22).
   - The six benchmarks in `packages/reactivity/__benchmarks__`, each importing `../dist/reactivity.esm-browser.prod`.
   - `packages/vue/__tests__/e2e/e2eBrowserUtils.ts:6`, `new URL('../../dist/vue.global.js', import.meta.url)`.
   - `packages-private/sfc-playground/src/vue-dev-proxy-prod.ts:2`, `vue/dist/vue.runtime.esm-browser.prod.js`.
@@ -255,13 +259,15 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 - **What:** 33 diagnostics in `packages-private/dts-test/defineComponent.test-d.tsx`, from `<Comp2<string> msg="1" />` at line 1493 and the same form further on, and an unbalanced bracket reported at line 1425, the `describe(` that encloses them. TSX allows type arguments on a JSX element, and the lexer does not read them (spec §5).
 - **Tests:** none. It is a type test, and no test reaches it.
 
+**The three unlexed-file classes (DECISIONS 48).** `packages-private/sfc-playground/src/main.ts:2` and `packages-private/vite-debug/main.ts:2` import `./App.vue`, and `packages-private/sfc-playground/src/download/download.ts:3` and `:7` import `./template/index.html?raw` and `./template/README.md?raw` (sample 16). Trommel lexes none of these kinds, so each target has an uncertain node of its own. With `?raw` Vite loads the file as a string, so the last two are a precision cost. **Tests:** none.
+
 ## Known-gap patterns
 
 The five counts of spec §6, from `summary.json`'s `patterns`:
 
 | Pattern | Count | Where it falls |
 |---|---|---|
-| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 3 | `./App.vue` at `packages-private/sfc-playground/src/main.ts:2`, `packages-private/vite-debug/main.ts:2` and `packages-private/sfc-playground/src/download/template/main.js:2`. The third has no target and is uncertain already. No test reaches any of the three. Finding 2. |
+| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 3 | `./App.vue` at `packages-private/sfc-playground/src/main.ts:2`, `packages-private/vite-debug/main.ts:2` and `packages-private/sfc-playground/src/download/template/main.js:2`. The third has no target and is uncertain already. No test reaches any of the three. Finding 2 (fixed, DECISIONS 48). |
 | `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: `git grep -n '"file:' 7de9e41 -- '*package.json'` finds nothing. |
 | `createRequireSites` | 8 | `scripts/release.js:24`, `createRequire(import.meta.url)('../package.json')`, and seven calls through a `require` bound to `createRequire(import.meta.url)`: `rollup.config.js:34`, `:35` and `:45`, `scripts/dev.js:63`, `:91` (`require.resolve`) and `:98`, and `scripts/utils.js:18`. Since DECISIONS 41 each is a record; the four non-literal ones make their files uncertain. The coarse rule makes no file uncertain: `git grep -n -w createRequire 7de9e41` finds only the four imports and the four calls. No test reaches any of the four files. Finding 4. |
 | `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: `git grep -n import.meta.glob 7de9e41` finds nothing. |
@@ -332,13 +338,14 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** in the playground and the debug app. No test reaches any of the three importers or any `.vue` file, and no Vitest suite loads a `.vue` file: `vitest.config.ts` has no Vue plugin.
 - **Why unsafe in general:** a file kind that can import, whose imports are never followed and never flagged. A runner that compiles `.vue` files loads files that the graph does not link.
 - **The planned fix:** §8.1, "File kinds that can import but are not lexed" (M6, probe 3), which names `.vue`. The review recommends making the importer uncertain. Here that adds 2 uncertain files, `packages-private/sfc-playground/src/main.ts` and `packages-private/vite-debug/main.ts`, and forces no test, since none reaches them. `template/main.js` is uncertain already.
-- **Status:** `open`. The status follows M1's fix list, not a live risk on this suite: the foundation review's known gaps are fixed in M1 whether or not the six exercise them (spec §2 and §8.1, Ojas, 2026-11-21).
+- **Now:** `packages-private/sfc-playground/src/App.vue` and `packages-private/vite-debug/App.vue` each have an uncertain node of their own, which every importer reaches (DECISIONS 48). `template/main.js` stays uncertain for its absent target. No test reaches any of them, so no test is forced. That is 2 uncertain files, the loaded files rather than the review's importers, since every importer of a `.vue` file reaches its node.
+- **Status:** `fixed in 43c94b0 and 915c5de` (DECISIONS 48).
 
 ### 3. `require` as a value in compiler-sfc's style preprocessors
 
 - **What:** `packages/compiler-sfc/src/style/preprocessors.ts:25`, `:85` and `:118` give the parameter `load` the default `require` (`(source, map, options, load = require) =>`), then call `load('sass')` (line 26), `load('url')` (36), `load('less')` (86) and `load('stylus')` (119). The lexer gives no record for a call through `load`, and no uncertainty.
 - **Where it bites:** nowhere on this pin.
-  - `sass`: line 26's annotation `typeof import('sass')` gives a dynamic record (DECISIONS 14), so the file has an edge to `p:npm:packages/compiler-sfc/node_modules/sass` (sample 34). The 17 tests that reach the file by their own imports reach that node.
+  - `sass`: line 26's annotation `typeof import('sass')` gives a dynamic record (DECISIONS 14), so the file has an edge to `p:npm:packages/compiler-sfc/node_modules/sass` (sample 35). The 17 tests that reach the file by their own imports reach that node.
   - `url` is a builtin, which gets no edge.
   - `less` and `stylus` are declared by no `package.json` in the repository. `pnpm-lock.yaml` names them only as optional peers of `vite@8.3.8` (`peerDependencies` at lines 3343 and 3346, `peerDependenciesMeta` at 3360 and 3366), with no package entry or snapshot, so nothing installs them, and `load` throws for them unless a caller passes `preprocessCustomRequire`. The tests ask only for `scss` (`compileStyle.spec.ts:477`, `:501` and `:529`, and `cssVars.spec.ts`).
 - **Why unsafe in general:** a runtime load that the lexer misses without marking the file uncertain (spec §2). The oracle does not track it either, so the check reports nothing, and there is no `accepted.json` entry. Without line 26's annotation, a bump of `sass` would not select the 17 tests.
