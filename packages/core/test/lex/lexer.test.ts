@@ -94,17 +94,43 @@ describe('generated programs', () => {
     fc.constant('const j = <T,>(x: T) => x;'),
   );
 
-  const real = fc.tuple(fc.constantFrom('static', 'side-effect', 'reexport', 'dynamic', 'require'), fc.integer({ min: 0, max: 999 })).map(([kind, n]) => {
-    const specifier = `./m${n}`;
-    const code = {
-      static: `import x${n} from '${specifier}';`,
-      'side-effect': `import "${specifier}";`,
-      reexport: `export * from '${specifier}';`,
-      dynamic: `const v${n} = await import(\`${specifier}\`);`,
-      require: `const r${n} = require('${specifier}');`,
-    }[kind];
-    return { kind, specifier, code };
-  });
+  const real = fc
+    .tuple(
+      fc.constantFrom(
+        'static',
+        'side-effect',
+        'reexport',
+        'dynamic',
+        'require',
+        'require-opt',
+        'require-asi',
+        'require-resolve-opt',
+        'actual-generic',
+        'vitest-mock',
+        'jest-dont-mock',
+        'jest-unstable-mock',
+      ),
+      fc.integer({ min: 0, max: 999 }),
+    )
+    .map(([kindKey, n]) => {
+      const specifier = `./m${n}`;
+      const entries = {
+        static: { kind: 'static', code: `import x${n} from '${specifier}';` },
+        'side-effect': { kind: 'side-effect', code: `import "${specifier}";` },
+        reexport: { kind: 'reexport', code: `export * from '${specifier}';` },
+        dynamic: { kind: 'dynamic', code: `const v${n} = await import(\`${specifier}\`);` },
+        require: { kind: 'require', code: `const r${n} = require('${specifier}');` },
+        'require-opt': { kind: 'require', code: `const ro${n} = require?.('${specifier}');` },
+        'require-asi': { kind: 'require', code: `require('${specifier}')\n{ const a${n} = 1; }` },
+        'require-resolve-opt': { kind: 'require-resolve', code: `const rr${n} = require.resolve?.('${specifier}');` },
+        'actual-generic': { kind: 'actual', code: `const va${n} = vi.importActual<Record<string, Array<number>>>('${specifier}');` },
+        'vitest-mock': { kind: 'mock', code: `vitest.mock('${specifier}');` },
+        'jest-dont-mock': { kind: 'mock', code: `jest.dontMock('${specifier}');` },
+        'jest-unstable-mock': { kind: 'mock', code: `jest.unstable_mockModule('${specifier}', () => ({}));` },
+      } as const;
+      const entry = entries[kindKey];
+      return { kind: entry.kind, specifier, code: entry.code };
+    });
 
   it('finds exactly the real imports, in order, with no diagnostics', () => {
     fc.assert(
@@ -204,5 +230,192 @@ describe('new URL(…, import.meta.url)', () => {
     expect(specs('new URL(x);')).toEqual([]);
     expect(specs('new URL(x, base);')).toEqual([]);
     expect(specs('new URL(f(1, import.meta.url), base);')).toEqual([]);
+  });
+});
+
+describe('type arguments and vitest receiver (F1, X2)', () => {
+  const ts = (src: string) => lexImports(src, 'ts');
+  const specs = (src: string, dialect: 'ts' | 'tsx' | 'js' = 'ts') =>
+    lexImports(src, dialect).imports.map((r) => [r.kind, r.specifier]);
+
+  it('skips balanced type arguments before ( on mock/actual and import.meta calls', () => {
+    expect(specs("const a = await vi.importActual<typeof import('./x')>('./x');")).toEqual([
+      ['actual', './x'],
+      ['dynamic', './x'],
+    ]);
+    expect(specs("vi.mock<typeof import('./x')>('./x', () => ({}));")).toEqual([
+      ['mock', './x'],
+      ['dynamic', './x'],
+    ]);
+    expect(specs("vi.doMock<Plugin>('./x', () => ({}));")).toEqual([['mock', './x']]);
+    expect(specs("jest.requireActual<typeof Real>('./x');")).toEqual([['actual', './x']]);
+    expect(specs("jest.requireMock<typeof Real>('./x');")).toEqual([['mock', './x']]);
+    expect(specs("jest.createMockFromModule<typeof Real>('./x');")).toEqual([['mock', './x']]);
+    expect(specs("jest.genMockFromModule<typeof Real>('./x');")).toEqual([['mock', './x']]);
+    expect(specs("import.meta.resolve<string>('./x');")).toEqual([['meta-resolve', './x']]);
+    const globRes = ts("export const mods = import.meta.glob<{ default: Plugin }>('./plugins/*.ts', { eager: true });");
+    expect(globRes.imports.map((r) => ({ kind: r.kind, patterns: r.patterns }))).toEqual([
+      { kind: 'glob', patterns: ['./plugins/*.ts'] },
+    ]);
+    const eagerRes = ts("export const mods = import.meta.globEager<{ default: Plugin }>('./plugins/*.ts');");
+    expect(eagerRes.imports.map((r) => ({ kind: r.kind, patterns: r.patterns }))).toEqual([
+      { kind: 'glob', patterns: ['./plugins/*.ts'] },
+    ]);
+  });
+
+  it('handles nested >>, >>>, semicolons inside braces, arrow types, and template literals in type args', () => {
+    expect(specs("vi.importActual<Record<string, number>>('./a');")).toEqual([['actual', './a']]);
+    expect(specs("vi.importActual<Record<string, Array<number>>>('./b');")).toEqual([['actual', './b']]);
+    expect(specs("vi.importActual<{ a: string; b: number }>('./c');")).toEqual([['actual', './c']]);
+    expect(specs("vi.importActual<() => Array<number>>('./d');")).toEqual([['actual', './d']]);
+    expect(specs("vi.importActual<`./${string}`>('./e');")).toEqual([['actual', './e']]);
+  });
+
+  it('accepts vitest alongside vi and jest, and works in .js and .tsx dialects', () => {
+    expect(specs("vitest.mock('./a');")).toEqual([['mock', './a']]);
+    expect(specs("vitest.doMock('./b');")).toEqual([['mock', './b']]);
+    expect(specs("vitest.unmock('./c');")).toEqual([['mock', './c']]);
+    expect(specs("vitest.doUnmock('./d');")).toEqual([['mock', './d']]);
+    expect(specs("vitest.importMock('./e');")).toEqual([['mock', './e']]);
+    expect(specs("vitest.importActual<typeof Real>('./f');")).toEqual([['actual', './f']]);
+    expect(specs("vi.importActual<T>('./g');", 'js')).toEqual([['actual', './g']]);
+    const tsxRes = lexImports("vi.importActual?.<Foo>('./h');", 'tsx');
+    expect(tsxRes.uncertain).toBe(false);
+    expect(tsxRes.imports.map((r) => [r.kind, r.specifier])).toEqual([['actual', './h']]);
+  });
+
+  it('does not treat comparisons or .d.ts signatures as generic calls', () => {
+    expect(specs("if (vi.mock < 1) { require('./a'); }", 'js')).toEqual([['require', './a']]);
+    expect(specs("const x = vi.mock < a; const y = b > ('./c');", 'js')).toEqual([]);
+    expect(specs('interface R { import<T>(id: string): Promise<T>; require<T>(id: string): T; }')).toEqual([]);
+  });
+});
+
+describe('jest mock methods and optional calls (D3, F12)', () => {
+  const specs = (src: string, dialect: 'ts' | 'js' = 'ts') =>
+    lexImports(src, dialect).imports.map((r) => [r.kind, r.specifier]);
+
+  it('records dontMock, deepUnmock, and unstable_mockModule', () => {
+    expect(specs("jest.dontMock('./a');\njest.deepUnmock('./b');\njest.unstable_mockModule('./c', () => ({}));")).toEqual([
+      ['mock', './a'],
+      ['mock', './b'],
+      ['mock', './c'],
+    ]);
+  });
+
+  it('records optional-chained require, require.resolve, module.require, import.meta, mocks, and createRequire', () => {
+    expect(specs("require?.('./a');", 'js')).toEqual([['require', './a']]);
+    expect(specs("require?.resolve('./b');", 'js')).toEqual([['require-resolve', './b']]);
+    expect(specs("require.resolve?.('./c');", 'js')).toEqual([['require-resolve', './c']]);
+    expect(specs("require?.resolve?.('./d');", 'js')).toEqual([['require-resolve', './d']]);
+    expect(specs("module?.require('./e');", 'js')).toEqual([['require', './e']]);
+    expect(specs("module?.require?.('./f');", 'js')).toEqual([['require', './f']]);
+    expect(specs("module?.require?.resolve?.('./g');", 'js')).toEqual([['require-resolve', './g']]);
+    expect(specs("import.meta?.resolve('./h');")).toEqual([['meta-resolve', './h']]);
+    expect(specs("import.meta.resolve?.('./i');")).toEqual([['meta-resolve', './i']]);
+    expect(specs("vi?.mock('./j');\nvi.mock?.('./k');\nvitest?.mock?.('./l');")).toEqual([
+      ['mock', './j'],
+      ['mock', './k'],
+      ['mock', './l'],
+    ]);
+    expect(specs("jest?.requireActual?.<T>('./m');\nvi.importActual<T>?.('./n');")).toEqual([
+      ['actual', './m'],
+      ['actual', './n'],
+    ]);
+    const globRes = lexImports("import.meta?.glob?.('./*.ts');\nimport.meta?.globEager?.('./*.js');", 'ts');
+    expect(globRes.imports.map((r) => [r.kind, r.patterns])).toEqual([
+      ['glob', ['./*.ts']],
+      ['glob', ['./*.js']],
+    ]);
+    expect(specs("createRequire?.(import.meta.url)?.('./o');", 'js')).toEqual([['require', './o']]);
+    expect(specs("createRequire(import.meta.url)?.resolve?.('./p');", 'js')).toEqual([['require-resolve', './p']]);
+    expect(specs("const load = createRequire?.(import.meta.url);\nload?.('./q');\nload?.resolve?.('./r');", 'js')).toEqual([
+      ['require', './q'],
+      ['require-resolve', './r'],
+    ]);
+    expect(specs("const m = createRequire(import.meta.url)?.('./s');", 'js')).toEqual([['require', './s']]);
+    expect(specs("const p = createRequire(import.meta.url)?.resolve?.('./t');", 'js')).toEqual([['require-resolve', './t']]);
+  });
+});
+
+describe('ASI block after call and require.resolve second argument (F11, F10)', () => {
+  const specs = (src: string) => lexImports(src, 'js').imports.map((r) => [r.kind, r.specifier]);
+
+  it('recognizes calls with string/template arguments followed by a block statement', () => {
+    expect(specs("require('./a')\n{\n  const x = 1\n}")).toEqual([['require', './a']]);
+    expect(specs('require(`./b`)\n{}')).toEqual([['require', './b']]);
+    expect(specs("require('./a' + b)\n{}")).toEqual([['require', null]]);
+    expect(specs('require(`${d}/x`)\n{}')).toEqual([['require', null]]);
+    expect(specs("import('./c')\n{}")).toEqual([['dynamic', './c']]);
+    expect(specs("require.resolve('./d')\n{}")).toEqual([['require-resolve', './d']]);
+    expect(specs("import.meta.resolve('./e')\n{}")).toEqual([['meta-resolve', './e']]);
+  });
+
+  it('still treats method definitions with parameter lists as non-calls', () => {
+    expect(specs('class C { foo(a) {} require(a) {} require(a, b) {} require({ a }) {} }')).toEqual([]);
+  });
+
+  it('makes relative or /-rooted require.resolve with a second argument uncertain, keeping bare and trailing commas', () => {
+    expect(specs("require.resolve('./x', { paths: ['/tmp'] });")).toEqual([['require-resolve', null]]);
+    expect(specs("require.resolve('../x', opts);")).toEqual([['require-resolve', null]]);
+    expect(specs("require.resolve('.', opts);")).toEqual([['require-resolve', null]]);
+    expect(specs("require.resolve('..', opts);")).toEqual([['require-resolve', null]]);
+    expect(specs("require.resolve('/abs/x', opts);")).toEqual([['require-resolve', null]]);
+    expect(specs("createRequire(import.meta.url).resolve('./x', { paths });")).toEqual([['require-resolve', null]]);
+    expect(specs("require.resolve('./x', );")).toEqual([['require-resolve', './x']]);
+    expect(specs("require.resolve('pkg', { paths: ['/tmp'] });")).toEqual([['require-resolve', 'pkg']]);
+    expect(specs("import.meta.resolve('./x', parent);")).toEqual([['meta-resolve', './x']]);
+  });
+});
+
+describe('import.meta.glob caseSensitive: false (F3c)', () => {
+  const globOf = (src: string) => {
+    const [rec] = lexImports(src, 'ts').imports;
+    return rec;
+  };
+
+  it('folds ASCII letters outside braces and classes, and handles negated globs', () => {
+    expect(globOf("import.meta.glob('./plugins/a*.ts', { eager: true, caseSensitive: false });")?.patterns).toEqual([
+      './[pP][lL][uU][gG][iI][nN][sS]/[aA]*.[tT][sS]',
+    ]);
+    expect(globOf("import.meta.glob(['./a.ts', '!./Draft-*.ts'], { caseSensitive: false });")?.patterns).toEqual([
+      './[aA].[tT][sS]',
+      '!./[dD][rR][aA][fF][tT]-*.[tT][sS]',
+    ]);
+  });
+
+  it('expands small flat braces without [ and preserves [!...] / [^...] and same-case ranges', () => {
+    expect(globOf("import.meta.glob('./*.{ts,mts}', { caseSensitive: false });")?.patterns).toEqual([
+      './*.{ts,tS,Ts,TS,mts,mtS,mTs,mTS,Mts,MtS,MTs,MTS}',
+    ]);
+    expect(globOf("import.meta.glob('./[a-c].ts', { caseSensitive: false });")?.patterns).toEqual(['./[a-cA-C].[tT][sS]']);
+    expect(globOf("import.meta.glob('./[!a-c].ts', { caseSensitive: false });")?.patterns).toEqual(['./[!a-cA-C].[tT][sS]']);
+    expect(globOf("import.meta.glob('./[^A-C].ts', { caseSensitive: false });")?.patterns).toEqual(['./[^a-cA-C].[tT][sS]']);
+    expect(globOf("import.meta.glob('./[a].ts', { caseSensitive: false });")?.patterns).toEqual(['./[aA].[tT][sS]']);
+  });
+
+  it('falls back to patterns: null on cross-case ranges, unclosed brackets, nested/wildcard/large braces', () => {
+    expect(globOf("import.meta.glob('./[A-f].ts', { caseSensitive: false });")?.patterns).toBeNull();
+    expect(globOf("import.meta.glob('./[a.ts', { caseSensitive: false });")?.patterns).toBeNull();
+    expect(globOf("import.meta.glob('./{a,{b,c}}.ts', { caseSensitive: false });")?.patterns).toBeNull();
+    expect(globOf("import.meta.glob('./{*.ts,*.js}', { caseSensitive: false });")?.patterns).toBeNull();
+    expect(globOf("import.meta.glob('./{abcdefg}.ts', { caseSensitive: false });")?.patterns).toBeNull();
+  });
+
+  it('treats non-literal caseSensitive as false, keeps explicit true case-sensitive, and ignores nested keys', () => {
+    expect(globOf("import.meta.glob('./a.ts', { caseSensitive: flag });")?.patterns).toEqual(['./[aA].[tT][sS]']);
+    expect(globOf("import.meta.glob('./a.ts', { caseSensitive: !0 });")?.patterns).toEqual(['./[aA].[tT][sS]']);
+    expect(globOf("import.meta.glob('./a.ts', { caseSensitive });")?.patterns).toEqual(['./[aA].[tT][sS]']);
+    expect(globOf("import.meta.glob('./a.ts', { caseSensitive: true });")?.patterns).toEqual(['./a.ts']);
+    const nested = globOf("import.meta.glob('./a.ts', { other: { base: 'x', caseSensitive: false } });");
+    expect(nested?.base).toBeUndefined();
+    expect(nested?.patterns).toEqual(['./a.ts']);
+  });
+
+  it('folds base when caseSensitive: false, or falls back to patterns: null when base has glob metachars', () => {
+    const withBase = globOf("import.meta.glob('./*.ts', { base: './Plugins', caseSensitive: false });");
+    expect(withBase?.base).toBe('./[pP][lL][uU][gG][iI][nN][sS]');
+    expect(withBase?.patterns).toEqual(['./*.[tT][sS]']);
+    expect(globOf("import.meta.glob('./*.ts', { base: './Plugins/*', caseSensitive: false });")?.patterns).toBeNull();
   });
 });
