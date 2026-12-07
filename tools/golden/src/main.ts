@@ -21,7 +21,7 @@ import { analyzePin, SetupError } from './run.ts';
 import type { PinResult } from './run.ts';
 import { diffSummaries } from './summary.ts';
 import type { Summary } from './summary.ts';
-import { CONFIG_NAME, fetchPin, TreeError, verifyPin } from './tree.ts';
+import { CONFIG_NAME, fetchPin, TreeError, verifyPin, withoutGitVariables } from './tree.ts';
 
 export interface Io {
   readonly cwd: string;
@@ -229,6 +229,14 @@ function isEntry(): boolean {
 }
 
 if (isEntry()) {
+  // The engine and the oracle run git with this process's environment, so the caller's GIT_
+  // variables leave it before anything runs: a hook's GIT_DIR would point them at another repository.
+  const kept = withoutGitVariables(process.env);
+  for (const name of Object.keys(process.env)) {
+    if (!(name in kept)) {
+      Reflect.deleteProperty(process.env, name);
+    }
+  }
   process.exitCode = await main(process.argv.slice(2), {
     cwd: process.cwd(),
     stdout: (text) => process.stdout.write(text),

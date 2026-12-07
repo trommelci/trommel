@@ -1,11 +1,10 @@
 {
   "causes": {
-    " is unresolved (invalid package name)": 4,
-    "<name> is not in yarn.lock": 594,
+    "<name> is not in yarn.lock": 641,
+    "<name> is unresolved (invalid package name)": 4,
     "<name> is unresolved (not found)": 216,
     "<name> is unresolved (remote module)": 1,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 48,
-    "a is not in yarn.lock": 46,
     "a meta-resolve import with a non-literal specifier is unresolved (non-literal)": 1,
     "a require import with a non-literal specifier is unresolved (non-literal)": 13,
     "a require-resolve import with a non-literal specifier is unresolved (non-literal)": 1,
@@ -13,8 +12,7 @@
     "lexer jsx-syntax": 173,
     "lexer unbalanced": 29,
     "lexer unrecognized-import": 26,
-    "lexer unterminated-jsx": 195,
-    "not a module name is not in yarn.lock": 1
+    "lexer unterminated-jsx": 195
   },
   "check": {
     "accepted": 0,

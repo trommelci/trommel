@@ -247,6 +247,23 @@ describe('golden as a program', () => {
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('usage');
   });
+
+  // A git hook exports GIT_DIR. The engine and the oracle run git as well as tree.ts, so the program
+  // clears every GIT_ variable before anything runs.
+  it("keeps the caller's GIT_DIR from every git it runs", () => {
+    const s = setup();
+    const decoy = makeRepo({ 'x.txt': 'x\n' }, join(scratch(), 'decoy'));
+    const objects = (): string => spawnSync('git', ['count-objects', '-v'], { cwd: decoy.dir, encoding: 'utf8' }).stdout;
+    const before = objects();
+    const env = { ...process.env, GIT_DIR: join(decoy.dir, '.git') };
+    const program = (...args: string[]) => spawnSync(process.execPath, [entry, ...args, '--cache', s.cache, '--root', s.root], { encoding: 'utf8', env });
+    for (const args of [['fetch', '--from', s.clones], ['update'], ['check']]) {
+      const result = program(...args);
+      expect(result.stderr, args[0]).toBe('');
+      expect(result.status, args[0]).toBe(0);
+    }
+    expect(objects()).toBe(before);
+  });
 });
 
 describe('report', () => {

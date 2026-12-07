@@ -10,6 +10,7 @@
   - Its "Worth knowing" no longer says that an edit to any of the 198 `.mdx` files escalates. The 53 under the root `docs/` are exempt.
   - Precision costs, item 1, warns that its narrowing would make that test's would-skip live.
   - An outside review of the six first passes found the omission, and each fact was checked again at the pin.
+- **Corrected on 2026-12-07:** `causeClass` was fixed, so `summary.json`'s `causes` has 11 keys, not 13. Uncertain causes, its table and two class headings use the new keys. The counts were computed again from the map.
 - **How:** every source was read at the pin with `git -c core.longpaths=true -C .trommel/golden/typescript-eslint__typescript-eslint show c4bddb1:<path>` (some fixture paths are too long for Windows without `core.longpaths`). A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. It also ran the check's own TypeScript scan over every picked file, for the unparsed files, the unlexed imports and the `createRequire` sites, and walked TypeScript's syntax tree of every picked file for each use of the identifier `require`. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global` ("by own imports"). Escalations were sized as `packages/core/src/select/plan.ts` computes them. Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config
@@ -203,23 +204,22 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 
 ## Uncertain causes
 
-550 files are uncertain, with 649 reasons. `summary.json`'s `causes` has 13 keys. Three of them are other classes under another name, because `causeClass` (`tools/golden/src/summary.ts`) keeps a reason that starts with `a ` whole, and names a leading specifier only when it has no space:
-- `a is not in pnpm-lock.yaml` (4 reasons, 4 files) is the package `a`, which three ast-spec `_error_` fixtures and `packages/scope-manager/tests/fixtures/import/equals1.ts:3` import. It belongs with `<name> is not in pnpm-lock.yaml`.
-- `a a is not in pnpm-lock.yaml` (1) is `import 'a a' from 'mod';` at `packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/default-string-literal/fixture.ts:1`, invalid syntax that the lexer reads as an import of `'a a'`.
-- ` is unresolved (invalid package name)` (5), whose key begins with a space, is the empty specifier of TypeScript's `import('')` type, such as `type T = import('');` at `packages/scope-manager/tests/fixtures/type-declaration/import-type.ts:1`.
+550 files are uncertain, with 649 reasons. `summary.json`'s `causes` has 11 keys. Three specifiers here are odd, and each falls under its class:
+- the package `a` (4 reasons, 4 files), which three ast-spec `_error_` fixtures and `packages/scope-manager/tests/fixtures/import/equals1.ts:3` import, and `import 'a a' from 'mod';` at `packages/ast-spec/src/declaration/ImportDeclaration/fixtures/_error_/default-string-literal/fixture.ts:1` (1), invalid syntax that the lexer reads as an import of `'a a'`, are under `<name> is not in pnpm-lock.yaml`;
+- the empty specifier of TypeScript's `import('')` type (5), such as `type T = import('');` at `packages/scope-manager/tests/fixtures/type-declaration/import-type.ts:1`, is `<name> is unresolved (invalid package name)`.
+
+Until 2026-12-07, `causeClass` (`tools/golden/src/summary.ts`) kept a reason that starts with `a ` whole, and named a leading specifier only when it had no space, so these were three keys of their own. It now takes the class from the end of the reason (corrected 2026-12-07).
 
 10 files fall in more than one key: 5 in `packages/integration-tests`, 2 in `packages/rule-tester`, and one each in `packages/parser`, `packages/scope-manager` and `packages/website`. "Tests reaching" counts the tests that reach a file with a reason of the class. "By own imports" counts the tests that reach such a file with their edges to `g:inputs.global` removed.
 
 | Class (`summary.json` key) | Reasons | Files | Tests reaching | By own imports | Safe? |
 |---|---|---|---|---|---|
-| ` is unresolved (invalid package name)` | 5 | 5 | 0 | 0 | Safe |
-| `<name> is not in pnpm-lock.yaml` | 134 | 105 | 1 | 1 | Safe |
+| `<name> is not in pnpm-lock.yaml` | 139 | 110 | 1 | 1 | Safe |
+| `<name> is unresolved (invalid package name)` | 5 | 5 | 0 | 0 | Safe |
 | `<name> is unresolved (not found)` | 473 | 414 | 332 | 301 | Safe |
 | `<name> is unresolved (virtual module)` | 2 | 2 | 0 | 0 | Safe |
-| `a a is not in pnpm-lock.yaml` | 1 | 1 | 0 | 0 | Safe |
 | `a dynamic import with a non-literal specifier is unresolved (non-literal)` | 3 | 2 | 332 | 13 | Safe |
 | `a import-equals import with a non-literal specifier is unresolved (non-literal)` | 2 | 2 | 0 | 0 | Safe |
-| `a is not in pnpm-lock.yaml` | 4 | 4 | 0 | 0 | Safe |
 | `a require import with a non-literal specifier is unresolved (non-literal)` | 4 | 4 | 332 | 24 | Safe |
 | `a require-resolve import with a non-literal specifier is unresolved (non-literal)` | 1 | 1 | 0 | 0 | Safe |
 | `lexer jsx-syntax` | 2 | 2 | 0 | 0 | Safe |
@@ -239,7 +239,7 @@ All thirteen are safe for one reason: an uncertain file is a seed of every plan,
 - **At run time:** nx builds every dependency before a `test` target (`nx.json:87`), and CI builds every package first (`ci.yml:109`), so Vitest loads `dist/`.
 - **Tests:** all 332 through the setup files. By own imports 301, and 276 of them reach no uncertain file of another class.
 
-**`<name> is not in pnpm-lock.yaml`, with `a is not in pnpm-lock.yaml` and `a a is not in pnpm-lock.yaml`: names no importer installs.**
+**`<name> is not in pnpm-lock.yaml`: names no importer installs.**
 - **What:** 139 reasons.
   - ast-spec fixtures: 53 reasons in 52 files (`mod` 41, `A` 4, `bar` 2, and `my-module`, `1`, `some-module`, `foo`, `fake-module` and `B` once each), plus the 3 of `a` and the 1 of `'a a'`.
   - The website: 53 reasons in 31 files, the names that Docusaurus's webpack build provides: `@docusaurus/*` 22, `@theme/*` 20, `@theme-original/*` 2, `@site/*` 8 (Governing tsconfig) and `@generated/docusaurus.config` 1.
@@ -267,7 +267,7 @@ All thirteen are safe for one reason: an uncertain file is a seed of every plan,
 - **What:** JSX with type arguments, `<GenericComponent<TypeA> />` at `packages/parser/tests/fixtures/scope-analysis/typed-jsx-element.tsx:1` and `<Foo<T> />` at `packages/scope-manager/tests/fixtures/jsx/generic-type-param.tsx:3`, each giving both JSX diagnostics; and 16 ast-spec `_error_` fixtures of invalid import and export syntax, such as `export * from;` and `import 1 from 'mod';`.
 - **Tests:** none.
 
-**` is unresolved (invalid package name)`.** The 5 type positions above. **Tests:** none.
+**`<name> is unresolved (invalid package name)`.** The 5 type positions above. **Tests:** none.
 
 ## Known-gap patterns
 

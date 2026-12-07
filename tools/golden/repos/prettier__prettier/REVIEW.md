@@ -6,6 +6,7 @@
 - **The check:** 4,921 files, 622 unparsed, 2,575 sites, 42,863 resolutions, 1 disagreement. `accepted.json` holds it as its one `open` entry (Finding 1).
 - **Who:** the builder wrote this first pass on 2026-12-04. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:** Finding 8's "Worth knowing" now names the fixtures that the default `inputs.ignore` would exempt. An outside review of the six first passes found the omission, and the counts were checked again at the pin.
+- **Corrected on 2026-12-07:** `causeClass` was fixed, so `summary.json`'s `causes` has 13 keys, not 15. Uncertain causes, its table, two class headings and sample 49 use the new keys. The counts were computed again from the map.
 - **How:** every source was read at the pin with `git -C .trommel/golden/prettier__prettier show ed0887e:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge, and resolved the two `moduleNameMapper` keys with the same resolver over the golden tree. It also ran the check's own TypeScript scan over every picked file, for the unparsed files, the unlexed imports and the `createRequire` sites, and walked TypeScript's syntax tree of every picked file for each use of the identifier `require`. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global` ("by own imports"). The root tsconfig's file list is TypeScript's own reading of it (`parseJsonSourceFileConfigFileContent` over the tree). Lockfile edges were read in `yarn.lock`.
 
 ## Config
@@ -153,7 +154,7 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 | 46 | `f:tests/format/flow/import-type-specifier/test.js` | `u:tests/format/flow/import-type-specifier/test.js` | 1 | right | Lines 5 and 11 import `../module` and `../../helpers/transformRouterContext`, which do not exist. Lines 6, 8 and 9 are `import type`. |
 | 47 | `f:tests/format/js/binary-expression/long-chain/format.test.js` | `g:workspaces` | 1 | right | Line 1 imports `outdent`, as 33. A test that builds its snippets with it. |
 | 48 | `f:tests/format/js/deferred-import-evaluation/import-defer.js` | `p:npm:node_modules/x` | 1 | right | Line 1, `import defer * as ns from "x"`: a ⊥ lookup, and the file is uncertain. |
-| 49 | `f:tests/format/js/directives/newline.js` | `p:npm:node_modules/a` | 1 | right | Line 5 imports `a`, as 48. The summary files this reason under `a is not in yarn.lock` (Uncertain causes). |
+| 49 | `f:tests/format/js/directives/newline.js` | `p:npm:node_modules/a` | 1 | right | Line 5 imports `a`, as 48. The summary files this reason under `<name> is not in yarn.lock` (Uncertain causes; under `a is not in yarn.lock` until 2026-12-07). |
 | 50 | `f:tests/format/js/export-star/export-star-as-string2.js` | `u:tests/format/js/export-star/export-star-as-string2.js` | 1 | right | Line 1 re-exports from `foo`, which `yarn.lock` does not know. |
 | 51 | `f:tests/format/js/export-star/export-star-as.js` | `u:tests/format/js/export-star/export-star-as.js` | 1 | right | Line 1, `mod`, as 50. |
 | 52 | `f:tests/format/js/filtered-namespaces/parse/import-module-export-names.js` | `d:__mocks__` | 1 | right | Line 1 imports `x`, as 20. |
@@ -208,21 +209,21 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 
 ## Uncertain causes
 
-514 files are uncertain, with 1,362 reasons. `summary.json`'s `causes` has 15 keys. Three of them are other classes under another name, because `causeClass` (`tools/golden/src/summary.ts`) keeps a reason that starts with `a ` whole, and names a leading specifier only when it has no space:
-- `a is not in yarn.lock` (46 reasons, 11 files) is the package `a` that format fixtures import, so it belongs with `<name> is not in yarn.lock`.
-- `not a module name is not in yarn.lock` (1) is `require('not a module name')` at `tests/format/flow/flow-repo/require/not_builtin_require.js:4`.
-- ` is unresolved (invalid package name)` (4), whose key begins with a space, is the empty specifier `''` at `tests/format/js/import-statement/comments.js:1`, `:6`, `:13` and `:19`.
+514 files are uncertain, with 1,362 reasons. `summary.json`'s `causes` has 13 keys. Three specifiers here are odd, and each falls under its class:
+- the package `a`, which format fixtures import (46 reasons, 11 files), and `require('not a module name')` at `tests/format/flow/flow-repo/require/not_builtin_require.js:4` (1) are under `<name> is not in yarn.lock`;
+- the empty specifier `''` at `tests/format/js/import-statement/comments.js:1`, `:6`, `:13` and `:19` (4) is `<name> is unresolved (invalid package name)`.
 
-101 files fall in more than one key, 93 of them under `tests/format`. "Tests reaching" counts the tests that reach a file with a reason of the class. "By own imports" counts the tests that reach such a file with their edges to `g:inputs.global` removed.
+Until 2026-12-07, `causeClass` (`tools/golden/src/summary.ts`) kept a reason that starts with `a ` whole, and named a leading specifier only when it had no space, so these were three keys of their own. It now takes the class from the end of the reason (corrected 2026-12-07).
+
+96 files fall in more than one key, 86 of them under `tests/format`. "Tests reaching" counts the tests that reach a file with a reason of the class. "By own imports" counts the tests that reach such a file with their edges to `g:inputs.global` removed.
 
 | Class (`summary.json` key) | Reasons | Files | Tests reaching | By own imports | Safe? |
 |---|---|---|---|---|---|
-| ` is unresolved (invalid package name)` | 4 | 1 | 1,610 | 2 | Safe |
-| `<name> is not in yarn.lock` | 594 | 299 | 1,610 | 2 | Safe |
+| `<name> is not in yarn.lock` | 641 | 306 | 1,610 | 2 | Safe |
+| `<name> is unresolved (invalid package name)` | 4 | 1 | 1,610 | 2 | Safe |
 | `<name> is unresolved (not found)` | 216 | 87 | 1,610 | 37 | Safe |
 | `<name> is unresolved (remote module)` | 1 | 1 | 1,610 | 2 | Safe |
 | `a dynamic import with a non-literal specifier is unresolved (non-literal)` | 48 | 27 | 1,610 | 42 | Safe |
-| `a is not in yarn.lock` | 46 | 11 | 1,610 | 2 | Safe |
 | `a meta-resolve import with a non-literal specifier is unresolved (non-literal)` | 1 | 1 | 1,610 | 2 | Safe |
 | `a require import with a non-literal specifier is unresolved (non-literal)` | 13 | 8 | 1,610 | 11 | Safe |
 | `a require-resolve import with a non-literal specifier is unresolved (non-literal)` | 1 | 1 | 1,610 | 7 | Safe |
@@ -231,7 +232,6 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 | `lexer unbalanced` | 29 | 28 | 1,610 | 2 | Safe |
 | `lexer unrecognized-import` | 26 | 16 | 1,610 | 2 | Safe |
 | `lexer unterminated-jsx` | 195 | 86 | 1,610 | 3 | Safe |
-| `not a module name is not in yarn.lock` | 1 | 1 | 1,610 | 2 | Safe |
 
 **All 1,610 tests reach all 514 uncertain files** and run on every plan, through three routes, each enough alone (Precision costs, items 1 to 3):
 - `tests/integration/integration-test-setup.js`, a setup file of every test, reaches every file in the tree, all 514 uncertain files among them;
@@ -244,7 +244,7 @@ All fifteen are safe for one reason: an uncertain file is a seed of every plan, 
 
 **What the 514 are.** 449 are under `tests/format`: 448 fixtures and one test. A format test reads its fixtures as text through `fs` and never loads them, and the fixtures are written to exercise the formatter: they import packages and files that do not exist, or use syntax the lexer stops on. The other 65 are Prettier's own loads by path (4 under `src/`), the test harness and the integration tests (19 under `tests/`), the build, release and lint scripts with two benchmarks and `eslint.config.js` (22), and the website (20).
 
-**`<name> is not in yarn.lock`, with `a is not in yarn.lock` and `not a module name is not in yarn.lock`: names the root lockfile does not know.**
+**`<name> is not in yarn.lock`: names the root lockfile does not know.**
 - **What:** 641 reasons in 306 files. 287 are format fixtures, with names such as `x`, `a`, `foo`, `react`, `Bar` and `glo_m4` (samples 34, 37, 48 to 53, 66). 16 are under `website/`: `vue`, `@codemirror/*`, `@docusaurus/*`, `@theme/*`, `react`, `vite` and the other packages that only `website/yarn.lock` installs (samples 76 and 77). The other 3 are `enquirer` at `scripts/release/steps/choose-version.js:1` and `publish-to-npm.js:1`, from `scripts/release/yarn.lock`, and `webpack` at `scripts/tools/bundle-test/index.js:4`, from that project's own lockfile.
 - **Why:** Trommel reads only the root lockfile (HANDOFF §11), and a name it does not know is uncertain.
 - **Tests:** by own imports, only the two that reach every file.
@@ -283,7 +283,7 @@ All fifteen are safe for one reason: an uncertain file is a seed of every plan, 
 - **What:** 423 diagnostics in 104 format fixtures, all under `tests/format`. Range and cursor markers such as `<<<PRETTIER_RANGE_START>>>` and `<|>` (`tests/format/js/range/array.js`, `tests/format/js/cursor/range-0.js`) and Flow and TypeScript generics in arrow types (`type F = <T>(T) => T` at `tests/format/flow/generic/type.js:1`) read as JSX. Phase imports the lexer does not recognise, such as `import.defer("foo")` and `import.sync("./foo.js")` (`tests/format/js/deferred-import-evaluation/dynamic-import.js:1`, `tests/format/js/import-sync/import-sync.js:1`), give `unrecognized-import`.
 - **Tests:** by own imports, the two that reach every file, and for `unterminated-jsx` also `tests/format/js/bom/format.test.js`, whose `new URL("../eol/", import.meta.url)` names three such fixtures.
 
-**` is unresolved (invalid package name)`.** The empty specifier of `tests/format/js/import-statement/comments.js` (above). **Tests:** the two that reach every file.
+**`<name> is unresolved (invalid package name)`.** The empty specifier of `tests/format/js/import-statement/comments.js` (above). **Tests:** the two that reach every file.
 
 ## Known-gap patterns
 

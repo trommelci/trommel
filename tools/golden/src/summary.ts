@@ -48,10 +48,27 @@ export interface Summary {
 const sha256 = (data: string | Uint8Array): string => createHash('sha256').update(data).digest('hex');
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** A reason without its `line N: ` prefix, and with a leading specifier before ` is ` named `<name>`. */
+// The endings of the engine's reasons that follow a specifier or a package name (graph/static.ts).
+// Each is matched at the end, because a specifier can be any string: empty, `a`, or with spaces.
+const REASON_ENDINGS = [/ is unresolved \([^()]*\)$/, / depends on a config that cannot be read$/, / is not in \S+$/, /: there is no lockfile$/];
+// What the engine writes in place of a specifier that is not a literal.
+const NON_LITERAL = /^a [a-z-]+ import with a non-literal specifier$/;
+
+/**
+ * A reason without its `line N: ` prefix, and with the specifier or package name before its ending
+ * named `<name>`. A non-literal import keeps its label; a reason with no such ending, as the lexer's,
+ * stays as it is.
+ */
 export function causeClass(reason: string): string {
   const text = reason.replace(/^line \d+: /, '');
-  return text.startsWith('a ') ? text : text.replace(/^\S+(?= is )/, '<name>');
+  for (const ending of REASON_ENDINGS) {
+    const match = ending.exec(text);
+    if (match !== null) {
+      const subject = text.slice(0, match.index);
+      return `${NON_LITERAL.test(subject) ? subject : '<name>'}${match[0]}`;
+    }
+  }
+  return text;
 }
 
 export function summarize(input: { pin: Pin; golden: Golden; built: Built; patterns: Patterns; totals: CheckTotals }): Summary {
