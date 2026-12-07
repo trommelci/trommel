@@ -516,7 +516,8 @@ class Scanner {
     }
     this.emitPunct(length);
     const text = this.texts[this.texts.length - 1];
-    this.regexOk = text !== '++' && text !== '--';
+    // `?.` cannot precede a regex or JSX; keeping regexOk true would mis-scan `?.<Foo>()` as JSX.
+    this.regexOk = text !== '++' && text !== '--' && text !== '?.';
   }
 
   private emitPunct(length: number): void {
@@ -713,7 +714,8 @@ function isIdentStartAt(src: string, pos: number): boolean {
 // Recognizer
 
 const MOCK_METHODS: ReadonlySet<string> = new Set([
-  'mock', 'doMock', 'unmock', 'doUnmock', 'importMock', 'requireMock', 'createMockFromModule', 'genMockFromModule', 'setMock',
+  'mock', 'doMock', 'unmock', 'doUnmock', 'dontMock', 'deepUnmock', 'unstable_mockModule',
+  'importMock', 'requireMock', 'createMockFromModule', 'genMockFromModule', 'setMock',
 ]);
 const ACTUAL_METHODS: ReadonlySet<string> = new Set(['importActual', 'requireActual']);
 /** After `import`, these mean the word is a property key, class field or binding, not an import. */
@@ -727,9 +729,10 @@ function recognize(s: Scanner): ImportRecord[] {
   const consumed = new Set<number>();
 
   const isPunct = (i: number, text: string): boolean => i < n && kinds[i] === T_PUNCT && texts[i] === text;
+  const isDot = (i: number): boolean => i < n && kinds[i] === T_PUNCT && (texts[i] === '.' || texts[i] === '?.');
   const isIdent = (i: number, text?: string): boolean => i < n && kinds[i] === T_IDENT && (text === undefined || texts[i] === text);
   const isLiteral = (i: number): boolean => i < n && (kinds[i] === T_STRING || kinds[i] === T_TEMPLATE);
-  const afterDot = (i: number): boolean => i > 0 && kinds[i - 1] === T_PUNCT && (texts[i - 1] === '.' || texts[i - 1] === '?.');
+  const afterDot = (i: number): boolean => i > 0 && isDot(i - 1);
   const value = (i: number): string => decodeLiteral(src.slice(starts[i]! + 1, ends[i]! - 1));
   /** First token after token `i` ends (skips a template's interpolation tokens). */
   const after = (i: number): number => {
@@ -742,7 +745,7 @@ function recognize(s: Scanner): ImportRecord[] {
   /** Index of the `)` matching the `(` at `open`, or -1. */
   const matchingParen = (open: number): number => {
     let depth = 0;
-    for (let k = open; k < n; k++) {
+    for (let k = open; k < n; k = after(k)) {
       if (kinds[k] === T_PUNCT) {
         const t = texts[k];
         if (t === '(' || t === '[' || t === '{') {
@@ -757,6 +760,62 @@ function recognize(s: Scanner): ImportRecord[] {
     }
     return -1;
   };
+  /** If `k` is `<`, skips balanced type arguments (including `>>` / `>>>` closers) and returns the next token index, or -1. */
+  const skipTypeArgs = (k: number): number => {
+    if (!isPunct(k, '<')) {
+      return k;
+    }
+    let angle = 1;
+    let bracketDepth = 0;
+    for (let p = k + 1; p < n; p = after(p)) {
+      if (kinds[p] !== T_PUNCT) {
+        continue;
+      }
+      const t = texts[p]!;
+      if (t === '(' || t === '[' || t === '{') {
+        bracketDepth++;
+      } else if (t === ')' || t === ']' || t === '}') {
+        bracketDepth--;
+        if (bracketDepth < 0) {
+          return -1;
+        }
+      } else if (t === ';' && bracketDepth === 0) {
+        return -1;
+      } else if (bracketDepth === 0) {
+        if (t === '<') {
+          angle++;
+        } else if (t === '>') {
+          angle--;
+        } else if (t === '>>') {
+          angle -= 2;
+        } else if (t === '>>>') {
+          angle -= 3;
+        }
+        if (angle === 0) {
+          return p + 1;
+        }
+        if (angle < 0) {
+          return -1;
+        }
+      }
+    }
+    return -1;
+  };
+  /** Index of `(` after optional `?.` / `<...>` / `?.` starting at `k`, or -1. */
+  const callOpen = (k: number, allowTypeArgs = true): number => {
+    let p = isPunct(k, '?.') ? k + 1 : k;
+    if (allowTypeArgs && isPunct(p, '<')) {
+      p = skipTypeArgs(p);
+      if (p === -1) {
+        return -1;
+      }
+      if (isPunct(p, '?.')) {
+        p++;
+      }
+    }
+    return isPunct(p, '(') ? p : -1;
+  };
+  const resolveOpen = (k: number): number => (isDot(k) && isIdent(k + 1, 'resolve') ? callOpen(k + 2) : -1);
 
   const push = (kind: ImportKind, keyword: number, literal: number | null, extra: Partial<ImportRecord> = {}): void => {
     const at = literal ?? keyword;
@@ -777,13 +836,19 @@ function recognize(s: Scanner): ImportRecord[] {
       return; // zero arguments: a method definition, or a call that loads nothing
     }
     const close = matchingParen(open);
-    if (close !== -1 && isPunct(close + 1, '{')) {
+    if (!isLiteral(arg) && kinds[arg] !== T_TEMPLATE_SUBST && close !== -1 && isPunct(close + 1, '{')) {
       return; // `require(x) { … }` defines a method
     }
     if (isIdent(arg) && (isPunct(arg + 1, ':') || (isPunct(arg + 1, '?') && isPunct(arg + 2, ':')))) {
       return; // `import(id: string): T` is a typed parameter list: a signature, not a call
     }
-    const literal = isLiteral(arg) && (isPunct(arg + 1, ')') || isPunct(arg + 1, ','));
+    let literal = isLiteral(arg) && (isPunct(arg + 1, ')') || isPunct(arg + 1, ','));
+    if (literal && kind === 'require-resolve' && isPunct(arg + 1, ',') && arg + 2 < n && !isPunct(arg + 2, ')')) {
+      const spec = value(arg);
+      if (spec === '.' || spec === '..' || spec.startsWith('./') || spec.startsWith('../') || spec.startsWith('/')) {
+        literal = false;
+      }
+    }
     push(kind, keyword, literal && literalOk ? arg : null);
   };
 
@@ -911,16 +976,69 @@ function recognize(s: Scanner): ImportRecord[] {
       patterns = null;
     }
     const extra: { patterns: string[] | null; query?: string; base?: string } = { patterns };
+    let caseSensitive = true;
     if (patterns !== null && isPunct(k, ',') && isPunct(k + 1, '{')) {
       const close = matchingBrace(k + 1);
-      for (let o = k + 2; o < close; o++) {
-        const key = kinds[o] === T_IDENT ? texts[o] : kinds[o] === T_STRING ? value(o) : null;
-        if ((key === 'query' || key === 'base') && isPunct(o + 1, ':')) {
-          if (isLiteral(o + 2) && (isPunct(o + 3, ',') || o + 3 === close)) {
-            extra[key] = value(o + 2);
-          } else {
-            extra.patterns = null; // a base or query we cannot read changes what the patterns mean
+      if (close === n) {
+        extra.patterns = null;
+      } else {
+        let depth = 0;
+        let atKey = true;
+        for (let o = k + 2; o < close; o = after(o)) {
+          if (isPunct(o, '{') || isPunct(o, '[') || isPunct(o, '(')) {
+            depth++;
+            atKey = false;
+            continue;
           }
+          if (isPunct(o, '}') || isPunct(o, ']') || isPunct(o, ')')) {
+            depth--;
+            atKey = false;
+            continue;
+          }
+          if (depth !== 0) {
+            continue;
+          }
+          if (isPunct(o, ',')) {
+            atKey = true;
+            continue;
+          }
+          if (!atKey) {
+            continue;
+          }
+          atKey = false;
+          const key = kinds[o] === T_IDENT ? texts[o] : kinds[o] === T_STRING ? value(o) : null;
+          if ((key === 'query' || key === 'base') && isPunct(o + 1, ':')) {
+            if (isLiteral(o + 2) && (isPunct(o + 3, ',') || o + 3 === close)) {
+              extra[key] = value(o + 2);
+            } else {
+              extra.patterns = null; // a base or query we cannot read changes what the patterns mean
+            }
+          } else if (key === 'caseSensitive') {
+            caseSensitive = isPunct(o + 1, ':') && isIdent(o + 2, 'true') && (isPunct(o + 3, ',') || o + 3 === close);
+          }
+        }
+      }
+    }
+    if (!caseSensitive && extra.patterns !== null) {
+      if (extra.base !== undefined) {
+        if (/[*?[\]{}!]/.test(extra.base)) {
+          extra.patterns = null;
+        } else {
+          extra.base = foldAsciiLetters(extra.base);
+        }
+      }
+      if (extra.patterns !== null) {
+        const folded: string[] = [];
+        for (const pat of extra.patterns) {
+          const next = caseInsensitiveGlob(pat);
+          if (next === null) {
+            extra.patterns = null;
+            break;
+          }
+          folded.push(next);
+        }
+        if (extra.patterns !== null) {
+          extra.patterns = folded;
         }
       }
     }
@@ -933,7 +1051,7 @@ function recognize(s: Scanner): ImportRecord[] {
 
   const matchingBrace = (open: number): number => {
     let depth = 0;
-    for (let k = open; k < n; k++) {
+    for (let k = open; k < n; k = after(k)) {
       if (isPunct(k, '{')) {
         depth++;
       } else if (isPunct(k, '}') && --depth === 0) {
@@ -1020,16 +1138,20 @@ function recognize(s: Scanner): ImportRecord[] {
   const bindings = new Set<number>();
   let weakRequire = false;
   for (let i = 0; i < n; i++) {
-    if (isCreateRequire(i) && isPunct(i + 1, '(')) {
-      const close = matchingParen(i + 1);
-      const bound = boundNameOf(i);
-      if (bound !== -1 && !(close !== -1 && (isPunct(close + 1, '(') || (isPunct(close + 1, '.') && isIdent(close + 2, 'resolve') && isPunct(close + 3, '('))))) {
-        const weak = close === -1 || !isOwnBase(i + 1, close);
-        if (texts[bound] === 'require') {
-          weakRequire ||= weak;
-        } else {
-          aliases.set(texts[bound]!, (aliases.get(texts[bound]!) ?? false) || weak);
-          bindings.add(bound);
+    if (isCreateRequire(i)) {
+      const open = callOpen(i + 1);
+      if (open !== -1) {
+        const close = matchingParen(open);
+        const bound = boundNameOf(i);
+        const chained = close !== -1 && (callOpen(close + 1) !== -1 || resolveOpen(close + 1) !== -1);
+        if (bound !== -1 && !chained) {
+          const weak = close === -1 || !isOwnBase(open, close);
+          if (texts[bound] === 'require') {
+            weakRequire ||= weak;
+          } else {
+            aliases.set(texts[bound]!, (aliases.get(texts[bound]!) ?? false) || weak);
+            bindings.add(bound);
+          }
         }
       }
     }
@@ -1041,13 +1163,16 @@ function recognize(s: Scanner): ImportRecord[] {
     }
     const word = texts[i];
     if (isCreateRequire(i)) {
-      if (isPunct(i + 1, '(')) {
-        const close = matchingParen(i + 1);
-        const literal = close !== -1 && isOwnBase(i + 1, close);
-        if (close !== -1 && isPunct(close + 1, '(')) {
-          call('require', i, close + 1, literal);
-        } else if (close !== -1 && isPunct(close + 1, '.') && isIdent(close + 2, 'resolve') && isPunct(close + 3, '(')) {
-          call('require-resolve', i, close + 3, literal);
+      const open = callOpen(i + 1);
+      if (open !== -1) {
+        const close = matchingParen(open);
+        const literal = close !== -1 && isOwnBase(open, close);
+        const directOpen = close === -1 ? -1 : callOpen(close + 1);
+        const resOpen = close === -1 ? -1 : resolveOpen(close + 1);
+        if (directOpen !== -1) {
+          call('require', i, directOpen, literal);
+        } else if (resOpen !== -1) {
+          call('require-resolve', i, resOpen, literal);
         } else if (boundNameOf(i) === -1 || isExportedBinding(i)) {
           push('require', i, null); // the function escapes: `module.exports = createRequire(…)`, `export const load = …`
         }
@@ -1058,10 +1183,12 @@ function recognize(s: Scanner): ImportRecord[] {
     }
     if (aliases.has(word!) && !afterDot(i) && !bindings.has(i)) {
       const literal = !aliases.get(word!);
-      if (isPunct(i + 1, '(')) {
-        call('require', i, i + 1, literal);
-      } else if (isPunct(i + 1, '.') && isIdent(i + 2, 'resolve') && isPunct(i + 3, '(')) {
-        call('require-resolve', i, i + 3, literal);
+      const directOpen = callOpen(i + 1);
+      const resOpen = resolveOpen(i + 1);
+      if (directOpen !== -1) {
+        call('require', i, directOpen, literal);
+      } else if (resOpen !== -1) {
+        call('require-resolve', i, resOpen, literal);
       } else {
         push('require', i, null); // the function escapes: it may load anything
       }
@@ -1072,10 +1199,12 @@ function recognize(s: Scanner): ImportRecord[] {
       if (consumed.has(i) || (afterDot(i) && !(isIdent(i - 2, 'module') && !afterDot(i - 2)))) {
         continue;
       }
-      if (isPunct(i + 1, '(')) {
-        call('require', i, i + 1, !weakRequire);
-      } else if (isPunct(i + 1, '.') && isIdent(i + 2, 'resolve') && isPunct(i + 3, '(')) {
-        call('require-resolve', i, i + 3, !weakRequire);
+      const directOpen = callOpen(i + 1);
+      const resOpen = resolveOpen(i + 1);
+      if (directOpen !== -1) {
+        call('require', i, directOpen, !weakRequire);
+      } else if (resOpen !== -1) {
+        call('require-resolve', i, resOpen, !weakRequire);
       }
       continue;
     }
@@ -1087,12 +1216,15 @@ function recognize(s: Scanner): ImportRecord[] {
         if (isPunct(i + 1, '(')) {
           call('dynamic', i, i + 1);
         } else if (isPunct(i + 1, '.') && isIdent(i + 2, 'meta')) {
-          if (isPunct(i + 3, '.') && isPunct(i + 5, '(')) {
-            const prop = texts[i + 4];
-            if (prop === 'glob' || prop === 'globEager') {
-              glob(i, i + 5);
-            } else if (prop === 'resolve') {
-              call('meta-resolve', i, i + 5);
+          if (isDot(i + 3) && isIdent(i + 4)) {
+            const open = callOpen(i + 5);
+            if (open !== -1) {
+              const prop = texts[i + 4];
+              if (prop === 'glob' || prop === 'globEager') {
+                glob(i, open);
+              } else if (prop === 'resolve') {
+                call('meta-resolve', i, open);
+              }
             }
           }
         } else if (kinds[i + 1] === T_STRING) {
@@ -1105,20 +1237,24 @@ function recognize(s: Scanner): ImportRecord[] {
         exportStatement(i);
         break;
       case 'vi':
+      case 'vitest':
       case 'jest':
-        if (isPunct(i + 1, '.') && isIdent(i + 2) && isPunct(i + 3, '(')) {
-          const method = texts[i + 2]!;
-          const kind = ACTUAL_METHODS.has(method) ? 'actual' : MOCK_METHODS.has(method) ? 'mock' : null;
-          const arg = i + 4;
-          if (kind === null || isPunct(arg, ')')) {
-            break;
-          }
-          if (isLiteral(arg) && (isPunct(arg + 1, ')') || isPunct(arg + 1, ','))) {
-            push(kind, i, arg);
-          } else if (isIdent(arg, 'import') && isPunct(arg + 1, '(') && isLiteral(arg + 2) && isPunct(arg + 3, ')')) {
-            push(kind, i, arg + 2); // vi.mock(import('./x'), …)
-          } else {
-            push(kind, i, null);
+        if (isDot(i + 1) && isIdent(i + 2)) {
+          const open = callOpen(i + 3);
+          if (open !== -1) {
+            const method = texts[i + 2]!;
+            const kind = ACTUAL_METHODS.has(method) ? 'actual' : MOCK_METHODS.has(method) ? 'mock' : null;
+            const arg = open + 1;
+            if (kind === null || isPunct(arg, ')')) {
+              break;
+            }
+            if (isLiteral(arg) && (isPunct(arg + 1, ')') || isPunct(arg + 1, ','))) {
+              push(kind, i, arg);
+            } else if (isIdent(arg, 'import') && isPunct(arg + 1, '(') && isLiteral(arg + 2) && isPunct(arg + 3, ')')) {
+              push(kind, i, arg + 2); // vi.mock(import('./x'), …)
+            } else {
+              push(kind, i, null);
+            }
           }
         }
         break;
@@ -1137,6 +1273,146 @@ function recognize(s: Scanner): ImportRecord[] {
     }
   }
   return records;
+}
+
+/** Rewrites a glob pattern into case-insensitive form compatible with `globToRegExp`, or null when unsafe. */
+function caseInsensitiveGlob(pattern: string): string | null {
+  let out = '';
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]!;
+    if (ch === '[') {
+      const close = pattern.indexOf(']', i + 1);
+      if (close === -1) {
+        return null;
+      }
+      const cls = expandCaseClass(pattern.slice(i + 1, close));
+      if (cls === null) {
+        return null;
+      }
+      out += cls;
+      i = close;
+    } else if (ch === '{') {
+      const close = pattern.indexOf('}', i + 1);
+      if (close === -1) {
+        return null;
+      }
+      const brace = expandCaseBrace(pattern.slice(i + 1, close));
+      if (brace === null) {
+        return null;
+      }
+      out += brace;
+      i = close;
+    } else {
+      out += foldChar(ch, pattern.charCodeAt(i));
+    }
+  }
+  return out;
+}
+
+function isAsciiLower(c: number): boolean {
+  return c >= 0x61 && c <= 0x7a;
+}
+
+function isAsciiUpper(c: number): boolean {
+  return c >= 0x41 && c <= 0x5a;
+}
+
+function isAsciiLetter(c: number): boolean {
+  return isAsciiLower(c) || isAsciiUpper(c);
+}
+
+function foldChar(ch: string, code: number): string {
+  return isAsciiLetter(code) ? `[${ch.toLowerCase()}${ch.toUpperCase()}]` : ch;
+}
+
+function foldAsciiLetters(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    out += foldChar(text[i]!, text.charCodeAt(i));
+  }
+  return out;
+}
+
+function expandCaseClass(body: string): string | null {
+  if (body.length === 0) {
+    return null;
+  }
+  let out = '[';
+  let j = 0;
+  if (body.startsWith('!') || body.startsWith('^')) {
+    out += body[0]!;
+    j = 1;
+    if (j >= body.length) {
+      return null;
+    }
+  }
+  while (j < body.length) {
+    const c1 = body[j]!;
+    const code1 = body.charCodeAt(j);
+    if (j + 2 < body.length && body[j + 1] === '-') {
+      const c2 = body[j + 2]!;
+      const code2 = body.charCodeAt(j + 2);
+      if (isAsciiLower(code1) && isAsciiLower(code2)) {
+        if (code1 > code2) {
+          return null;
+        }
+        out += `${c1}-${c2}${c1.toUpperCase()}-${c2.toUpperCase()}`;
+      } else if (isAsciiUpper(code1) && isAsciiUpper(code2)) {
+        if (code1 > code2) {
+          return null;
+        }
+        out += `${c1.toLowerCase()}-${c2.toLowerCase()}${c1}-${c2}`;
+      } else if (isAsciiLetter(code1) || isAsciiLetter(code2)) {
+        return null;
+      } else {
+        out += `${c1}-${c2}`;
+      }
+      j += 3;
+      continue;
+    }
+    out += isAsciiLetter(code1) ? `${c1.toLowerCase()}${c1.toUpperCase()}` : c1;
+    j++;
+  }
+  return `${out}]`;
+}
+
+function expandCaseBrace(inner: string): string | null {
+  if (/[{[*?]/.test(inner)) {
+    return null;
+  }
+  const alternatives = inner.split(',');
+  let total = 0;
+  for (const alt of alternatives) {
+    let letters = 0;
+    for (let j = 0; j < alt.length; j++) {
+      if (isAsciiLetter(alt.charCodeAt(j))) {
+        letters++;
+      }
+    }
+    if (letters > 6) {
+      return null;
+    }
+    total += 1 << letters;
+    if (total > 64) {
+      return null;
+    }
+  }
+  const expanded: string[] = [];
+  for (const alt of alternatives) {
+    let acc = [''];
+    for (let j = alt.length - 1; j >= 0; j--) {
+      const ch = alt[j]!;
+      if (isAsciiLetter(alt.charCodeAt(j))) {
+        const lo = ch.toLowerCase();
+        const hi = ch.toUpperCase();
+        acc = [...acc.map((s) => lo + s), ...acc.map((s) => hi + s)];
+      } else {
+        acc = acc.map((s) => ch + s);
+      }
+    }
+    expanded.push(...acc);
+  }
+  return `{${expanded.join(',')}}`;
 }
 
 /** Cooks a string or template body: escapes and line continuations, as the runtime would. */
