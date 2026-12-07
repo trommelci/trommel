@@ -10,7 +10,7 @@ describe('jsxImportSources', () => {
 
   it('reads leading line comments and multi-line block comments, after a byte-order mark and a hashbang', () => {
     expect(jsxImportSources('// @jsxImportSource preact\n')).toEqual({ sources: [{ source: 'preact', line: 1 }], certain: true });
-    expect(jsxImportSources('﻿#!/usr/bin/env node\n/**\n * A view.\n * @jsxImportSource @emotion/react\n */\n')).toEqual({
+    expect(jsxImportSources('\uFEFF#!/usr/bin/env node\n/**\n * A view.\n * @jsxImportSource @emotion/react\n */\n')).toEqual({
       sources: [{ source: '@emotion/react', line: 4 }],
       certain: true,
     });
