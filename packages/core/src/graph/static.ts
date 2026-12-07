@@ -19,7 +19,8 @@ import { createHash } from 'node:crypto';
 import { canonicalJson } from '../canonical-json.ts';
 import type { TreeIndex } from '../git/diff.ts';
 import type { ObjectFormat } from '../git/git.ts';
-import { dialectOf, lexImportsFromBytes, type ImportRecord } from '../lex/ts.ts';
+import { jsxImportSources } from '../lex/pragma.ts';
+import { dialectOf, lexImportsFromBytes, type ImportRecord, type LexResult } from '../lex/ts.ts';
 import type { Lockfile, LockfileKind } from '../lockfile/lockfile.ts';
 import { lockfileFromModel, type ResolvedModel } from '../lockfile/model.ts';
 import { detectLockfile, LOCKFILE_PATHS, npmLockfile, parseNpmLockfile, type Unparseable } from '../lockfile/npm.ts';
@@ -404,6 +405,7 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
       });
       addResolution(b, from, path, record, resolution, lockfile);
     }
+    addJsxRuntime(b, resolver, path, bytes, lexed, lockfile);
   }
 
   const globalKey = input.global !== undefined && input.global.length > 0 ? b.glob('g:inputs.global', matchGlobs(files, input.global), input.global) : null;
@@ -519,6 +521,57 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
   } else if (onlyPackage) {
     for (const name of names) {
       b.uncertain(path, `${where}: ${name}: there is no lockfile`);
+    }
+  }
+}
+
+/** The modules the JSX automatic runtime imports from its source: for production, and for development. */
+const JSX_RUNTIMES = ['jsx-runtime', 'jsx-dev-runtime'];
+/** A file that may hold JSX by its extension alone. A `.js`, `.mjs` or `.cjs` file holds it where the lexer saw it. */
+const JSX_FILE = /\.[jt]sx$/i;
+const JSX_CAUSE = 'JSX automatic runtime: ';
+
+/**
+ * The imports the JSX automatic runtime adds to a file (DECISIONS 44): `<source>/jsx-runtime` and
+ * `<source>/jsx-dev-runtime`, each resolved and linked as if the file had written it, so an
+ * unresolved one makes the file uncertain. The sources are every one a `@jsxImportSource` pragma
+ * may name, and, unless a leading pragma is certain, the one the file's tsconfig chain names, else
+ * `react`. Whatever tsconfig `jsx` or an `@jsxRuntime` pragma says: a runner's transformer may choose
+ * the automatic runtime on its own.
+ */
+function addJsxRuntime(b: MapBuilder, resolver: Resolver, path: string, bytes: Uint8Array, lexed: LexResult, lockfile: LockfileState): void {
+  if (!JSX_FILE.test(path) && lexed.jsx === undefined) {
+    return;
+  }
+  const from = `f:${path}`;
+  const line = lexed.jsx ?? 1;
+  const pragmas = jsxImportSources(new TextDecoder('utf-8').decode(bytes));
+  const sources = [...pragmas.sources];
+  if (!pragmas.certain) {
+    const configured = resolver.jsxImportSource(dirname(path));
+    if (configured.uncertain) {
+      b.uncertain(path, `line ${line}: ${JSX_CAUSE}the import source depends on a tsconfig that cannot be read`);
+    }
+    sources.push({ source: configured.source ?? 'react', line });
+  }
+  const seen = new Set<string>();
+  for (const { source, line } of sources) {
+    for (const runtime of JSX_RUNTIMES) {
+      const specifier = `${source.replace(/\/+$/, '')}/${runtime}`; // `../` names `../jsx-runtime`
+      if (seen.has(specifier)) {
+        continue;
+      }
+      seen.add(specifier);
+      const record: ImportRecord = { kind: 'static', specifier, line, start: 0, end: 0 };
+      const before = b.causes.get(path)?.length ?? 0;
+      addResolution(b, from, path, record, resolver.resolve({ from: path, specifier, kind: 'static' }), lockfile);
+      // Say which causes the runtime's imports gave, once each: both modules share a package.
+      const added = (b.causes.get(path) ?? []).splice(before).map((cause) => cause.replace(/^line \d+: /, (head) => `${head}${JSX_CAUSE}`));
+      for (const cause of added) {
+        if (!(b.causes.get(path) ?? []).includes(cause)) {
+          b.uncertain(path, cause);
+        }
+      }
     }
   }
 }

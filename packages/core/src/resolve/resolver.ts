@@ -201,6 +201,8 @@ interface Tsconfig {
   readonly baseUrl: string | null;
   readonly paths: Readonly<Record<string, readonly PathSubstitution[]>> | null;
   readonly pathsBase: string;
+  /** `compilerOptions.jsxImportSource`, the extending config and a later base winning (DECISIONS 44). */
+  readonly jsxImportSource: string | null;
   readonly uncertain: boolean;
 }
 
@@ -289,6 +291,17 @@ export class Resolver {
   fileConfigs(path: string): { configs: string[]; absent: string[] } {
     const hub = this.hub(`c:${dirname(path)}`);
     return { configs: [...hub.configs], absent: [...hub.absent] };
+  }
+
+  /**
+   * The `jsxImportSource` that governs files in `dir`, from the nearest tsconfig.json and its
+   * `extends` chain, or null when none sets it (DECISIONS 44). The chain is the evidence of the hub
+   * `c:<dir>`. `uncertain` when a config in it cannot be read, which may set the option; bases under
+   * `@tsconfig/` are taken to set none, as they are taken to set no `paths`.
+   */
+  jsxImportSource(dir: string): { readonly source: string | null; readonly uncertain: boolean } {
+    const tsconfig = this.findTsconfig(dir);
+    return { source: tsconfig.jsxImportSource, uncertain: tsconfig.uncertain };
   }
 
   /** The evidence a hub recorded itself. Throws for a key that is not `r:<path>` or `c:<dir>`. */
@@ -703,7 +716,7 @@ export class Resolver {
     if (this.isFileOrSymlink(path)) {
       found = this.loadTsconfig(path, new Set(), dir);
     } else if (dir === '') {
-      found = { files: [], absent: [path], baseUrl: null, paths: null, pathsBase: '', uncertain: false };
+      found = { files: [], absent: [path], baseUrl: null, paths: null, pathsBase: '', jsxImportSource: null, uncertain: false };
     } else {
       const parent = this.findTsconfig(dirname(dir));
       found = { ...parent, absent: [path, ...parent.absent] };
@@ -738,6 +751,7 @@ export class Resolver {
     if (followed.target !== null) {
       nextSeen.add(followed.target);
     }
+    let jsxImportSource: string | null = null;
     const bases = json['extends'] === undefined ? [] : Array.isArray(json['extends']) ? json['extends'] : [json['extends']];
     for (const base of bases) {
       if (typeof base !== 'string') {
@@ -765,6 +779,7 @@ export class Resolver {
       absent.push(...inherited.absent);
       uncertain ||= inherited.uncertain;
       baseUrl = inherited.baseUrl ?? baseUrl;
+      jsxImportSource = inherited.jsxImportSource ?? jsxImportSource;
       if (inherited.paths !== null) {
         paths = { ...inherited.paths };
         pathsBase = inherited.pathsBase;
@@ -799,8 +814,11 @@ export class Resolver {
         }
         pathsBase = dir;
       }
+      if (typeof own['jsxImportSource'] === 'string') {
+        jsxImportSource = own['jsxImportSource'];
+      }
     }
-    return { files, absent, baseUrl, paths, pathsBase: baseUrl ?? pathsBase, uncertain };
+    return { files, absent, baseUrl, paths, pathsBase: baseUrl ?? pathsBase, jsxImportSource, uncertain };
   }
 
   /** Workspace packages by name, from pnpm-workspace.yaml or the root package.json `workspaces`. */
