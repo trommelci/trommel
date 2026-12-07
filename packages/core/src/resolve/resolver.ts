@@ -331,8 +331,8 @@ export class Resolver {
     }
     for (let at = dir; ; at = dirname(at)) {
       const packageJson = joinPath(at, 'package.json')!;
-      if (this.vfs.kind(packageJson) === 'file') {
-        ev.configs.add(packageJson);
+      if (this.isFileOrSymlink(packageJson)) {
+        this.followConfig(packageJson, ev);
         break;
       }
       ev.absent.add(packageJson);
@@ -371,7 +371,7 @@ export class Resolver {
   /** The directory of the nearest package.json above `path` ('' when only the root has one, or none). */
   ownerDir(path: string): string {
     for (let dir = dirname(path); ; dir = dirname(dir)) {
-      if (this.vfs.kind(joinPath(dir, 'package.json')!) === 'file' || dir === '') {
+      if (this.isFileOrSymlink(joinPath(dir, 'package.json')!) || dir === '') {
         return dir;
       }
     }
@@ -411,7 +411,7 @@ export class Resolver {
         this.resolvePackage(path, '.', ev);
       }
       for (const extension of EXTENSIONS) {
-        this.probe(`${path}/index${extension}`, ev);
+        this.probe(joinPath(path, `index${extension}`)!, ev);
       }
     } else {
       ev.dirs.add(path); // it may yet become a directory with an index file
@@ -573,7 +573,7 @@ export class Resolver {
     }
     const path = joinPath(dir, 'tsconfig.json')!;
     let found: Tsconfig;
-    if (this.vfs.kind(path) === 'file') {
+    if (this.isFileOrSymlink(path)) {
       found = this.loadTsconfig(path, new Set());
     } else if (dir === '') {
       found = { files: [], absent: [path], baseUrl: null, paths: null, pathsBase: '', uncertain: false };
@@ -587,19 +587,30 @@ export class Resolver {
 
   private loadTsconfig(path: string, seen: Set<string>): Tsconfig {
     const dir = dirname(path);
-    const files = [path];
-    const absent: string[] = [];
-    let uncertain = false;
+    const followed = this.followFile(path);
+    const files = [...followed.files];
+    const absent = [...followed.absent];
+    let uncertain = followed.target === null;
+    if (followed.target !== null && seen.has(followed.target)) {
+      return { files, absent, baseUrl: null, paths: null, pathsBase: dir, uncertain: true };
+    }
     let json: Record<string, unknown> = {};
-    try {
-      const parsed = parseJsonc(this.vfs.read(path) ?? '');
-      json = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
-    } catch {
-      uncertain = true;
+    if (followed.target !== null) {
+      try {
+        const parsed = parseJsonc(this.vfs.read(followed.target) ?? '');
+        json = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+      } catch {
+        uncertain = true;
+      }
     }
     let baseUrl: string | null = null;
     let paths: Record<string, readonly string[]> | null = null;
     let pathsBase = dir;
+    const nextSeen = new Set(seen);
+    nextSeen.add(path);
+    if (followed.target !== null) {
+      nextSeen.add(followed.target);
+    }
     const bases = json['extends'] === undefined ? [] : Array.isArray(json['extends']) ? json['extends'] : [json['extends']];
     for (const base of bases) {
       if (typeof base !== 'string') {
@@ -611,18 +622,18 @@ export class Resolver {
         continue;
       }
       let target = joinPath(dir, base);
-      if (target !== null && this.vfs.kind(target) !== 'file' && !target.endsWith('.json')) {
+      if (target !== null && !this.isFileOrSymlink(target) && !target.endsWith('.json')) {
         absent.push(target);
         target = `${target}.json`;
       }
-      if (target === null || seen.has(target) || this.vfs.kind(target) !== 'file') {
-        if (target !== null && !seen.has(target)) {
+      if (target === null || nextSeen.has(target) || !this.isFileOrSymlink(target)) {
+        if (target !== null && !nextSeen.has(target)) {
           absent.push(target);
         }
         uncertain = true;
         continue;
       }
-      const inherited = this.loadTsconfig(target, new Set([...seen, path]));
+      const inherited = this.loadTsconfig(target, nextSeen);
       files.push(...inherited.files);
       absent.push(...inherited.absent);
       uncertain ||= inherited.uncertain;
@@ -659,34 +670,50 @@ export class Resolver {
     const configs: string[] = [];
     const absent: string[] = [];
     let uncertain = false;
-    const readJson = (path: string): Record<string, unknown> | null => {
-      if (this.vfs.kind(path) !== 'file') {
-        return null;
-      }
+    const parseJsonFile = (target: string): Record<string, unknown> | null => {
       try {
-        const parsed: unknown = JSON.parse(this.vfs.read(path) ?? '');
+        const parsed: unknown = JSON.parse(this.vfs.read(target) ?? '');
         return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
       } catch {
         uncertain = true;
         return null;
       }
     };
-    const root = readJson('package.json');
-    if (this.vfs.kind('package.json') === 'file') {
-      configs.push('package.json');
-    } else {
-      absent.push('package.json');
-    }
+    const readJson = (path: string): Record<string, unknown> | null => {
+      if (!this.isFileOrSymlink(path)) {
+        return null;
+      }
+      const followed = this.followFile(path);
+      if (followed.target === null) {
+        uncertain = true;
+        return null;
+      }
+      return parseJsonFile(followed.target);
+    };
+    const followWorkspaceFile = (path: string): string | null => {
+      if (!this.isFileOrSymlink(path)) {
+        absent.push(path);
+        return null;
+      }
+      const followed = this.followFile(path);
+      configs.push(...followed.files);
+      absent.push(...followed.absent);
+      if (followed.target === null) {
+        uncertain = true;
+      }
+      return followed.target;
+    };
+    const rootTarget = followWorkspaceFile('package.json');
+    const root = rootTarget === null ? null : parseJsonFile(rootTarget);
     let patterns: string[] = [];
-    if (this.vfs.kind('pnpm-workspace.yaml') === 'file') {
-      configs.push('pnpm-workspace.yaml');
+    const pnpmTarget = followWorkspaceFile('pnpm-workspace.yaml');
+    if (pnpmTarget !== null) {
       try {
-        patterns = parsePnpmWorkspace(this.vfs.read('pnpm-workspace.yaml') ?? '');
+        patterns = parsePnpmWorkspace(this.vfs.read(pnpmTarget) ?? '');
       } catch {
         uncertain = true;
       }
-    } else {
-      absent.push('pnpm-workspace.yaml');
+    } else if (!this.isFileOrSymlink('pnpm-workspace.yaml')) {
       const field = root?.['workspaces'];
       const list = Array.isArray(field) ? field : typeof field === 'object' && field !== null ? (field as Record<string, unknown>)['packages'] : [];
       patterns = Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
@@ -777,6 +804,9 @@ export class Resolver {
       this.probe(match, link);
       if (link.reason !== undefined) {
         ev.note(link.reason);
+        if (link.uncertain) {
+          ev.uncertain = true;
+        }
         ev.targets.clear();
         return;
       }
@@ -796,10 +826,13 @@ export class Resolver {
       const file = target.slice(target.lastIndexOf('/') + 1);
       const stem = file.includes('.') ? file.slice(0, file.indexOf('.')) : file;
       ev.dirs.add(dir);
+      if (this.vfs.kind(dir) === 'symlink' || this.belowSymlink(dir)) {
+        ev.note('symlinked directory');
+        ev.uncertain = true;
+        continue;
+      }
       for (const extension of ['', ...EXTENSIONS]) {
-        if (this.vfs.kind(`${dir}/${stem}${extension}`) === 'file') {
-          ev.targets.add(`${dir}/${stem}${extension}`);
-        }
+        this.probeIfPresent(`${dir}/${stem}${extension}`, ev);
       }
     }
   }
@@ -809,21 +842,84 @@ export class Resolver {
     for (const root of new Set(['', this.owner(from, ev)])) {
       const mocks = joinPath(root, '__mocks__')!;
       ev.dirs.add(mocks);
-      if (name.startsWith('@')) {
-        ev.dirs.add(`${mocks}/${name.slice(0, name.indexOf('/'))}`);
+      const scoped = name.startsWith('@') ? `${mocks}/${name.slice(0, name.indexOf('/'))}` : null;
+      if (scoped !== null) {
+        ev.dirs.add(scoped);
+      }
+      if (this.vfs.kind(mocks) === 'symlink' || (scoped !== null && this.vfs.kind(scoped) === 'symlink') || this.belowSymlink(mocks)) {
+        ev.note('symlinked directory');
+        ev.uncertain = true;
+        continue;
       }
       for (const extension of ['', ...EXTENSIONS]) {
-        if (this.vfs.kind(`${mocks}/${name}${extension}`) === 'file') {
-          ev.targets.add(`${mocks}/${name}${extension}`);
-        }
+        this.probeIfPresent(`${mocks}/${name}${extension}`, ev);
       }
     }
   }
 
+  private isFileOrSymlink(path: string): boolean {
+    const kind = this.vfs.kind(path);
+    return kind === 'file' || kind === 'symlink';
+  }
+
+  private probeIfPresent(path: string, ev: Evidence): void {
+    if (this.isFileOrSymlink(path)) {
+      this.probe(path, ev);
+    }
+  }
+
+  /**
+   * Follows relative in-repo symlinks up to depth 8, recording every symlink hop and the final
+   * regular file (or missing path when dangling). Stops with a reason when a link cannot be
+   * followed.
+   */
+  private followFile(path: string): { readonly target: string | null; readonly files: readonly string[]; readonly absent: readonly string[]; readonly reason: string | undefined } {
+    const files: string[] = [];
+    const absent: string[] = [];
+    const seen = new Set<string>();
+    let cur = path;
+    for (let depth = 0; ; depth++) {
+      if (this.belowSymlink(cur)) {
+        absent.push(cur);
+        return { target: null, files, absent, reason: 'symlinked directory' };
+      }
+      const kind = this.vfs.kind(cur);
+      if (kind === 'file') {
+        files.push(cur);
+        return { target: cur, files, absent, reason: undefined };
+      }
+      if (kind !== 'symlink') {
+        if (kind === 'dir') {
+          return { target: null, files, absent, reason: depth === 0 ? undefined : 'symlinked directory' };
+        }
+        if (kind === 'submodule') {
+          return { target: null, files, absent, reason: 'submodule' };
+        }
+        absent.push(cur);
+        return { target: null, files, absent, reason: undefined };
+      }
+      if (seen.has(cur)) {
+        return { target: null, files, absent, reason: 'resolution cycle' };
+      }
+      if (depth > 8) {
+        return { target: null, files, absent, reason: 'symlink outside repository' };
+      }
+      seen.add(cur);
+      files.push(cur);
+      const raw = this.vfs.read(cur) ?? '';
+      const next = raw.startsWith('/') ? null : joinPath(dirname(cur), raw);
+      if (next === null) {
+        return { target: null, files, absent, reason: 'symlink outside repository' };
+      }
+      cur = next;
+    }
+  }
+
   /** Records what is at `path`; follows symlinks; anything below a symlinked directory is unknowable. */
-  private probe(path: string, ev: Evidence, depth = 0): EntryKind | null {
+  private probe(path: string, ev: Evidence): EntryKind | null {
     if (this.belowSymlink(path)) {
       ev.note('symlinked directory');
+      ev.uncertain = true;
       ev.absent.add(path);
       return null;
     }
@@ -833,20 +929,21 @@ export class Resolver {
     } else if (kind === 'dir') {
       ev.dirs.add(path);
     } else if (kind === 'symlink') {
-      ev.targets.add(path);
-      const target = this.vfs.read(path) ?? '';
-      const resolved = target.startsWith('/') ? null : joinPath(dirname(path), target);
-      if (resolved === null || depth > 8) {
-        ev.note('symlink outside repository');
+      const followed = this.followFile(path);
+      for (const miss of followed.absent) {
+        ev.absent.add(miss);
+      }
+      if (followed.reason !== undefined) {
+        ev.note(followed.reason);
+        ev.uncertain = true;
       } else {
-        const next = this.probe(resolved, ev, depth + 1);
-        if (next === 'dir') {
-          ev.note('symlinked directory');
-          ev.targets.delete(path);
+        for (const file of followed.files) {
+          ev.targets.add(file);
         }
       }
     } else if (kind === 'submodule') {
       ev.note('submodule');
+      ev.uncertain = true;
     } else {
       ev.absent.add(path);
     }
@@ -862,23 +959,44 @@ export class Resolver {
     return false;
   }
 
+  private followConfig(path: string, ev: Evidence): string | null {
+    const followed = this.followFile(path);
+    for (const file of followed.files) {
+      ev.configs.add(file);
+    }
+    for (const miss of followed.absent) {
+      ev.absent.add(miss);
+    }
+    if (followed.target === null) {
+      ev.uncertain = true;
+      if (followed.reason !== undefined) {
+        ev.note(followed.reason);
+      }
+    }
+    return followed.target;
+  }
+
   /** The parsed package.json in `dir`, recorded as a config (or an absent probe). */
   private packageJson(dir: string, ev: Evidence): Record<string, unknown> | null {
     const path = joinPath(dir, 'package.json')!;
-    if (this.vfs.kind(path) !== 'file') {
+    if (!this.isFileOrSymlink(path)) {
       ev.absent.add(path);
       return null;
     }
-    ev.configs.add(path);
-    let json = this.packageJsonCache.get(path);
+    const target = this.followConfig(path, ev);
+    if (target === null) {
+      ev.note('invalid package.json');
+      return null;
+    }
+    let json = this.packageJsonCache.get(target);
     if (json === undefined) {
       try {
-        const parsed: unknown = JSON.parse(this.vfs.read(path) ?? '');
+        const parsed: unknown = JSON.parse(this.vfs.read(target) ?? '');
         json = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
       } catch {
         json = null;
       }
-      this.packageJsonCache.set(path, json);
+      this.packageJsonCache.set(target, json);
     }
     if (json === null) {
       ev.uncertain = true;
@@ -973,7 +1091,7 @@ function finish(ev: Evidence, isGlob: boolean): Resolution {
     configs,
     globs: [...ev.globs].sort(([a], [b]) => compareStrings(a, b)).map(([key, glob]) => ({ key, ...glob })),
     ...(ev.packageName === undefined ? {} : { packageName: ev.packageName }),
-    ...(kind === 'unresolved' ? { reason: ev.reason ?? 'not found' } : {}),
+    ...(kind === 'unresolved' ? { reason: ev.reason ?? 'not found' } : ev.uncertain && ev.reason !== undefined ? { reason: ev.reason } : {}),
     ...(ev.uncertain ? { uncertain: true as const } : {}),
     hubs: [...ev.hubs].sort(compareStrings),
     // What a hub recorded is covered by the importer's edge to that hub.
