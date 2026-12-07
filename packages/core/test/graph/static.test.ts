@@ -506,3 +506,117 @@ describe('module-relative URL', () => {
     expect(map.uncertain['u:src/a.ts']).toBeDefined();
   });
 });
+
+describe('triage B1 + F3c + X2 call forms end-to-end', () => {
+  it('links generic import.meta.glob<T>, vi.importActual<T>, jest.requireActual<T>, and vitest.mock (F1, X2)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"app","type":"module"}',
+        'src/plugins/a.ts': 'export const name = "a";\n',
+        'src/real.ts': 'export const r = 1;\n',
+        'src/dep.ts': 'export const d = 1;\n',
+        'src/__mocks__/dep.ts': 'export const d = 99;\n',
+        'src/loader.ts': "export const mods = import.meta.glob<{ default: { name: string } }>('./plugins/*.ts', { eager: true });\n",
+        'test/vi-actual.test.ts': "const actual = await vi.importActual<typeof import('../src/real.ts')>('../src/real.ts');\n",
+        'test/jest-actual.test.ts': "const actual = jest.requireActual<typeof import('../src/real.ts')>('../src/real.ts');\n",
+        'test/vitest-mock.test.ts': "vitest.mock('../src/dep.ts');\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:src/loader.ts')['f:src/plugins/a.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/vi-actual.test.ts')['f:src/real.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/jest-actual.test.ts')['f:src/real.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/vitest-mock.test.ts')['f:src/__mocks__/dep.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/vitest-mock.test.ts')['d:src/__mocks__']).toBe(STATIC);
+  });
+
+  it('links case-insensitive import.meta.glob including base and braces (F3c)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"app","type":"module"}',
+        'src/plugins/Alpha.ts': 'export const a = 1;\n',
+        'src/plugins/Beta.MTS': 'export const b = 2;\n',
+        'src/loader.ts': "export const mods = import.meta.glob('./plugins/a*.ts', { eager: true, caseSensitive: false });\n",
+        'src/based.ts': "export const mods = import.meta.glob('./*.{ts,mts}', { base: './Plugins', caseSensitive: false });\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:src/loader.ts')['f:src/plugins/Alpha.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/based.ts')['f:src/plugins/Alpha.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/based.ts')['f:src/plugins/Beta.MTS']).toBe(STATIC);
+  });
+
+  it('handles ASI blocks, optional calls, and require.resolve second argument end-to-end (F10, F11, F12)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"app"}',
+        'package-lock.json': LOCK,
+        'src/setup.ts': 'export const d = 1;\n',
+        'src/opt.js': 'export const d = 1;\n',
+        'src/optres.js': 'export const d = 1;\n',
+        'src/rel.ts': 'export const d = 1;\n',
+        'test/asi.test.js': "require('../src/setup.ts')\n{\n  const x = 1\n}\n",
+        'test/opt.test.js': "const m = require?.('../src/opt.js');\nconst p = require.resolve?.('../src/optres.js');\n",
+        'test/rel-paths.test.js': "require.resolve('../src/rel.ts', { paths: ['sub'] });\n",
+        'test/pkg-paths.test.js': "require.resolve('lodash', { paths: ['node_modules'] });\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:test/asi.test.js')['f:src/setup.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/opt.test.js')['f:src/opt.js']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/opt.test.js')['f:src/optres.js']).toBe(STATIC);
+    expect(map.uncertain['u:test/rel-paths.test.js']).toBeDefined();
+    expect(edgesFrom(map, 'f:test/pkg-paths.test.js')['p:npm:node_modules/lodash']).toBe(STATIC);
+    expect(map.uncertain['u:test/pkg-paths.test.js']).toBeUndefined();
+  });
+});
+
+describe('require used as a value end-to-end (HANDOFF §8 item 6)', () => {
+  it('marks files with require value uses uncertain and keeps non-value uses certain', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"app"}',
+        'src/yarn-shim.cjs':
+          'var Ie=(t=>typeof require<"u"?require:t)(function(t){if(typeof require<"u")return require.apply(this,arguments);});\nconst x = eval("require");\n',
+        'src/preprocessors.ts': 'export const scss = (source: string, load = require) => load("sass");\n',
+        'src/value-calls.js': 'const r = require;\nfoo(require);\nrequire.call(null, "./x");\n',
+        'src/safe.ts':
+          'const o = { require: 1 };\nif (typeof require < "u") {}\nconst { require: r } = o;\nenum E { allow, require }\ntype require = number;\nvar a: require = 42;\nif (require.main === module) {}\n',
+      }),
+    );
+    expect(map.uncertain['u:src/yarn-shim.cjs']).toBeDefined();
+    expect(map.uncertain['u:src/preprocessors.ts']).toEqual([
+      'line 1: a require import with a non-literal specifier is unresolved (non-literal)',
+    ]);
+    expect(map.uncertain['u:src/value-calls.js']).toHaveLength(3);
+    expect(map.uncertain['u:src/safe.ts']).toBeUndefined();
+  });
+});
+
+describe('regex state after postfix !, }, and ASI end-to-end (F8, D8)', () => {
+  it('links dependencies across postfix ! and marks ambiguous } / ASI slashes uncertain', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'packages/secret/package.json': '{"name":"secret-pkg","main":"./index.ts"}',
+        'packages/secret/index.ts': 'export const s = 1;\n',
+        'src/secret.ts': 'export const s = 1;\n',
+        'src/brace.ts': 'export const s = 1;\n',
+        'src/asi.ts': 'export const s = 1;\n',
+        'src/tick.ts': 'export const s = 1;\n',
+        'test/bang.test.ts':
+          'const a: number | null = 10;\nconst ratio = a! / 2; const mod = require("../src/secret.ts"); // ok\nconst p = a! / 2; const pkg = require("secret-pkg"); // ok\nconsole.log(ratio, mod, p, pkg);\n',
+        'test/brace-bare.test.js': 'const c = {} / 2; const mod = require("secret-pkg"); // ok\nconsole.log(c, mod);\n',
+        'test/asi.test.ts':
+          'type Str = string\n/"/.test("x"); const mod = require("../src/asi.ts"); /"/.test("y")\nconsole.log(mod);\n',
+        'test/tick.test.ts':
+          "type T = string\n/`/.test('a')\nimport { s } from '../src/tick.ts'\nconst t = /`/\nconsole.log(s, t);\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:test/bang.test.ts')['f:src/secret.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/bang.test.ts')['f:packages/secret/index.ts']).toBe(STATIC);
+    expect(map.uncertain['u:test/bang.test.ts']).toBeUndefined();
+    expect(map.uncertain['u:test/brace-bare.test.js']).toEqual(['line 1: lexer ambiguous-slash']);
+    expect(edgesFrom(map, 'f:test/asi.test.ts')['f:src/asi.ts']).toBe(STATIC);
+    expect(map.uncertain['u:test/asi.test.ts']).toEqual(['line 2: lexer ambiguous-slash']);
+    expect(edgesFrom(map, 'f:test/tick.test.ts')['f:src/tick.ts']).toBe(STATIC);
+    expect(map.uncertain['u:test/tick.test.ts']).toEqual(['line 2: lexer ambiguous-slash']);
+  });
+});
