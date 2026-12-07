@@ -78,9 +78,13 @@ describe('lockfileFromModel', () => {
     expect(after.hash(b)).toBe(before.hash(b));
     expect(after.hash('p:pnpm:foo@1.0.0')).toBe(before.hash('p:pnpm:foo@1.0.0'));
     expect(after.hash('p:pnpm:foo@*')).not.toBe(before.hash('p:pnpm:foo@*'));
+    // The lockfile node lists the one name either way (DECISIONS 45), so it does not change.
+    expect(after.hash('p:pnpm:#lockfile')).toBe(before.hash('p:pnpm:#lockfile'));
     expect([...after.nodes]).toEqual([
       [a, 'foo@1.1.0'],
       [b, 'foo@1.0.0'],
+      ['p:pnpm:#lockfile', sha256(['p:pnpm:foo@*'])],
+      ['p:pnpm:foo@*', after.hash('p:pnpm:foo@*')],
       ['p:pnpm:foo@1.0.0', sha256({ content: { integrity: 'sha512-foo@1.0.0' }, dependencies: {}, peers: [] })],
       ['p:pnpm:foo@1.1.0', sha256({ content: { integrity: 'sha512-foo@1.1.0' }, dependencies: {}, peers: [] })],
     ]);
@@ -105,8 +109,8 @@ describe('lockfileFromModel', () => {
     expect(before.hash('p:pnpm:bar@1.0.0')).toBe(sha256({ content: { integrity: 'sha512-bar' }, dependencies: { foo: 'foo@1.0.0' }, peers: [] }));
     expect(after.hash('p:pnpm:bar@1.0.0')).toBe(sha256({ content: { integrity: 'sha512-bar' }, dependencies: { foo: 'foo@1.1.0' }, peers: [] }));
     expect(after.hash('p:pnpm:bar@1.0.0')).not.toBe(before.hash('p:pnpm:bar@1.0.0'));
-    expect(before.dependencies('p:pnpm:bar@1.0.0')).toEqual(['p:pnpm:foo@1.0.0']);
-    expect(after.dependencies('p:pnpm:bar@1.0.0')).toEqual(['p:pnpm:foo@1.1.0']);
+    expect(before.dependencies('p:pnpm:bar@1.0.0')).toEqual(['p:pnpm:#lockfile', 'p:pnpm:foo@1.0.0']);
+    expect(after.dependencies('p:pnpm:bar@1.0.0')).toEqual(['p:pnpm:#lockfile', 'p:pnpm:foo@1.1.0']);
     expect(after.hash('p:npm:node_modules/bar')).toBe(before.hash('p:npm:node_modules/bar'));
   });
 
@@ -127,7 +131,7 @@ describe('lockfileFromModel', () => {
     expect(lock.hash(`p:yarn:${id}`)).toBe(
       sha256({ content: { resolution: id, checksum: 'c1' }, dependencies: { 'loose-envify': 'loose-envify@npm:1.4.0' }, peers: ['react', 'scheduler'] }),
     );
-    expect(lock.dependencies(`p:yarn:${id}`)).toEqual(['p:yarn:loose-envify@npm:1.4.0', 'p:yarn:react@*', 'p:yarn:scheduler@*']);
+    expect(lock.dependencies(`p:yarn:${id}`)).toEqual(['p:yarn:#lockfile', 'p:yarn:loose-envify@npm:1.4.0', 'p:yarn:react@*', 'p:yarn:scheduler@*']);
     expect(lock.nodes.get('p:yarn:react@*')).toBe(sha256({ entries: ['react@npm:18.3.1'], declared: [], dependents: [] }));
     expect(lock.dependencies('p:yarn:react@*')).toEqual(['p:yarn:react@npm:18.3.1']);
     expect(lock.nodes.has('p:yarn:scheduler@*')).toBe(true);
@@ -153,7 +157,7 @@ describe('lockfileFromModel', () => {
       const lock = lockfileFromModel(kind, 'yarn.lock', model([['', [['foo', entry('foo@1.0.0')]]]], [['foo@1.0.0', {}]]));
       expect(lock.kind).toBe(kind);
       expect(lock.path).toBe('yarn.lock');
-      expect([...lock.nodes.keys()]).toEqual(['p:npm:node_modules/foo', 'p:yarn:foo@1.0.0']);
+      expect([...lock.nodes.keys()]).toEqual(['p:npm:node_modules/foo', 'p:yarn:#lockfile', 'p:yarn:foo@*', 'p:yarn:foo@1.0.0']);
       expect(lock.dependencies('p:npm:node_modules/foo')).toEqual(['p:yarn:foo@1.0.0']);
       expect(lock.locate('foo', 'scripts')).toBe('p:npm:node_modules/foo');
       expect(lock.hash('p:yarn:foo@*')).not.toBeNull();
@@ -180,8 +184,8 @@ describe('lockfileFromModel', () => {
     expect(lock.locate('vitest', 'scripts')).toBe('p:npm:node_modules/vitest');
     expect(lock.locate('bar', 'packages/a')).toBe('p:pnpm:bar@*');
     expect(lock.locate('nope', 'packages/a')).toBeNull();
-    // The name node a case-2 lookup lands on is computed on demand.
-    expect(lock.nodes.has('p:pnpm:vitest@*')).toBe(false);
+    // The name node a case-2 lookup lands on is a node: the lockfile node links every name (DECISIONS 45).
+    expect(lock.nodes.get('p:pnpm:vitest@*')).toBe(lock.hash('p:pnpm:vitest@*'));
     expect(lock.hash('p:pnpm:vitest@*')).toBe(sha256({ entries: ['vitest@5.0.1'], declared: [['', 'vitest@5.0.1']], dependents: [] }));
     expect(lock.dependencies('p:pnpm:vitest@*')).toEqual(['p:pnpm:vitest@5.0.1']);
     expect(lockfileFromModel('yarn-classic', 'yarn.lock', m).locate('vitest', 'packages/a/test')).toBe('p:yarn:vitest@*');
@@ -373,8 +377,10 @@ describe('lockfileFromModel', () => {
     expect(lock.hash('p:npm:packages/a/node_modules/@acme/b')).toBe('link:packages/b');
     expect(lock.dependencies('p:npm:packages/a/node_modules/@acme/b')).toEqual([]);
     expect(lock.hash('p:pnpm:x@1.0.0')).toBe(sha256({ content: { integrity: 'sha512-x@1.0.0' }, dependencies: { '@acme/b': 'link:packages/b' }, peers: [] }));
-    expect(lock.dependencies('p:pnpm:x@1.0.0')).toEqual([]);
-    expect(lock.nodes.has('p:pnpm:@acme/b@*')).toBe(false);
+    // Only the lockfile node's edge, which every entry has (DECISIONS 45).
+    expect(lock.dependencies('p:pnpm:x@1.0.0')).toEqual(['p:pnpm:#lockfile']);
+    // Every name the lockfile mentions has its name node in nodes (DECISIONS 45).
+    expect(lock.nodes.has('p:pnpm:@acme/b@*')).toBe(true);
     expect(lock.hash('p:pnpm:@acme/b@*')).toBe(sha256({ entries: [], declared: [['packages/a', 'link:packages/b']], dependents: [['x@1.0.0', 'link:packages/b']] }));
     expect(lock.dependencies('p:pnpm:@acme/b@*')).toEqual([]);
     const moved = pnpm(model([['packages/a', [['@acme/b', link('libs/b')]]]], [['x@1.0.0', { deps: [['@acme/b', link('packages/b')]] }]]));
@@ -392,18 +398,28 @@ describe('lockfileFromModel', () => {
         ],
       ),
     );
-    expect([...lock.nodes.keys()]).toEqual(['p:npm:node_modules/prettier', 'p:pnpm:prettier@*', 'p:pnpm:x@1.0.0', 'p:pnpm:y@1.0.0', 'p:pnpm:zod@*', 'p:pnpm:zod@3.0.0']);
+    expect([...lock.nodes.keys()]).toEqual([
+      'p:npm:node_modules/prettier',
+      'p:pnpm:#lockfile',
+      'p:pnpm:prettier@*',
+      'p:pnpm:x@*',
+      'p:pnpm:x@1.0.0',
+      'p:pnpm:y@*',
+      'p:pnpm:y@1.0.0',
+      'p:pnpm:zod@*',
+      'p:pnpm:zod@3.0.0',
+    ]);
     expect(lock.hash('p:npm:node_modules/prettier')).toBe('prettier@*');
     expect(lock.dependencies('p:npm:node_modules/prettier')).toEqual(['p:pnpm:prettier@*']);
     expect(lock.nodes.get('p:pnpm:prettier@*')).toBe(sha256({ entries: [], declared: [['', 'prettier@*']], dependents: [] }));
     // An unresolved reference names no entry, so the name node does not point at itself.
     expect(lock.dependencies('p:pnpm:prettier@*')).toEqual([]);
     expect(lock.hash('p:pnpm:x@1.0.0')).toBe(sha256({ content: { integrity: 'sha512-x@1.0.0' }, dependencies: { y: 'y@1.0.0', zod: 'zod@*' }, peers: [] }));
-    expect(lock.dependencies('p:pnpm:x@1.0.0')).toEqual(['p:pnpm:y@1.0.0', 'p:pnpm:zod@*']);
+    expect(lock.dependencies('p:pnpm:x@1.0.0')).toEqual(['p:pnpm:#lockfile', 'p:pnpm:y@1.0.0', 'p:pnpm:zod@*']);
     expect(lock.nodes.get('p:pnpm:zod@*')).toBe(sha256({ entries: ['zod@3.0.0'], declared: [], dependents: [['x@1.0.0', 'zod@*']] }));
     expect(lock.dependencies('p:pnpm:zod@*')).toEqual(['p:pnpm:zod@3.0.0']);
-    // A name node nothing unresolved points at is not in nodes, but hash() computes it.
-    expect(lock.nodes.has('p:pnpm:y@*')).toBe(false);
+    // A name node nothing unresolved points at is in nodes too, as the lockfile node's target (DECISIONS 45).
+    expect(lock.nodes.get('p:pnpm:y@*')).toBe(lock.hash('p:pnpm:y@*'));
     expect(lock.hash('p:pnpm:y@*')).toBe(sha256({ entries: ['y@1.0.0'], declared: [], dependents: [['x@1.0.0', 'y@1.0.0']] }));
     expect(lock.dependencies('p:pnpm:y@*')).toEqual(['p:pnpm:y@1.0.0']);
   });
@@ -460,9 +476,12 @@ describe('lockfileFromModel', () => {
       'p:npm:hasOwnProperty/node_modules/toString',
       'p:npm:node_modules/__proto__',
       'p:npm:node_modules/constructor',
+      'p:pnpm:#lockfile',
+      'p:pnpm:__proto__@*',
       'p:pnpm:__proto__@1.0.0',
       'p:pnpm:__proto__@2.0.0',
       'p:pnpm:constructor@*',
+      'p:pnpm:toString@*',
       'p:pnpm:toString@1.0.0',
       'p:pnpm:valueOf@*',
     ]);
@@ -475,7 +494,8 @@ describe('lockfileFromModel', () => {
     );
     // The dependency named __proto__ is in the hash: re-pointing it changes the entry.
     expect(build('__proto__@1.0.0').hash('p:pnpm:toString@1.0.0')).not.toBe(lock.hash('p:pnpm:toString@1.0.0'));
-    expect(lock.dependencies('p:pnpm:toString@1.0.0')).toEqual(['p:pnpm:__proto__@2.0.0', 'p:pnpm:valueOf@*']);
+    expect(lock.dependencies('p:pnpm:toString@1.0.0')).toEqual(['p:pnpm:#lockfile', 'p:pnpm:__proto__@2.0.0', 'p:pnpm:valueOf@*']);
+    expect(lock.dependencies('p:pnpm:#lockfile')).toEqual(['p:pnpm:__proto__@*', 'p:pnpm:constructor@*', 'p:pnpm:toString@*', 'p:pnpm:valueOf@*']);
     expect(lock.nodes.get('p:pnpm:valueOf@*')).toBeNull();
     expect(lock.hash('p:pnpm:__proto__@*')).toBe(
       sha256({

@@ -16,8 +16,8 @@ import { ENGINE } from '../../src/graph/static.ts';
 import { goldenMap } from './golden-fixture.ts';
 
 const GOLDEN = {
-  engine: 'trommel-static-5',
-  sha256: '5fc1dc2cd44d57d0c437106b49336a18dd01c61efbd96356e3f75ac42fe666ba',
+  engine: 'trommel-static-6',
+  sha256: 'd18092d63b0f5dd47e13ec3ac55620b37e5f2fc3237718df43906a2b79ec8a65',
 } as const;
 
 const map = goldenMap;
@@ -30,7 +30,7 @@ describe('the golden map', () => {
       const kind = key.slice(0, key.indexOf(':'));
       kinds[kind] = (kinds[kind] ?? 0) + 1;
     }
-    expect(kinds).toEqual({ c: 7, d: 3, f: 28, g: 5, p: 6, r: 17, u: 2 });
+    expect(kinds).toEqual({ c: 7, d: 3, f: 28, g: 5, p: 7, r: 17, u: 2 });
   });
 
   it('covers an uncertain file, absent paths and both provenances, so the hash pins each', () => {

@@ -216,8 +216,11 @@ export function reverseReach(graph: Graph, seeds: Iterable<number>): Reach {
   return { reached, parent, order: queue.slice(0, tail) };
 }
 
-/** 1 for every seed and everything it depends on, directly or transitively. O(seeds + reached edges). */
-export function forwardReach(graph: Graph, seeds: Iterable<number>): Uint8Array {
+/**
+ * 1 for every seed and everything it depends on, directly or transitively. O(seeds + reached edges).
+ * A node in `closed` is reached like any other, but its own dependencies are not followed from it.
+ */
+export function forwardReach(graph: Graph, seeds: Iterable<number>, closed: ReadonlySet<number> = new Set()): Uint8Array {
   const n = graph.nodeCount;
   const reached = new Uint8Array(n);
   const queue = new Uint32Array(n);
@@ -234,6 +237,9 @@ export function forwardReach(graph: Graph, seeds: Iterable<number>): Uint8Array 
   const { fwdOffsets, fwdTargets } = graph;
   for (let head = 0; head < tail; head++) {
     const v = queue[head]!;
+    if (closed.has(v)) {
+      continue;
+    }
     for (let k = fwdOffsets[v]!; k < fwdOffsets[v + 1]!; k++) {
       const w = fwdTargets[k]!;
       if (reached[w] === 0) {

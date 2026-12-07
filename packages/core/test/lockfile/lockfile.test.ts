@@ -47,7 +47,8 @@ describe('diffLockfiles', () => {
     changed.packages['node_modules/zod'] = { version: '4.0.0', integrity: 'sha512-ZZZ' };
     expect(diffLockfiles(npm(V3), npm(JSON.stringify(changed)))).toEqual({
       added: ['p:npm:node_modules/zod'],
-      changed: ['p:npm:node_modules/lodash'],
+      // The set of install locations changed, so the lockfile node did (DECISIONS 45).
+      changed: ['p:npm:#lockfile', 'p:npm:node_modules/lodash'],
       removed: ['p:npm:node_modules/shared'],
     });
   });
@@ -60,8 +61,10 @@ describe('diffLockfiles', () => {
     expect(result.changed).toEqual(['p:pnpm:tinyspy@3.0.0', 'p:pnpm:zod@3.24.3']);
     const extra = '  zzz@1.0.0:\n    resolution: {integrity: sha512-zzz}\n\n';
     const grown = pnpm(PNPM.replace('  zod@3.24.3:\n', `${extra}  zod@3.24.3:\n`).replace('  zod@3.24.3: {}\n', '  zzz@1.0.0: {}\n\n  zod@3.24.3: {}\n'));
-    expect(diffLockfiles(pnpm(PNPM), grown).added).toEqual(['p:pnpm:zzz@1.0.0']);
-    expect(diffLockfiles(grown, pnpm(PNPM)).removed).toEqual(['p:pnpm:zzz@1.0.0']);
+    // A new name brings its name node, and changes the lockfile node's list of them (DECISIONS 45).
+    expect(diffLockfiles(pnpm(PNPM), grown).added).toEqual(['p:pnpm:zzz@*', 'p:pnpm:zzz@1.0.0']);
+    expect(diffLockfiles(pnpm(PNPM), grown).changed).toEqual(['p:pnpm:#lockfile']);
+    expect(diffLockfiles(grown, pnpm(PNPM)).removed).toEqual(['p:pnpm:zzz@*', 'p:pnpm:zzz@1.0.0']);
   });
 
   it('treats a null (⊥) hash as a hash like any other', () => {

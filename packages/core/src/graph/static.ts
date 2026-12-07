@@ -38,8 +38,10 @@ export const MAP_VERSION = 1;
  * `trommel-static-3` has resolution hubs, whose hashes a plan recomputes (DECISIONS 32).
  * `trommel-static-4` reads pnpm and yarn lockfiles, whose maps have new `p:` nodes (DECISIONS 37).
  * `trommel-static-5` keys `g:glob:` nodes by the SHA-256 of canonical JSON of their pattern lists (L2).
+ * `trommel-static-6` has a lockfile node that every entry and npm install location depends on, and
+ * every name node, for phantom dependencies (DECISIONS 45).
  */
-export const ENGINE = 'trommel-static-5';
+export const ENGINE = 'trommel-static-6';
 
 const MODULE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 /** `.d.ts`, `.d.mts`, `.d.cts` and arbitrary-extension declarations such as `.d.css.ts`. */
@@ -351,8 +353,8 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
   const files = vfs.files();
 
   // The lockfile's nodes and their edges, whatever its format (spec 2026-11-15-pnpm-yarn-lockfiles
-  // §8.2). Hashed nodes first, then the ⊥ nodes, so a missing dependency can never shadow an
-  // installed one.
+  // §8.2), the lockfile node and every name node included (DECISIONS 45). Hashed nodes first, then
+  // the ⊥ nodes, so a missing dependency can never shadow an installed one.
   if (lockfile.kind === 'parsed') {
     const { nodes } = lockfile.lockfile;
     for (const [key, hash] of nodes) {
