@@ -9,7 +9,7 @@ export { dialectOf, lexImports, lexImportsFromBytes, type Dialect, type Diagnost
 export { DECLARED, DYNAMIC, forwardReach, forwardTree, Graph, GraphBuilder, reverseReach, STATIC, whyPath, type Reach } from './graph/graph.ts';
 export { globToRegExp, matchGlobs } from './resolve/glob.ts';
 export { parseJsonc } from './resolve/jsonc.ts';
-export { dirname, exportsTargets, joinPath, MemoryVfs, Resolver, type EntryKind, type GlobEvidence, type Hub, type PathEvidence, type Resolution, type ResolutionKind, type ResolveRequest, type Vfs } from './resolve/resolver.ts';
+export { dirname, exportsTargets, globKey, joinPath, MemoryVfs, Resolver, type EntryKind, type GlobEvidence, type Hub, type PathEvidence, type Resolution, type ResolutionKind, type ResolveRequest, type Vfs } from './resolve/resolver.ts';
 export { parsePnpmWorkspace } from './resolve/yaml.ts';
 export { detectLockfile, LOCKFILE_PATHS, NpmLockfile, npmLockfile, parseNpmLockfile, type DetectedLockfile, type LockedPackage, type Unparseable } from './lockfile/npm.ts';
 export { buildStaticMap, ENGINE, fileHash, globHash, hubHash, isHub, isLexed, isModule, listingHash, MAP_VERSION, readLockfile, sha256, type DeclaredRule, type LockfileState, type MapLockfile, type TrommelMap, type StaticInput } from './graph/static.ts';
