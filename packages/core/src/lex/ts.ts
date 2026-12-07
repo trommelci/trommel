@@ -720,6 +720,28 @@ const MOCK_METHODS: ReadonlySet<string> = new Set([
 const ACTUAL_METHODS: ReadonlySet<string> = new Set(['importActual', 'requireActual']);
 /** After `import`, these mean the word is a property key, class field or binding, not an import. */
 const NOT_AN_IMPORT: ReadonlySet<string> = new Set([':', '=', ';', ')', ',', '}', ']', '?', '!', '<']);
+const SAFE_REQUIRE_PROPS: ReadonlySet<string> = new Set(['cache', 'extensions', 'main']);
+const REQUIRE_DECL_PREFIXES: ReadonlySet<string> = new Set([
+  'const', 'let', 'var', 'using', 'class', 'interface', 'enum', 'as', 'satisfies', 'is', 'break', 'continue',
+]);
+const NO_ASI_END_WORDS: ReadonlySet<string> = new Set([
+  'const', 'let', 'var', 'using', 'type', 'interface', 'class', 'function', 'enum', 'import', 'export',
+  'extends', 'implements', 'typeof', 'keyof', 'readonly', 'infer', 'as', 'satisfies', 'is', 'in', 'of',
+  'new', 'delete', 'void', 'await', 'yield', 'case', 'async', 'static',
+]);
+const NO_ASI_START_WORDS: ReadonlySet<string> = new Set([
+  'extends', 'implements', 'as', 'satisfies', 'is', 'in', 'of', 'instanceof',
+]);
+const NO_ASI_START_PUNCTS: ReadonlySet<string> = new Set([
+  '.', '?.', '=', ':', '?', '|', '&', '&&', '||', '??', '+', '-', '*', '/', '%', '**',
+  '<<', '>>', '>>>', '<', '<=', '>', '>=', '==', '!=', '===', '!==', '=>', ',', ';', ')', ']', '}',
+]);
+const OBJECT_PREFIX_WORDS: ReadonlySet<string> = new Set([
+  'return', 'throw', 'yield', 'await', 'default', 'typeof', 'void', 'delete', 'in', 'of', 'instanceof',
+]);
+const CLASS_MODIFIERS: ReadonlySet<string> = new Set([
+  'public', 'private', 'protected', 'readonly', 'static', 'abstract', 'override', 'declare', 'async', 'get', 'set', 'accessor',
+]);
 
 function recognize(s: Scanner): ImportRecord[] {
   const { kinds, starts, ends, texts, src } = s;
@@ -1157,6 +1179,557 @@ function recognize(s: Scanner): ImportRecord[] {
     }
   }
 
+  const isTypeofPrefix = (k: number): boolean => k > 0 && isIdent(k - 1, 'typeof') && !afterDot(k - 1);
+  const isFunctionDeclName = (k: number): boolean =>
+    k > 0 &&
+    ((isIdent(k - 1, 'function') && !afterDot(k - 1)) ||
+      (k > 1 && isPunct(k - 1, '*') && isIdent(k - 2, 'function') && !afterDot(k - 2)));
+
+  let nonValueRequires: Set<number> | null = null;
+  const getNonValueRequires = (): Set<number> => {
+    if (nonValueRequires !== null) {
+      return nonValueRequires;
+    }
+    const nonValues = new Set<number>();
+    nonValueRequires = nonValues;
+
+    const match = new Int32Array(n).fill(-1);
+    const bracketStack: number[] = [];
+    const tmplBrackets: { end: number; base: number }[] = [];
+    for (let k = 0; k < n; k++) {
+      while (tmplBrackets.length > 0 && starts[k]! >= tmplBrackets[tmplBrackets.length - 1]!.end) {
+        bracketStack.length = tmplBrackets.pop()!.base;
+      }
+      if (kinds[k] === T_TEMPLATE_SUBST) {
+        tmplBrackets.push({ end: ends[k]!, base: bracketStack.length });
+        continue;
+      }
+      if (kinds[k] === T_PUNCT) {
+        const t = texts[k]!;
+        if (t === '(' || t === '[' || t === '{') {
+          bracketStack.push(k);
+        } else if (t === ')' || t === ']' || t === '}') {
+          const want = t === ')' ? '(' : t === ']' ? '[' : '{';
+          if (bracketStack.length > 0 && texts[bracketStack[bracketStack.length - 1]!] === want) {
+            match[bracketStack.pop()!] = k;
+          }
+        }
+      }
+    }
+
+    type FrameKind =
+      | 'block'
+      | 'paren'
+      | 'params'
+      | 'catch-params'
+      | 'array'
+      | 'destructure'
+      | 'object'
+      | 'enum'
+      | 'type-obj'
+      | 'class'
+      | 'import'
+      | 'export-skip'
+      | 'export-val';
+    interface Frame {
+      kind: FrameKind;
+      ternary: number;
+      inCase: boolean;
+      declMode: 'var' | 'type-alias' | 'import' | 'export' | null;
+      phase: 'binding' | 'type' | 'init';
+      header: 'function' | 'class' | 'interface' | 'enum' | 'for' | 'catch' | 'declare' | null;
+      inReturnType: boolean;
+      forHeader: boolean;
+      ambient: boolean;
+    }
+    const makeFrame = (kind: FrameKind, forHeader = false, ambient = false): Frame => ({
+      kind,
+      ternary: 0,
+      inCase: false,
+      declMode: null,
+      phase: 'binding',
+      header: null,
+      inReturnType: false,
+      forHeader,
+      ambient,
+    });
+    const frames: Frame[] = [makeFrame('block')];
+    const tmplFrames: { end: number; base: number }[] = [];
+
+    const canEndAsi = (k: number): boolean => {
+      const kind = kinds[k]!;
+      if (kind === T_PUNCT) {
+        const t = texts[k]!;
+        return t === ')' || t === ']' || t === '}' || t === '++' || t === '--';
+      }
+      if (kind === T_IDENT) {
+        return !NO_ASI_END_WORDS.has(texts[k]!);
+      }
+      return true;
+    };
+    const canStartAsi = (k: number, typeAlias: boolean): boolean => {
+      const kind = kinds[k]!;
+      if (kind === T_PUNCT) {
+        const t = texts[k]!;
+        if (typeAlias && t === '(') {
+          return true;
+        }
+        return !NO_ASI_START_PUNCTS.has(t);
+      }
+      if (kind === T_IDENT) {
+        return !NO_ASI_START_WORDS.has(texts[k]!);
+      }
+      return true;
+    };
+    const isDestructureBracket = (open: number, close: number, f: Frame): boolean => {
+      if (f.kind === 'destructure' && f.phase === 'binding') {
+        return true;
+      }
+      if ((f.declMode === 'var' || f.kind === 'params') && f.phase === 'binding') {
+        return true;
+      }
+      if (f.kind === 'catch-params') {
+        return true;
+      }
+      if (close !== -1 && isPunct(close + 1, '=')) {
+        return true;
+      }
+      if (close !== -1 && (isIdent(close + 1, 'of') || (f.forHeader && isIdent(close + 1, 'in')))) {
+        return true;
+      }
+      return false;
+    };
+    const isObjectLiteralContext = (open: number, f: Frame): boolean => {
+      if (open === 0 || isPunct(open - 1, '=>')) {
+        return false;
+      }
+      if (f.kind === 'class' && f.phase !== 'init') {
+        return false;
+      }
+      if (f.kind === 'object' && isPunct(open - 1, ')')) {
+        return false;
+      }
+      if (f.kind === 'paren' || f.kind === 'array' || f.kind === 'object') {
+        return true;
+      }
+      if (kinds[open - 1] === T_PUNCT) {
+        const p = texts[open - 1]!;
+        if (p === ':' && f.ternary === 0) {
+          return false;
+        }
+        return p !== ';' && p !== '{' && p !== '}' && p !== ')' && p !== '++' && p !== '--';
+      }
+      return kinds[open - 1] === T_IDENT && !afterDot(open - 1) && OBJECT_PREFIX_WORDS.has(texts[open - 1]!);
+    };
+    const isArrowWithReturnType = (open: number, close: number, f: Frame): boolean => {
+      if (close === -1 || !isPunct(close + 1, ':') || f.ternary > 0) {
+        return false;
+      }
+      if (open > 0 && kinds[open - 1] === T_IDENT && texts[open - 1] !== 'async' && !afterDot(open - 1)) {
+        return false;
+      }
+      let depth = 0;
+      let angle = 0;
+      for (let p = close + 2; p < n; p = after(p)) {
+        if (kinds[p] !== T_PUNCT) {
+          continue;
+        }
+        const t = texts[p]!;
+        if (t === '=>' && depth === 0 && angle === 0) {
+          return true;
+        }
+        if (t === '(' || t === '[' || t === '{') {
+          depth++;
+        } else if (t === ')' || t === ']' || t === '}') {
+          if (depth === 0) {
+            return false;
+          }
+          depth--;
+        } else if (depth === 0) {
+          if (t === '<') {
+            angle++;
+          } else if (t === '>') {
+            angle = Math.max(0, angle - 1);
+          } else if (t === '>>') {
+            angle = Math.max(0, angle - 2);
+          } else if (t === '>>>') {
+            angle = Math.max(0, angle - 3);
+          } else if (angle === 0 && (t === ';' || t === ',' || t === '=')) {
+            return false;
+          }
+        }
+      }
+      return false;
+    };
+    const isMethodHeaderParen = (open: number, close: number, f: Frame): boolean => {
+      if (f.kind === 'type-obj') {
+        return true;
+      }
+      if (f.kind === 'class') {
+        return f.phase === 'binding' && close !== -1 && (isPunct(close + 1, '{') || isPunct(close + 1, ':'));
+      }
+      if (f.kind === 'object' && close !== -1 && isPunct(close + 1, '{')) {
+        let p = open - 1;
+        if (p >= 0 && isPunct(p, '>')) {
+          return true;
+        }
+        if (p >= 0 && kinds[p] === T_IDENT && !afterDot(p)) {
+          p--;
+          return (
+            p >= 0 &&
+            (isPunct(p, '{') ||
+              isPunct(p, ',') ||
+              isPunct(p, '*') ||
+              (kinds[p] === T_IDENT && (texts[p] === 'async' || texts[p] === 'get' || texts[p] === 'set')))
+          );
+        }
+      }
+      return false;
+    };
+
+    for (let k = 0; k < n; k++) {
+      while (tmplFrames.length > 0 && starts[k]! >= tmplFrames[tmplFrames.length - 1]!.end) {
+        frames.length = tmplFrames.pop()!.base;
+      }
+      if (kinds[k] === T_TEMPLATE_SUBST) {
+        tmplFrames.push({ end: ends[k]!, base: frames.length });
+        continue;
+      }
+      const f = frames[frames.length - 1]!;
+      if (
+        tmplFrames.length > 0 &&
+        frames.length === tmplFrames[tmplFrames.length - 1]!.base &&
+        k > 0 &&
+        starts[k - 1]! < tmplFrames[tmplFrames.length - 1]!.end &&
+        (f.ternary > 0 || f.header !== null || f.inCase) &&
+        src.slice(ends[k - 1], starts[k]).includes('}')
+      ) {
+        f.ternary = 0;
+        f.header = null;
+        f.inCase = false;
+      }
+
+      if (k > 0 && s.lineAt(starts[k]!) > s.lineAt(Math.max(0, ends[k - 1]! - 1))) {
+        if (f.declMode === 'var' && f.phase === 'binding' && kinds[k - 1] === T_IDENT && kinds[k] === T_IDENT && canEndAsi(k - 1) && canStartAsi(k, false)) {
+          f.declMode = null;
+        } else if (canEndAsi(k - 1) && canStartAsi(k, f.declMode === 'type-alias')) {
+          if (f.declMode === 'var' && f.phase !== 'binding') {
+            f.declMode = null;
+          } else if (f.declMode === 'type-alias' || f.declMode === 'import') {
+            f.declMode = null;
+          }
+          if (f.inReturnType) {
+            f.inReturnType = false;
+          }
+          if (f.kind === 'class' && f.phase !== 'binding') {
+            f.phase = 'binding';
+          }
+        }
+      }
+
+      if (kinds[k] === T_PUNCT) {
+        const t = texts[k]!;
+        if (t === '{') {
+          const close = match[k]!;
+          let newKind: FrameKind;
+          let childAmbient = f.ambient;
+          if (f.header === 'enum') {
+            newKind = 'enum';
+            f.header = null;
+          } else if (f.header === 'interface') {
+            newKind = 'type-obj';
+            f.header = null;
+          } else if (f.header === 'class') {
+            newKind = 'class';
+            f.header = null;
+          } else if (f.header === 'function') {
+            newKind = 'block';
+            f.header = null;
+          } else if (f.header === 'declare') {
+            newKind = 'block';
+            f.header = null;
+            childAmbient = true;
+          } else if (f.declMode === 'import') {
+            newKind = 'import';
+          } else if (f.declMode === 'export') {
+            const isSkip = (isIdent(k - 1, 'type') && isIdent(k - 2, 'export')) || (close !== -1 && isIdent(close + 1, 'from'));
+            newKind = isSkip ? 'export-skip' : 'export-val';
+            f.declMode = null;
+          } else if (f.declMode === 'type-alias') {
+            newKind = 'type-obj';
+          } else if ((f.declMode === 'var' || f.kind === 'params' || f.kind === 'class' || f.kind === 'catch-params') && f.phase === 'type') {
+            newKind = 'type-obj';
+          } else if (f.inReturnType) {
+            if (isPunct(k - 1, ':')) {
+              newKind = 'type-obj';
+            } else {
+              f.inReturnType = false;
+              newKind = 'block';
+            }
+          } else if (isDestructureBracket(k, close, f)) {
+            newKind = 'destructure';
+          } else if (isObjectLiteralContext(k, f)) {
+            newKind = 'object';
+          } else {
+            newKind = 'block';
+          }
+          frames.push(makeFrame(newKind, false, childAmbient));
+          continue;
+        }
+        if (t === '[') {
+          const close = match[k]!;
+          let newKind: FrameKind;
+          if (isDestructureBracket(k, close, f)) {
+            newKind = 'destructure';
+          } else if (
+            f.declMode === 'type-alias' ||
+            f.kind === 'type-obj' ||
+            f.inReturnType ||
+            ((f.declMode === 'var' || f.kind === 'params' || f.kind === 'class' || f.kind === 'catch-params') && f.phase === 'type')
+          ) {
+            newKind = 'type-obj';
+          } else {
+            newKind = 'array';
+          }
+          frames.push(makeFrame(newKind, false, f.ambient));
+          continue;
+        }
+        if (t === '(') {
+          const close = match[k]!;
+          const forHdr = f.header === 'for';
+          let newKind: FrameKind;
+          if (f.header === 'catch') {
+            newKind = 'catch-params';
+            f.header = null;
+          } else if (f.header === 'function') {
+            newKind = 'params';
+            f.header = null;
+          } else if (close !== -1 && isPunct(close + 1, '=>')) {
+            newKind = 'params';
+            f.header = null;
+          } else if (isArrowWithReturnType(k, close, f)) {
+            newKind = 'params';
+            f.header = null;
+          } else if (isMethodHeaderParen(k, close, f)) {
+            newKind = 'params';
+            f.header = null;
+          } else {
+            newKind = 'paren';
+            if (forHdr) {
+              f.header = null;
+            }
+          }
+          frames.push(makeFrame(newKind, forHdr, f.ambient));
+          continue;
+        }
+        if (t === ')' || t === ']' || t === '}') {
+          if (frames.length > 1) {
+            const closed = frames.pop()!;
+            const parent = frames[frames.length - 1]!;
+            if (t === ')' && closed.kind === 'params' && isPunct(k + 1, ':')) {
+              parent.inReturnType = true;
+            }
+          }
+          continue;
+        }
+        if (t === ';') {
+          f.ternary = 0;
+          f.inCase = false;
+          f.declMode = null;
+          f.header = null;
+          f.inReturnType = false;
+          if (f.kind === 'class') {
+            f.phase = 'binding';
+          }
+          continue;
+        }
+        if (t === '=>') {
+          f.inReturnType = false;
+          f.header = null;
+          continue;
+        }
+        if (t === '?') {
+          if (
+            !(
+              isPunct(k + 1, ':') ||
+              isPunct(k + 1, ',') ||
+              isPunct(k + 1, ')') ||
+              isPunct(k + 1, ']') ||
+              isPunct(k + 1, ';') ||
+              isPunct(k + 1, '=')
+            )
+          ) {
+            f.ternary++;
+          }
+          continue;
+        }
+        if (t === ':') {
+          if (f.ternary > 0) {
+            f.ternary--;
+          } else if (f.inCase) {
+            f.inCase = false;
+          } else if (
+            (f.declMode === 'var' || f.kind === 'params' || f.kind === 'class' || f.kind === 'catch-params') &&
+            f.phase === 'binding'
+          ) {
+            f.phase = 'type';
+          }
+          continue;
+        }
+        if (t === '=') {
+          if (f.declMode === 'var' || f.kind === 'params' || f.kind === 'destructure' || f.kind === 'class') {
+            f.phase = 'init';
+          }
+          continue;
+        }
+        if (t === ',') {
+          if (f.declMode === 'var' || f.kind === 'params' || f.kind === 'destructure') {
+            f.phase = 'binding';
+          }
+          continue;
+        }
+        continue;
+      }
+
+      if (kinds[k] === T_STRING && f.declMode === 'import' && isIdent(k - 1, 'from')) {
+        f.declMode = null;
+        continue;
+      }
+      if (kinds[k] !== T_IDENT) {
+        continue;
+      }
+
+      const word = texts[k]!;
+      if (word === 'require' && !afterDot(k)) {
+        const nonValue =
+          f.kind === 'import' ||
+          f.kind === 'export-skip' ||
+          f.kind === 'enum' ||
+          f.kind === 'type-obj' ||
+          f.ambient ||
+          f.inReturnType ||
+          f.declMode === 'import' ||
+          f.declMode === 'type-alias' ||
+          (f.kind === 'export-val' && (isIdent(k - 1, 'type') || isIdent(k - 1, 'as'))) ||
+          ((f.kind === 'destructure' || f.kind === 'catch-params') && f.phase !== 'init') ||
+          ((f.kind === 'params' || f.kind === 'class') && (f.phase === 'binding' || f.phase === 'type')) ||
+          (f.declMode === 'var' && (f.phase === 'binding' || f.phase === 'type')) ||
+          (isPunct(k + 1, ':') && f.ternary === 0 && !f.inCase);
+        if (nonValue) {
+          nonValues.add(k);
+        }
+        continue;
+      }
+
+      if (afterDot(k)) {
+        continue;
+      }
+
+      if (f.kind === 'block') {
+        if (word === 'import' && !isPunct(k + 1, '(') && !(isPunct(k + 1, '.') && isIdent(k + 2, 'meta')) && kinds[k + 1] !== T_STRING) {
+          f.declMode = 'import';
+          continue;
+        }
+        if (word === 'export' && (isPunct(k + 1, '{') || (isIdent(k + 1, 'type') && isPunct(k + 2, '{')))) {
+          f.declMode = 'export';
+          continue;
+        }
+        if (word === 'type' && f.declMode === null && isIdent(k + 1) && (isPunct(k + 2, '=') || isPunct(k + 2, '<'))) {
+          f.declMode = 'type-alias';
+          continue;
+        }
+        if (word === 'declare' && isIdent(k + 1)) {
+          f.header = 'declare';
+          continue;
+        }
+        if (word === 'interface' && isIdent(k + 1)) {
+          f.header = 'interface';
+          continue;
+        }
+        if (word === 'enum' && isIdent(k + 1)) {
+          f.header = 'enum';
+          continue;
+        }
+        if (word === 'for' && (isPunct(k + 1, '(') || (isIdent(k + 1, 'await') && isPunct(k + 2, '(')))) {
+          f.header = 'for';
+          continue;
+        }
+        if (word === 'catch' && isPunct(k + 1, '(')) {
+          f.header = 'catch';
+          continue;
+        }
+        if (word === 'case' && !isPunct(k + 1, ':')) {
+          f.inCase = true;
+          continue;
+        }
+      }
+
+      if ((f.kind === 'block' || (f.kind === 'paren' && f.forHeader)) && (word === 'const' || word === 'let' || word === 'var' || word === 'using')) {
+        if (isIdent(k + 1) || isPunct(k + 1, '{') || isPunct(k + 1, '[')) {
+          f.declMode = 'var';
+          f.phase = 'binding';
+        }
+        continue;
+      }
+
+      if (f.kind === 'class' && f.phase === 'binding' && !CLASS_MODIFIERS.has(word)) {
+        // Member name seen; wait for `:`, `=`, `(`, `;`, or newline.
+        continue;
+      }
+
+      if ((f.kind === 'block' || f.kind === 'paren' || f.kind === 'array' || f.kind === 'object') && !isPunct(k + 1, ':') && !(isPunct(k + 1, '?') && isPunct(k + 2, ':'))) {
+        if (word === 'function') {
+          f.header = 'function';
+        } else if (word === 'class') {
+          f.header = 'class';
+        }
+      }
+
+      if (f.declMode === 'var' && (word === 'of' || word === 'in')) {
+        f.declMode = null;
+      }
+    }
+
+    return nonValues;
+  };
+
+  const isBareRequireValue = (i: number): boolean => {
+    if (isTypeofPrefix(i)) {
+      return false;
+    }
+    if (isDot(i + 1) && isIdent(i + 2)) {
+      const prop = texts[i + 2]!;
+      if (SAFE_REQUIRE_PROPS.has(prop)) {
+        return false;
+      }
+      if (prop === 'resolve' && isDot(i + 3) && isIdent(i + 4, 'paths')) {
+        return false;
+      }
+    }
+    if (i > 0 && kinds[i - 1] === T_IDENT && !afterDot(i - 1)) {
+      const prev = texts[i - 1]!;
+      if (REQUIRE_DECL_PREFIXES.has(prev)) {
+        return false;
+      }
+      if (prev === 'type' && (isPunct(i + 1, '=') || isPunct(i + 1, '<'))) {
+        return false;
+      }
+      if ((prev === 'module' || prev === 'namespace') && (isPunct(i + 1, '{') || (prev === 'module' && i >= 2 && isIdent(i - 2, 'declare')))) {
+        return false;
+      }
+    }
+    if (isPunct(i + 1, '=') || isPunct(i + 1, '=>')) {
+      return false;
+    }
+    if (isPunct(i + 1, '?') && (isPunct(i + 2, ':') || isPunct(i + 2, ')') || isPunct(i + 2, ',') || isPunct(i + 2, '='))) {
+      return false;
+    }
+    if (isPunct(i - 1, ':') && (isPunct(i - 2, ')') || isPunct(i + 1, '='))) {
+      return false;
+    }
+    return !getNonValueRequires().has(i);
+  };
+
   for (let i = 0; i < n; i++) {
     if (kinds[i] !== T_IDENT || specifiers.has(i)) {
       continue;
@@ -1195,8 +1768,29 @@ function recognize(s: Scanner): ImportRecord[] {
       continue;
     }
     if (word === 'require') {
-      // `module.require(…)` loads a module; `obj.require(…)` is just a method.
-      if (consumed.has(i) || (afterDot(i) && !(isIdent(i - 2, 'module') && !afterDot(i - 2)))) {
+      if (consumed.has(i)) {
+        continue;
+      }
+      if (afterDot(i)) {
+        const isModuleRequire = isIdent(i - 2, 'module') && !afterDot(i - 2);
+        const isMainRequire =
+          i >= 4 && isIdent(i - 2, 'main') && isDot(i - 3) && isIdent(i - 4, 'require') && !afterDot(i - 4);
+        if (!isModuleRequire && !isMainRequire) {
+          continue; // `obj.require(…)` is just a method or property
+        }
+        const directOpen = callOpen(i + 1);
+        const resOpen = resolveOpen(i + 1);
+        const literalOk = isModuleRequire ? !weakRequire : false;
+        if (directOpen !== -1) {
+          call('require', i, directOpen, literalOk);
+        } else if (resOpen !== -1) {
+          call('require-resolve', i, resOpen, literalOk);
+        } else if (!isTypeofPrefix(isModuleRequire ? i - 2 : i - 4)) {
+          push('require', i, null);
+        }
+        continue;
+      }
+      if (isFunctionDeclName(i)) {
         continue;
       }
       const directOpen = callOpen(i + 1);
@@ -1205,6 +1799,8 @@ function recognize(s: Scanner): ImportRecord[] {
         call('require', i, directOpen, !weakRequire);
       } else if (resOpen !== -1) {
         call('require-resolve', i, resOpen, !weakRequire);
+      } else if (isBareRequireValue(i)) {
+        push('require', i, null);
       }
       continue;
     }
