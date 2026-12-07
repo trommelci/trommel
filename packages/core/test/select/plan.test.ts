@@ -554,6 +554,83 @@ describe('pnpm and yarn lockfiles', () => {
   });
 });
 
+// The foundation review's M6, probe 6: packages/app declares lib@^1.0.0 while the workspace package
+// lib is 2.0.0, so app loads an installed copy. A lockfile-only bump of that copy must select app's
+// test through the import's edge, not through an escalation of an unreached package node.
+describe('a workspace package shadowed by an installed copy (M6, probe 6)', () => {
+  type Flavour = 'npm' | 'pnpm' | 'yarn-berry' | 'yarn-classic';
+  const lockName: Record<Flavour, string> = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', 'yarn-berry': 'yarn.lock', 'yarn-classic': 'yarn.lock' };
+
+  /** The lockfile in which packages/app's lib@^1.0.0 resolves to the registry copy `version`. */
+  function lockOf(flavour: Flavour, version: string): string {
+    switch (flavour) {
+      case 'npm':
+        return JSON.stringify({
+          lockfileVersion: 3,
+          packages: {
+            '': { name: 'root', workspaces: ['packages/*'] },
+            'node_modules/lib': { resolved: 'packages/lib', link: true },
+            'packages/app': { name: 'app', dependencies: { lib: '^1.0.0' } },
+            'packages/app/node_modules/lib': { version, integrity: `sha512-lib${version}` },
+            'packages/lib': { name: 'lib', version: '2.0.0' },
+          },
+        });
+      case 'pnpm':
+        return `lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/app:\n    dependencies:\n      lib:\n        specifier: ^1.0.0\n        version: ${version}\n\n  packages/lib: {}\n\npackages:\n\n  lib@${version}:\n    resolution: {integrity: sha512-lib${version}}\n\nsnapshots:\n\n  lib@${version}: {}\n`;
+      case 'yarn-berry': {
+        const workspace = (name: string, dir: string, deps: string) => `"${name}@workspace:${dir}":\n  version: 0.0.0-use.local\n  resolution: "${name}@workspace:${dir}"\n${deps}  languageName: unknown\n  linkType: soft\n`;
+        return [
+          '__metadata:\n  version: 8\n  cacheKey: 10c0\n',
+          workspace('app', 'packages/app', '  dependencies:\n    lib: "npm:^1.0.0"\n'),
+          `"lib@npm:^1.0.0":\n  version: ${version}\n  resolution: "lib@npm:${version}"\n  checksum: 10c0/lib${version}\n  languageName: node\n  linkType: hard\n`,
+          workspace('lib', 'packages/lib', ''),
+          workspace('root', '.', ''),
+        ].join('\n');
+      }
+      case 'yarn-classic':
+        return `# yarn lockfile v1\n\n\nlib@^1.0.0:\n  version "${version}"\n  resolved "https://registry.yarnpkg.com/lib/-/lib-${version}.tgz#x"\n  integrity sha512-lib${version}\n`;
+    }
+  }
+
+  const repo = (flavour: Flavour, version: string): Files => ({
+    'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+    ...(flavour === 'pnpm' ? { 'pnpm-workspace.yaml': 'packages:\n  - packages/*\n' } : {}),
+    [lockName[flavour]]: lockOf(flavour, version),
+    'packages/lib/package.json': '{"name":"lib","version":"2.0.0"}',
+    'packages/lib/index.ts': 'export const lib = 2;\n',
+    'packages/lib/lib.test.ts': "import './index';\n",
+    'packages/app/package.json': '{"name":"app","dependencies":{"lib":"^1.0.0"}}',
+    'packages/app/index.ts': "import 'lib';\n",
+    'packages/app/app.test.ts': "import './index';\n",
+  });
+
+  it.each(['npm', 'pnpm', 'yarn-berry', 'yarn-classic'] as const)("a bump of the copy selects app's test through the import (%s)", (flavour) => {
+    const selection = plan(repo(flavour, '1.0.0'), repo(flavour, '1.0.1'));
+    expect(selection.escalations).toEqual([]);
+    expect(selection.affected.map((a) => a.test)).toEqual(['packages/app/app.test.ts']);
+    expect(selection.wouldSkip).toEqual(['packages/lib/lib.test.ts']);
+  });
+
+  // prettier's scripts/release/run.js: the root's own name, from a package scope with no name.
+  it("a bump of the root's installed copy selects a test that imports the root's name from outside its scope", () => {
+    const lock = (version: string) =>
+      `__metadata:\n  version: 8\n  cacheKey: 10c0\n\n"app@npm:^1.0.0":\n  version: ${version}\n  resolution: "app@npm:${version}"\n  checksum: 10c0/app${version}\n  languageName: node\n  linkType: hard\n\n"app@workspace:.":\n  version: 0.0.0-use.local\n  resolution: "app@workspace:."\n  dependencies:\n    app: "npm:^1.0.0"\n  languageName: unknown\n  linkType: soft\n`;
+    const files = (version: string): Files => ({
+      'package.json': '{"name":"app","version":"2.0.0","devDependencies":{"app":"^1.0.0"}}',
+      'yarn.lock': lock(version),
+      'src/index.ts': 'export const x = 1;\n',
+      'src/index.test.ts': "import './index';\n",
+      'scripts/release/package.json': '{"type":"module"}',
+      'scripts/release/run.js': "await import('app/package.json');\n",
+      'scripts/release/run.test.js': "import './run.js';\n",
+    });
+    const selection = plan(files('1.0.0'), files('1.0.1'));
+    expect(selection.escalations).toEqual([]);
+    expect(selection.affected.map((a) => a.test)).toEqual(['scripts/release/run.test.js']);
+    expect(selection.wouldSkip).toEqual(['src/index.test.ts']);
+  });
+});
+
 // Soundness of the whole static pipeline (builder, map, Δ and selection) against an oracle that
 // shares none of the graph code: what a test loads, found by following resolution targets, the
 // configs each file reads, lockfile packages and their dependencies, and the global inputs. If that

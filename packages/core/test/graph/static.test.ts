@@ -969,3 +969,212 @@ describe('cross-lane integrations (A1 + A4 + A5 + A6 + A7)', () => {
     expect(map.globs[expectedKey]).toBeDefined();
   });
 });
+
+// The foundation review's M6, probe 6: a workspace package that a nearer installed copy shadows.
+// packages/lib is the workspace package lib, at 2.0.0. packages/app declares lib@^1.0.0, so every
+// format installs a registry copy, 1.0.0, nearer to app than the workspace link. The import keeps
+// its edges to the member's files and gains the edge of whatever the lockfile's lookup finds.
+describe('a workspace package shadowed by an installed copy (M6, probe 6)', () => {
+  const MEMBERS = {
+    'packages/lib/package.json': '{"name":"lib","version":"2.0.0","main":"index.js"}\n',
+    'packages/lib/index.js': '',
+    'packages/lib/src/self.ts': "import 'lib';\n",
+    'packages/app/package.json': '{"name":"app","dependencies":{"lib":"^1.0.0"}}\n',
+    'packages/app/src/x.ts': "import 'lib';\n",
+  };
+
+  /** The importer in packages/app reaches the member's entry and the copy's lookup, and is not uncertain. */
+  function expectShadowed(map: TrommelMap): void {
+    const x = edgesFrom(map, 'f:packages/app/src/x.ts');
+    expect(x['f:packages/lib/index.js']).toBe(STATIC);
+    expect(x['p:npm:packages/app/node_modules/lib']).toBe(STATIC);
+    expect(map.uncertain['u:packages/app/src/x.ts']).toBeUndefined();
+  }
+
+  it('npm: the copy nested in packages/app/node_modules', () => {
+    const lock = JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'root', workspaces: ['packages/*'] },
+        'node_modules/lib': { resolved: 'packages/lib', link: true },
+        'packages/app': { name: 'app', dependencies: { lib: '^1.0.0' } },
+        'packages/app/node_modules/lib': { version: '1.0.0', integrity: 'sha512-copy' },
+        'packages/lib': { name: 'lib', version: '2.0.0' },
+      },
+    });
+    const map = build(fakeRepo({ 'package.json': '{"name":"root","workspaces":["packages/*"]}\n', 'package-lock.json': lock, ...MEMBERS }));
+    expectShadowed(map);
+    expect(map.nodes['p:npm:packages/app/node_modules/lib']).toBe('sha512-copy');
+    // The member's own link is an edge too: its hash changes only if the location stops being the link.
+    expect(edgesFrom(map, 'f:packages/lib/src/self.ts')['p:npm:node_modules/lib']).toBe(STATIC);
+    expect(map.nodes['p:npm:node_modules/lib']).toBe('link:packages/lib');
+  });
+
+  it("pnpm: app's lookup resolves to the registry entry, another member's to the link", () => {
+    const lock = [
+      "lockfileVersion: '9.0'",
+      '',
+      'importers:',
+      '',
+      '  .: {}',
+      '',
+      '  packages/app:',
+      '    dependencies:',
+      '      lib:',
+      '        specifier: ^1.0.0',
+      '        version: 1.0.0',
+      '',
+      '  packages/lib: {}',
+      '',
+      '  packages/other:',
+      '    dependencies:',
+      '      lib:',
+      '        specifier: workspace:*',
+      '        version: link:../lib',
+      '',
+      'packages:',
+      '',
+      '  lib@1.0.0:',
+      '    resolution: {integrity: sha512-copy}',
+      '',
+      'snapshots:',
+      '',
+      '  lib@1.0.0: {}',
+      '',
+    ].join('\n');
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true}\n',
+        'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
+        'pnpm-lock.yaml': lock,
+        ...MEMBERS,
+        'packages/other/package.json': '{"name":"other","dependencies":{"lib":"workspace:*"}}\n',
+        'packages/other/src/z.ts': "import 'lib';\n",
+        'scripts/s.ts': "import 'lib';\n",
+      }),
+    );
+    expectShadowed(map);
+    expect(edgesFrom(map, 'p:npm:packages/app/node_modules/lib')).toEqual({ 'p:pnpm:lib@1.0.0': STATIC });
+    expect(edgesFrom(map, 'f:packages/other/src/z.ts')['p:npm:packages/other/node_modules/lib']).toBe(STATIC);
+    expect(map.nodes['p:npm:packages/other/node_modules/lib']).toBe('link:packages/lib');
+    // The root declares no lib: case 2 of the lookup, the name node, which covers every copy.
+    expect(edgesFrom(map, 'f:scripts/s.ts')['p:pnpm:lib@*']).toBe(STATIC);
+    expect(edgesFrom(map, 'p:pnpm:lib@*')).toEqual({ 'p:pnpm:lib@1.0.0': STATIC });
+  });
+
+  it("Berry (node-modules or Plug'n'Play): app's lookup resolves to the registry entry", () => {
+    const lock = [
+      '__metadata:',
+      '  version: 8',
+      '  cacheKey: 10c0',
+      '',
+      '"app@workspace:packages/app":',
+      '  version: 0.0.0-use.local',
+      '  resolution: "app@workspace:packages/app"',
+      '  dependencies:',
+      '    lib: "npm:^1.0.0"',
+      '  languageName: unknown',
+      '  linkType: soft',
+      '',
+      '"lib@npm:^1.0.0":',
+      '  version: 1.0.0',
+      '  resolution: "lib@npm:1.0.0"',
+      '  checksum: 10c0/copy',
+      '  languageName: node',
+      '  linkType: hard',
+      '',
+      '"lib@workspace:packages/lib":',
+      '  version: 0.0.0-use.local',
+      '  resolution: "lib@workspace:packages/lib"',
+      '  languageName: unknown',
+      '  linkType: soft',
+      '',
+      '"root@workspace:.":',
+      '  version: 0.0.0-use.local',
+      '  resolution: "root@workspace:."',
+      '  languageName: unknown',
+      '  linkType: soft',
+      '',
+    ].join('\n');
+    const map = build(fakeRepo({ 'package.json': '{"name":"root","workspaces":["packages/*"]}\n', 'yarn.lock': lock, ...MEMBERS }));
+    expect(map.lockfile).toEqual({ kind: 'yarn-berry', path: 'yarn.lock' });
+    expectShadowed(map);
+    expect(edgesFrom(map, 'p:npm:packages/app/node_modules/lib')).toEqual({ 'p:yarn:lib@npm:1.0.0': STATIC });
+  });
+
+  it("classic yarn: app's range has an entry of its own, so app does not get the link", () => {
+    const lock = ['# yarn lockfile v1', '', '', 'lib@^1.0.0:', '  version "1.0.0"', '  resolved "https://registry.yarnpkg.com/lib/-/lib-1.0.0.tgz#c0"', '  integrity sha512-copy', ''].join('\n');
+    const map = build(fakeRepo({ 'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}\n', 'yarn.lock': lock, ...MEMBERS }));
+    expect(map.lockfile).toEqual({ kind: 'yarn-classic', path: 'yarn.lock' });
+    expectShadowed(map);
+    expect(edgesFrom(map, 'p:npm:packages/app/node_modules/lib')).toEqual({ 'p:yarn:lib@1.0.0': STATIC });
+  });
+
+  // prettier's scripts/release/run.js (its review, Finding 1): the root's name, imported from a package
+  // scope with no name, where Node does no self-reference and loads the root's installed copy.
+  it("the root's name from outside the root's package scope also gets the installed copy's edge", () => {
+    const lock = [
+      '__metadata:',
+      '  version: 8',
+      '  cacheKey: 10c0',
+      '',
+      '"app@npm:^1.0.0":',
+      '  version: 1.0.0',
+      '  resolution: "app@npm:1.0.0"',
+      '  checksum: 10c0/app',
+      '  languageName: node',
+      '  linkType: hard',
+      '',
+      '"app@workspace:.":',
+      '  version: 0.0.0-use.local',
+      '  resolution: "app@workspace:."',
+      '  dependencies:',
+      '    app: "npm:^1.0.0"',
+      '  languageName: unknown',
+      '  linkType: soft',
+      '',
+    ].join('\n');
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"app","version":"2.0.0","devDependencies":{"app":"^1.0.0"}}\n',
+        'yarn.lock': lock,
+        'scripts/release/package.json': '{"type":"module"}\n',
+        'scripts/release/run.js': "await import('app/package.json');\n",
+      }),
+    );
+    const run = edgesFrom(map, 'f:scripts/release/run.js');
+    expect(run['p:npm:node_modules/app']).toBe(STATIC);
+    expect(edgesFrom(map, 'p:npm:node_modules/app')).toEqual({ 'p:yarn:app@npm:1.0.0': STATIC });
+    expect(run['f:package.json']).toBe(STATIC); // the root claim stays, a precision cost
+    expect(map.uncertain).toEqual({});
+  });
+
+  it('a workspace import is uncertain when there is no lockfile: which copy loads is unknowable', () => {
+    const map = build(fakeRepo({ 'package.json': '{"name":"root","workspaces":["packages/*"]}\n', ...MEMBERS }));
+    expect(map.lockfile).toEqual({ kind: 'none' });
+    expect(edgesFrom(map, 'f:packages/app/src/x.ts')['f:packages/lib/index.js']).toBe(STATIC);
+    expect(map.uncertain['u:packages/app/src/x.ts']).toEqual(['line 1: lib: there is no lockfile']);
+  });
+
+  it('a workspace import depends on a lockfile it cannot parse, as well as on the member', () => {
+    const map = build(fakeRepo({ 'package.json': '{"name":"root","workspaces":["packages/*"]}\n', 'bun.lock': '{}\n', ...MEMBERS }));
+    const x = edgesFrom(map, 'f:packages/app/src/x.ts');
+    expect(x['f:bun.lock']).toBe(STATIC);
+    expect(x['f:packages/lib/index.js']).toBe(STATIC);
+    expect(map.uncertain).toEqual({});
+  });
+
+  it('a subpath the member does not export stays uncertain, with the lookup edge too', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","workspaces":["packages/*"]}\n',
+        'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'node_modules/lib': { resolved: 'packages/lib', link: true } } }),
+        'packages/lib/package.json': '{"name":"lib","exports":{".":"./index.js"}}\n',
+        'packages/lib/index.js': '',
+        'src/a.ts': "import 'lib/internal';\n",
+      }),
+    );
+    expect(map.uncertain['u:src/a.ts']).toEqual(['line 1: lib/internal is unresolved (not exported)']);
+    expect(edgesFrom(map, 'f:src/a.ts')['p:npm:node_modules/lib']).toBe(STATIC);
+  });
+});
