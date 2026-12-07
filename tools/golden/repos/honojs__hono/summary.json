@@ -20,7 +20,7 @@
     "edges": {
       "declared": 161,
       "dynamic": 0,
-      "static": 4817
+      "static": 7838
     },
     "files": 586,
     "lexed": 458,
@@ -29,7 +29,7 @@
       "d": 22,
       "f": 608,
       "g": 6,
-      "p": 1132,
+      "p": 2002,
       "r": 209,
       "u": 72
     },
@@ -37,12 +37,12 @@
     "testsReachingUncertain": 24,
     "uncertainFiles": 72
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "3470e395d0f048073645b100ebc5c0d262869239",
   "map": {
-    "jsonSha256": "ecd99e27b12d0cebb0a856a06035913ca17e06d6fce331f8f51916aee844fe0c",
-    "smapLength": 125325,
-    "smapSha256": "f5d6a268534ec4b87f3bf443e65d7128feb0924f1e259ec54115b0e90286cef2"
+    "jsonSha256": "08c5f68a5f3ff99d45bf070bb884ebbb8311b9caeb35b990daa8467eb3582541",
+    "smapLength": 165615,
+    "smapSha256": "18de7564ab8d27703dd0d6e10364d0e7589134eca9b811a0b4f8e3b998537f82"
   },
   "patterns": {
     "createRequireSites": 2,
@@ -464,13 +464,23 @@
       4
     ],
     [
-      "p:pnpm:@bytecodealliance/jco-transpile@0.14.0",
-      "p:pnpm:binaryen@130.0.0",
+      "p:pnpm:#lockfile",
+      "p:pnpm:@bytecodealliance/wizer-linux-arm64@*",
       1
     ],
     [
-      "p:pnpm:@inquirer/editor@5.3.3(@types/node@24.13.6)",
-      "p:pnpm:@types/node@24.13.6",
+      "p:pnpm:#lockfile",
+      "p:pnpm:@bytecodealliance/wizer@*",
+      1
+    ],
+    [
+      "p:pnpm:@inquirer/type@*",
+      "p:pnpm:@inquirer/type@4.1.1(@types/node@24.13.6)",
+      1
+    ],
+    [
+      "p:pnpm:@rolldown/pluginutils@*",
+      "p:pnpm:@rolldown/pluginutils@1.0.1",
       1
     ],
     [
@@ -479,13 +489,13 @@
       1
     ],
     [
-      "p:pnpm:clipboardy@5.3.2",
-      "p:pnpm:is-wsl@3.1.1",
+      "p:pnpm:abab@*",
+      "p:pnpm:abab@2.0.6",
       1
     ],
     [
-      "p:pnpm:esbuild@0.27.7",
-      "p:pnpm:@esbuild/freebsd-arm64@0.27.7",
+      "p:pnpm:clipboardy@5.3.2",
+      "p:pnpm:is-wsl@3.1.1",
       1
     ],
     [
@@ -494,18 +504,8 @@
       1
     ],
     [
-      "p:pnpm:tough-cookie@4.1.4",
-      "p:pnpm:psl@1.15.0",
-      1
-    ],
-    [
       "p:pnpm:vite-plus@*",
       "p:pnpm:vite-plus@1.0.0(@types/node@24.13.6)(@vitest/coverage-v8@5.0.1)(@vitest/ui@5.0.1)(esbuild@0.27.7)(jsdom@22.1.0(supports-color@10.2.2))(msw@2.15.0(@types/node@24.13.6)(typescript@6.0.3))(publint@0.3.15)(typescript@6.0.3)",
-      1
-    ],
-    [
-      "p:pnpm:vite@5.4.21(@types/node@24.13.6)(lightningcss@1.33.0)",
-      "p:pnpm:esbuild@0.21.5",
       1
     ],
     [
