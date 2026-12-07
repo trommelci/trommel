@@ -12,7 +12,7 @@
     "lexer jsx-syntax": 173,
     "lexer unbalanced": 29,
     "lexer unrecognized-import": 26,
-    "lexer unterminated-jsx": 195
+    "lexer unterminated-jsx": 193
   },
   "check": {
     "accepted": 0,
@@ -21,7 +21,7 @@
     "open": 1,
     "resolutions": 42863,
     "sites": 2575,
-    "unparsed": 622
+    "unparsed": 623
   },
   "commit": "ed0887e1b7dc9be28195e792c51a4be3f8bc9cd9",
   "config": "c53f337ca29a7bb1034f114e09776d27700a5a16",
@@ -29,7 +29,7 @@
     "edges": {
       "declared": 1615,
       "dynamic": 0,
-      "static": 77395
+      "static": 77394
     },
     "files": 9806,
     "lexed": 6057,
@@ -40,18 +40,18 @@
       "g": 19,
       "p": 1388,
       "r": 259,
-      "u": 514
+      "u": 513
     },
     "tests": 1610,
     "testsReachingUncertain": 1610,
-    "uncertainFiles": 514
+    "uncertainFiles": 513
   },
   "engine": "trommel-static-4",
   "goldenTree": "b4e3e899a545da18e377b59241fa4fdbb3bef947",
   "map": {
-    "jsonSha256": "f4ac95d22b3093ab6b78b4886f4c444e53e1993794c6fb9ce2dc3c6968b1422c",
-    "smapLength": 1135909,
-    "smapSha256": "05e9db5a9ee584b60bda6bc3c81a5a0fd085a670ea40a964d7d5047e69274633"
+    "jsonSha256": "0f0e937aa0b920f6309e733ff97f42d28b511abe96a743c534f7341eb9eae76d",
+    "smapLength": 1135814,
+    "smapSha256": "46325f2fd535cab6563c5c5d1e49a281035b827ac6810f5a3f782055a555547e"
   },
   "patterns": {
     "createRequireSites": 22,
@@ -1596,10 +1596,6 @@
       "line 8: lexer unterminated-jsx",
       "line 5: lexer unterminated-jsx",
       "line 4: lexer unterminated-jsx"
-    ],
-    "u:tests/format/flow/typeapp-call/typeapp_call.js": [
-      "line 17: lexer unterminated-jsx",
-      "line 16: lexer unterminated-jsx"
     ],
     "u:tests/format/js/_errors_/deferred-import-evaluation/no-default.js": [
       "line 1: x is not in yarn.lock"
