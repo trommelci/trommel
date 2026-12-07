@@ -13,6 +13,9 @@
 // that governs files in that directory. Each hub is worked out once and shared by every importer,
 // so the map gives an import one edge to its hub instead of one edge per probe. A Resolution still
 // lists everything it recorded; `hubs` and `direct` say how that splits.
+import { createHash } from 'node:crypto';
+
+import { canonicalJson } from '../canonical-json.ts';
 import type { ImportKind } from '../lex/ts.ts';
 import { escapeGlob, globToRegExp, matchGlobs } from './glob.ts';
 import { parseJsonc } from './jsonc.ts';
@@ -763,7 +766,7 @@ export class Resolver {
     for (const match of matches) {
       ev.targets.add(match);
     }
-    ev.globs.set(absolute.join('|'), { matches, patterns: absolute });
+    ev.globs.set(globKey(absolute), { matches, patterns: absolute });
   }
 
   /**
@@ -784,7 +787,7 @@ export class Resolver {
     }
     const pattern = target === '' ? '**' : `${escapeGlob(target)}/**`;
     const matches = matchGlobs(this.vfs.files(), [pattern]);
-    ev.globs.set(pattern, { matches, patterns: [pattern] });
+    ev.globs.set(globKey([pattern]), { matches, patterns: [pattern] });
     for (const match of matches) {
       const link = new Evidence();
       this.probe(match, link);
@@ -1011,6 +1014,11 @@ function stripQuery(specifier: string): string {
 
 function trimSlashes(pattern: string): string {
   return pattern.replace(/^\.\//, '').replace(/\/+$/, '');
+}
+
+/** The digest key for a pattern-based glob node, avoiding collisions on `|` in patterns (L2). */
+export function globKey(patterns: readonly string[]): string {
+  return createHash('sha256').update(canonicalJson(patterns)).digest('hex');
 }
 
 export function dirname(path: string): string {
