@@ -6,7 +6,7 @@
     "<name> is unresolved (remote module)": 1,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 48,
     "a meta-resolve import with a non-literal specifier is unresolved (non-literal)": 1,
-    "a require import with a non-literal specifier is unresolved (non-literal)": 13,
+    "a require import with a non-literal specifier is unresolved (non-literal)": 17,
     "a require-resolve import with a non-literal specifier is unresolved (non-literal)": 1,
     "a url import with a non-literal specifier is unresolved (non-literal)": 14,
     "lexer jsx-syntax": 173,
@@ -17,7 +17,7 @@
   "check": {
     "accepted": 0,
     "disagreements": 1,
-    "files": 4921,
+    "files": 4920,
     "open": 1,
     "resolutions": 42863,
     "sites": 2575,
@@ -29,7 +29,7 @@
     "edges": {
       "declared": 1615,
       "dynamic": 0,
-      "static": 77394
+      "static": 77395
     },
     "files": 9806,
     "lexed": 6057,
@@ -40,18 +40,18 @@
       "g": 19,
       "p": 1388,
       "r": 259,
-      "u": 513
+      "u": 514
     },
     "tests": 1610,
     "testsReachingUncertain": 1610,
-    "uncertainFiles": 513
+    "uncertainFiles": 514
   },
   "engine": "trommel-static-4",
   "goldenTree": "b4e3e899a545da18e377b59241fa4fdbb3bef947",
   "map": {
-    "jsonSha256": "0f0e937aa0b920f6309e733ff97f42d28b511abe96a743c534f7341eb9eae76d",
-    "smapLength": 1135814,
-    "smapSha256": "46325f2fd535cab6563c5c5d1e49a281035b827ac6810f5a3f782055a555547e"
+    "jsonSha256": "17289ed32a9abcccc7f2acc5d6f4ef384e1117212a2c235c534411a812be1366",
+    "smapLength": 1136180,
+    "smapSha256": "2a6e15f50d187c9bc5b3d8bc2391a6e9427b3af5aa1421d6aef481eedfd50294"
   },
   "patterns": {
     "createRequireSites": 22,
@@ -566,6 +566,11 @@
   "testsSha256": "31d816f58b16f05c20ed3ce68c88f50e658d1f2ed16d2d10f8b8837bafd233ca",
   "tree": "e7db59ff4307c41a077dd2f46130d96933470d63",
   "uncertain": {
+    "u:.yarn/releases/yarn-4.18.1.cjs": [
+      "line 4: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 4: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 4: a require import with a non-literal specifier is unresolved (non-literal)"
+    ],
     "u:benchmarks/get-preferred-quote.js": [
       "line 3: ../node_modules/prettier/index.mjs is unresolved (not found)"
     ],
@@ -1452,7 +1457,8 @@
       "line 17: C is not in yarn.lock",
       "line 20: ./D is unresolved (not found)",
       "line 30: a require import with a non-literal specifier is unresolved (non-literal)",
-      "line 32: a require import with a non-literal specifier is unresolved (non-literal)"
+      "line 32: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 35: a require import with a non-literal specifier is unresolved (non-literal)"
     ],
     "u:tests/format/flow/flow-repo/strict/annot.js": [
       "line 1: ./unknown_class is unresolved (not found)"
