@@ -465,3 +465,273 @@ describe('fileConfigs', () => {
     });
   });
 });
+
+describe('workspace root mocks (X1)', () => {
+  const files = {
+    'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+    'packages/lib/package.json': '{"name":"@acme/lib","main":"./src/index.ts"}',
+    'packages/lib/src/index.ts': "export const v = 'real';",
+    'packages/plain/package.json': '{"name":"plain","main":"./index.ts"}',
+    'packages/plain/index.ts': "export const p = 'real';",
+    '__mocks__/@acme/lib.ts': "export const v = 'mock';",
+    '__mocks__/plain.ts': "export const p = 'mock';",
+    'test/mocked.test.ts': '',
+  };
+
+  it.each(['mock', 'actual'] as const)('records root __mocks__ when %s targets a scoped workspace package', (kind) => {
+    const resolver = new Resolver(new MemoryVfs(files));
+    const result = resolver.resolve({ from: 'test/mocked.test.ts', specifier: '@acme/lib', kind });
+    expect(result.kind).toBe('file');
+    expect(result.targets).toContain('__mocks__/@acme/lib.ts');
+    expect(result.targets).toContain('packages/lib/src/index.ts');
+    expect(result.dirs).toContain('__mocks__');
+    expect(result.dirs).toContain('__mocks__/@acme');
+  });
+
+  it('records root __mocks__ when mock targets an unscoped workspace package', () => {
+    const resolver = new Resolver(new MemoryVfs(files));
+    const result = resolver.resolve({ from: 'test/mocked.test.ts', specifier: 'plain', kind: 'mock' });
+    expect(result.targets).toContain('__mocks__/plain.ts');
+    expect(result.targets).toContain('packages/plain/index.ts');
+  });
+
+  it('does not add root __mocks__ for static imports of a workspace package', () => {
+    const resolver = new Resolver(new MemoryVfs(files));
+    const result = resolver.resolve({ from: 'test/mocked.test.ts', specifier: '@acme/lib', kind: 'static' });
+    expect(result.targets).toEqual(['packages/lib/src/index.ts']);
+    expect(result.dirs).not.toContain('__mocks__');
+  });
+});
+
+describe('object browser field (F4)', () => {
+  it('resolves bare workspace imports and relative imports inside the package', () => {
+    const resolver = new Resolver(
+      new MemoryVfs({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'packages/lib/package.json': JSON.stringify({
+          name: '@acme/lib',
+          main: './src/node.ts',
+          browser: { './src/node.ts': './src/browser.ts', './src/util.ts': './src/util-browser.ts' },
+        }),
+        'packages/lib/src/node.ts': '',
+        'packages/lib/src/browser.ts': '',
+        'packages/lib/src/util.ts': '',
+        'packages/lib/src/util-browser.ts': '',
+        'packages/app/package.json': '{"name":"@acme/app"}',
+        'packages/app/test/app.test.ts': '',
+      }),
+    );
+    const bare = resolver.resolve({ from: 'packages/app/test/app.test.ts', specifier: '@acme/lib', kind: 'static' });
+    expect(bare.kind).toBe('file');
+    expect(bare.targets).toEqual(['packages/lib/src/browser.ts', 'packages/lib/src/node.ts']);
+
+    const rel = resolver.resolve({ from: 'packages/lib/src/node.ts', specifier: './util.ts', kind: 'static' });
+    expect(rel.kind).toBe('file');
+    expect(rel.targets).toEqual(['packages/lib/src/util-browser.ts', 'packages/lib/src/util.ts']);
+    expect(rel.configs).toContain('packages/lib/package.json');
+
+    const extensionless = resolver.resolve({ from: 'packages/lib/src/node.ts', specifier: './util', kind: 'static' });
+    expect(extensionless.targets).toContain('packages/lib/src/util-browser.ts');
+  });
+
+  it('resolves browser overrides alongside exports, "." entry, and bare overrides in the importer package', () => {
+    const resolver = new Resolver(
+      new MemoryVfs({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'packages/exp/package.json': JSON.stringify({
+          name: '@acme/exp',
+          exports: { '.': './dist/node.js' },
+          browser: { './dist/node.js': './src/browser.ts' },
+        }),
+        'packages/exp/src/browser.ts': '',
+        'packages/dot/package.json': JSON.stringify({
+          name: '@acme/dot',
+          browser: { '.': './src/browser' },
+        }),
+        'packages/dot/src/browser.ts': '',
+        'packages/app/package.json': JSON.stringify({
+          name: '@acme/app',
+          browser: { lodash: './src/lodash-shim.ts', 'lodash/fp': './src/fp-shim.ts', ignored: false },
+        }),
+        'packages/app/src/lodash-shim.ts': '',
+        'packages/app/src/fp-shim.ts': '',
+        'packages/app/src/main.ts': '',
+      }),
+    );
+    expect(resolver.resolve({ from: 'packages/app/src/main.ts', specifier: '@acme/exp', kind: 'static' })).toMatchObject({
+      kind: 'file',
+      targets: ['packages/exp/src/browser.ts'],
+    });
+    expect(resolver.resolve({ from: 'packages/app/src/main.ts', specifier: '@acme/dot', kind: 'static' })).toMatchObject({
+      kind: 'file',
+      targets: ['packages/dot/src/browser.ts'],
+    });
+    expect(resolver.resolve({ from: 'packages/app/src/main.ts', specifier: 'lodash', kind: 'static' })).toMatchObject({
+      kind: 'file',
+      targets: ['packages/app/src/lodash-shim.ts'],
+      packageName: 'lodash',
+    });
+    expect(resolver.resolve({ from: 'packages/app/src/main.ts', specifier: 'lodash/fp', kind: 'static' })).toMatchObject({
+      kind: 'file',
+      targets: ['packages/app/src/fp-shim.ts', 'packages/app/src/lodash-shim.ts'],
+      packageName: 'lodash',
+    });
+    expect(resolver.resolve({ from: 'packages/app/src/main.ts', specifier: 'ignored', kind: 'static' })).toMatchObject({
+      kind: 'external',
+      targets: [],
+      packageName: 'ignored',
+    });
+  });
+
+  it('handles false entries, records missing browser targets in absent, and guards against browser cycles without uncertainty', () => {
+    const resolver = new Resolver(
+      new MemoryVfs({
+        'package.json': JSON.stringify({
+          name: 'pkg',
+          browser: {
+            './src/disabled.ts': false,
+            './src/missing.ts': './src/browser-missing.ts',
+            './src/self.ts': './src/self.ts',
+            './src/a.ts': './src/b.ts',
+            './src/b.ts': './src/a.ts',
+          },
+        }),
+        'src/entry.ts': '',
+        'src/disabled.ts': '',
+        'src/missing.ts': '',
+        'src/self.ts': '',
+        'src/a.ts': '',
+        'src/b.ts': '',
+      }),
+    );
+    const disabled = resolver.resolve({ from: 'src/entry.ts', specifier: './disabled.ts', kind: 'static' });
+    expect(disabled.targets).toEqual(['src/disabled.ts']);
+    expect(disabled.uncertain).toBeUndefined();
+
+    const missing = resolver.resolve({ from: 'src/entry.ts', specifier: './missing.ts', kind: 'static' });
+    expect(missing.targets).toEqual(['src/missing.ts']);
+    expect(missing.absent).toContain('src/browser-missing.ts');
+
+    const selfCycle = resolver.resolve({ from: 'src/entry.ts', specifier: './self.ts', kind: 'static' });
+    expect(selfCycle.targets).toEqual(['src/self.ts']);
+    expect(selfCycle.uncertain).toBeUndefined();
+    expect(selfCycle.reason).toBeUndefined();
+
+    const mutualA = resolver.resolve({ from: 'src/entry.ts', specifier: './a.ts', kind: 'static' });
+    const mutualB = resolver.resolve({ from: 'src/entry.ts', specifier: './b.ts', kind: 'static' });
+    expect(mutualA.targets).toEqual(['src/a.ts', 'src/b.ts']);
+    expect(mutualB.targets).toEqual(['src/a.ts', 'src/b.ts']);
+    expect(mutualA.uncertain).toBeUndefined();
+    expect(mutualB.uncertain).toBeUndefined();
+  });
+
+  it('leaves hubs and fileConfigs unchanged when package.json has no object browser field', () => {
+    const resolver = new Resolver(new MemoryVfs({ 'package.json': '{"name":"plain","browser":"./b.js"}', 'src/a.ts': '', 'src/b.ts': '' }));
+    expect(resolver.hub('r:src/b.ts').configs).toEqual([]);
+  });
+});
+
+describe('tsconfig ${configDir} (F5)', () => {
+  it('expands ${configDir} in paths to the leaf tsconfig directory, even when shadowed by a workspace', () => {
+    const resolver = new Resolver(
+      new MemoryVfs({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'tsconfig.base.json': JSON.stringify({
+          compilerOptions: { paths: { '@acme/lib': ['${configDir}/src/mock.ts'], '~/*': ['${configDir}/src/*'] } },
+        }),
+        'packages/lib/package.json': '{"name":"@acme/lib","main":"./src/index.ts"}',
+        'packages/lib/src/index.ts': '',
+        'packages/app/package.json': '{"name":"@acme/app"}',
+        'packages/app/tsconfig.json': '{"extends":"../../tsconfig.base.json"}',
+        'packages/app/src/mock.ts': '',
+        'packages/app/src/util.ts': '',
+        'packages/app/test/app.test.ts': '',
+      }),
+    );
+    const shadowed = resolver.resolve({ from: 'packages/app/test/app.test.ts', specifier: '@acme/lib', kind: 'static' });
+    expect(shadowed.targets).toEqual(['packages/app/src/mock.ts', 'packages/lib/src/index.ts']);
+
+    const tilde = resolver.resolve({ from: 'packages/app/test/app.test.ts', specifier: '~/util.ts', kind: 'static' });
+    expect(tilde.targets).toEqual(['packages/app/src/util.ts']);
+  });
+
+  it('gives each leaf package extending the same base its own ${configDir} while resolving non-${configDir} entries against the base', () => {
+    const resolver = new Resolver(
+      new MemoryVfs({
+        'tsconfig.base.json': JSON.stringify({
+          compilerOptions: {
+            baseUrl: '.',
+            paths: {
+              '@shared/*': ['./shared/*'],
+              '@leaf/*': ['${configDir}/src/*'],
+              '@root': ['${configDir}'],
+            },
+          },
+        }),
+        'shared/s.ts': '',
+        'packages/app/tsconfig.json': '{"extends":"../../tsconfig.base.json"}',
+        'packages/app/src/a.ts': '',
+        'packages/app/index.ts': '',
+        'packages/web/tsconfig.json': '{"extends":"../../tsconfig.base.json"}',
+        'packages/web/src/a.ts': '',
+        'packages/web/index.ts': '',
+      }),
+    );
+    expect(resolver.resolve({ from: 'packages/app/src/a.ts', specifier: '@leaf/a', kind: 'static' }).targets).toEqual(['packages/app/src/a.ts']);
+    expect(resolver.resolve({ from: 'packages/web/src/a.ts', specifier: '@leaf/a', kind: 'static' }).targets).toEqual(['packages/web/src/a.ts']);
+    expect(resolver.resolve({ from: 'packages/app/src/a.ts', specifier: '@shared/s', kind: 'static' }).targets).toEqual(['shared/s.ts']);
+    expect(resolver.resolve({ from: 'packages/web/src/a.ts', specifier: '@shared/s', kind: 'static' }).targets).toEqual(['shared/s.ts']);
+    expect(resolver.resolve({ from: 'packages/app/src/a.ts', specifier: '@root', kind: 'static' }).targets).toEqual(['packages/app/index.ts']);
+    expect(resolver.resolve({ from: 'packages/web/src/a.ts', specifier: '@root', kind: 'static' }).targets).toEqual(['packages/web/index.ts']);
+  });
+
+  it('expands ${configDir} in baseUrl for both "${configDir}" and "${configDir}/src"', () => {
+    const resolver = new Resolver(
+      new MemoryVfs({
+        'tsconfig.base.json': '{"compilerOptions":{"baseUrl":"${configDir}/src"}}',
+        'packages/app/tsconfig.json': '{"extends":"../../tsconfig.base.json"}',
+        'packages/app/src/mod.ts': '',
+        'packages/app/test/t.ts': '',
+        'packages/rootbase/tsconfig.json': '{"compilerOptions":{"baseUrl":"${configDir}"}}',
+        'packages/rootbase/entry.ts': '',
+        'packages/rootbase/test/t.ts': '',
+      }),
+    );
+    expect(resolver.resolve({ from: 'packages/app/test/t.ts', specifier: 'mod', kind: 'static' }).targets).toEqual(['packages/app/src/mod.ts']);
+    expect(resolver.resolve({ from: 'packages/rootbase/test/t.ts', specifier: 'entry', kind: 'static' }).targets).toEqual(['packages/rootbase/entry.ts']);
+  });
+});
+
+describe('package.json imports with multiple packages (F9)', () => {
+  it('collects sorted, deduplicated packageNames for conditional and array imports', () => {
+    const resolver = new Resolver(
+      new MemoryVfs({
+        'package.json': JSON.stringify({
+          name: 'app',
+          imports: {
+            '#dep': { node: 'pkg-a', default: 'pkg-b' },
+            '#arr': ['pkg-b', 'pkg-a', 'pkg-b/sub'],
+            '#mix': { node: './src/local.ts', default: 'pkg-a' },
+          },
+        }),
+        'src/local.ts': '',
+        'src/main.ts': '',
+      }),
+    );
+    const dep = resolver.resolve({ from: 'src/main.ts', specifier: '#dep', kind: 'static' });
+    expect(dep.kind).toBe('external');
+    expect(dep.packageName).toBe('pkg-a');
+    expect(dep.packageNames).toEqual(['pkg-a', 'pkg-b']);
+
+    const arr = resolver.resolve({ from: 'src/main.ts', specifier: '#arr', kind: 'static' });
+    expect(arr.kind).toBe('external');
+    expect(arr.packageName).toBe('pkg-a');
+    expect(arr.packageNames).toEqual(['pkg-a', 'pkg-b']);
+
+    const mix = resolver.resolve({ from: 'src/main.ts', specifier: '#mix', kind: 'static' });
+    expect(mix.kind).toBe('file');
+    expect(mix.targets).toEqual(['src/local.ts']);
+    expect(mix.packageName).toBe('pkg-a');
+    expect(mix.packageNames).toEqual(['pkg-a']);
+  });
+});

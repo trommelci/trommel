@@ -506,3 +506,116 @@ describe('module-relative URL', () => {
     expect(map.uncertain['u:src/a.ts']).toBeDefined();
   });
 });
+
+describe('package scope fixes (X1, F4, F5, F9)', () => {
+  it('X1: links root __mocks__ for vi.mock of a workspace package', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'packages/lib/package.json': '{"name":"@acme/lib","main":"./src/index.ts"}',
+        'packages/lib/src/index.ts': "export const v = 'real';\n",
+        '__mocks__/@acme/lib.ts': "export const v = 'mock';\n",
+        'test/mocked.test.ts': "vi.mock('@acme/lib');\nimport { v } from '@acme/lib';\nconsole.log(v);\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:test/mocked.test.ts')['f:__mocks__/@acme/lib.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/mocked.test.ts')['d:__mocks__']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/mocked.test.ts')['d:__mocks__/@acme']).toBe(STATIC);
+  });
+
+  it('F4: links browser field targets for workspace entry and internal relative imports', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'packages/lib/package.json':
+          '{"name":"@acme/lib","main":"./src/node.ts","browser":{"./src/node.ts":"./src/browser.ts","./src/util.ts":"./src/util-browser.ts"}}',
+        'packages/lib/src/node.ts': "import { u } from './util.ts';\nexport const env = 'node' + u;\n",
+        'packages/lib/src/browser.ts': "import { u } from './util.ts';\nexport const env = 'browser' + u;\n",
+        'packages/lib/src/util.ts': "export const u = 'n';\n",
+        'packages/lib/src/util-browser.ts': "export const u = 'b';\n",
+        'packages/app/package.json': '{"name":"@acme/app"}',
+        'packages/app/test/app.test.ts': "import { env } from '@acme/lib';\nconsole.log(env);\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['r:packages/lib/src/node.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/lib/src/node.ts')['f:packages/lib/src/browser.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/lib/src/node.ts')['r:packages/lib/src/util.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/lib/src/util.ts')['f:packages/lib/src/util-browser.ts']).toBe(STATIC);
+  });
+
+  it('F5: links ${configDir} tsconfig paths targets even when shadowed by a workspace package', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'tsconfig.base.json': '{"compilerOptions":{"paths":{"@acme/lib":["${configDir}/src/mock.ts"],"~/*":["${configDir}/src/*"]}}}',
+        'packages/lib/package.json': '{"name":"@acme/lib","main":"./src/index.ts"}',
+        'packages/lib/src/index.ts': "export const v = 'ws';\n",
+        'packages/app/package.json': '{"name":"@acme/app"}',
+        'packages/app/tsconfig.json': '{"extends":"../../tsconfig.base.json"}',
+        'packages/app/src/mock.ts': "export const v = 'mock';\n",
+        'packages/app/src/util.ts': 'export const u = 1;\n',
+        'packages/app/test/app.test.ts': "import { v } from '@acme/lib';\nconsole.log(v);\n",
+        'packages/app/test/tilde.test.ts': "import { u } from '~/util.ts';\nconsole.log(u);\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['f:packages/app/src/mock.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/tilde.test.ts')['f:packages/app/src/util.ts']).toBe(STATIC);
+    expect(map.uncertain).toEqual({});
+  });
+
+  it('F9: links every package named by a package.json imports key and flags missing ones', () => {
+    const lock = JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'app' },
+        'node_modules/pkg-a': { version: '1.0.0', integrity: 'sha512-A' },
+        'node_modules/pkg-b': { version: '1.0.0', integrity: 'sha512-B' },
+      },
+    });
+    const bothInstalled = build(
+      fakeRepo({
+        'package.json': '{"name":"app","imports":{"#dep":{"node":"pkg-a","default":"pkg-b"}}}',
+        'package-lock.json': lock,
+        'test/a.test.ts': "import { a } from '#dep';\nconsole.log(a);\n",
+      }),
+    );
+    expect(edgesFrom(bothInstalled, 'f:test/a.test.ts')['p:npm:node_modules/pkg-a']).toBe(STATIC);
+    expect(edgesFrom(bothInstalled, 'f:test/a.test.ts')['p:npm:node_modules/pkg-b']).toBe(STATIC);
+    expect(bothInstalled.uncertain).toEqual({});
+
+    const missingSecond = build(
+      fakeRepo({
+        'package.json': '{"name":"app","imports":{"#dep":{"node":"pkg-a","default":"pkg-missing"}}}',
+        'package-lock.json': lock,
+        'test/a.test.ts': "import '#dep';\n",
+      }),
+    );
+    expect(edgesFrom(missingSecond, 'f:test/a.test.ts')['p:npm:node_modules/pkg-a']).toBe(STATIC);
+    expect(edgesFrom(missingSecond, 'f:test/a.test.ts')['p:npm:node_modules/pkg-missing']).toBe(STATIC);
+    expect(missingSecond.nodes['p:npm:node_modules/pkg-missing']).toBeNull();
+    expect(missingSecond.uncertain['u:test/a.test.ts']).toEqual(['line 1: pkg-missing is not in package-lock.json']);
+
+    const missingFirst = build(
+      fakeRepo({
+        'package.json': '{"name":"app","imports":{"#dep":{"node":"pkg-missing","default":"pkg-b"}}}',
+        'package-lock.json': lock,
+        'test/a.test.ts': "import '#dep';\n",
+      }),
+    );
+    expect(edgesFrom(missingFirst, 'f:test/a.test.ts')['p:npm:node_modules/pkg-missing']).toBe(STATIC);
+    expect(edgesFrom(missingFirst, 'f:test/a.test.ts')['p:npm:node_modules/pkg-b']).toBe(STATIC);
+    expect(missingFirst.uncertain['u:test/a.test.ts']).toEqual(['line 1: pkg-missing is not in package-lock.json']);
+
+    const mixed = build(
+      fakeRepo({
+        'package.json': '{"name":"app","imports":{"#mix":{"node":"./src/local.ts","default":"pkg-a"}}}',
+        'package-lock.json': lock,
+        'src/local.ts': 'export const x = 1;\n',
+        'test/a.test.ts': "import '#mix';\n",
+      }),
+    );
+    expect(edgesFrom(mixed, 'f:test/a.test.ts')['f:src/local.ts']).toBe(STATIC);
+    expect(edgesFrom(mixed, 'f:test/a.test.ts')['p:npm:node_modules/pkg-a']).toBe(STATIC);
+    expect(mixed.uncertain).toEqual({});
+  });
+});
