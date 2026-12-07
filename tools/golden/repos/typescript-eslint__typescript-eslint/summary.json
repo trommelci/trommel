@@ -27,7 +27,7 @@
     "edges": {
       "declared": 360,
       "dynamic": 0,
-      "static": 27900
+      "static": 28362
     },
     "files": 7400,
     "lexed": 2814,
@@ -36,7 +36,7 @@
       "d": 78,
       "f": 7420,
       "g": 5,
-      "p": 2416,
+      "p": 2419,
       "r": 999,
       "u": 550
     },
@@ -44,12 +44,12 @@
     "testsReachingUncertain": 332,
     "uncertainFiles": 550
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "5952ac0b200c74bfc9c99be5b1dd6958f6ed765d",
   "map": {
-    "jsonSha256": "430d8c47bb5fe95185e06892e80a6004375ac221e9f2f08e25b151e14e6b2b7b",
-    "smapLength": 978241,
-    "smapSha256": "781024943986d80420c9f71b27bc25aa133d08c578d22eb8d03dbb125f18f0da"
+    "jsonSha256": "b7c4b629d22ace6dc2d80a8d3fb8eaa6ac062fa2a8934a4de98e11876d814cc1",
+    "smapLength": 979308,
+    "smapSha256": "dce7ca3e509c4acf596a1e103f310001e9a09334e3d8fd1e299bb86a335b45a1"
   },
   "patterns": {
     "createRequireSites": 1,
@@ -266,6 +266,11 @@
       1
     ],
     [
+      "f:packages/parser/src/parser.ts",
+      "p:npm:packages/parser/node_modules/@typescript-eslint/scope-manager",
+      1
+    ],
+    [
       "f:packages/parser/tests/lib/services.test.ts",
       "g:workspaces",
       1
@@ -358,11 +363,6 @@
     [
       "f:packages/typescript-estree/src/ts-estree/index.ts",
       "r:packages/typescript-estree/src/ts-estree/estree-to-ts-node-types",
-      1
-    ],
-    [
-      "f:packages/typescript-estree/tests/lib/useProgramFromProjectService.test.ts",
-      "p:npm:packages/typescript-estree/node_modules/typescript",
       1
     ],
     [

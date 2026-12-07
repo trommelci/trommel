@@ -16,9 +16,9 @@
   },
   "check": {
     "accepted": 0,
-    "disagreements": 1,
+    "disagreements": 0,
     "files": 4920,
-    "open": 1,
+    "open": 0,
     "resolutions": 42863,
     "sites": 2575,
     "unparsed": 623
@@ -29,7 +29,7 @@
     "edges": {
       "declared": 1615,
       "dynamic": 0,
-      "static": 77395
+      "static": 77398
     },
     "files": 9806,
     "lexed": 6057,
@@ -46,12 +46,12 @@
     "testsReachingUncertain": 1610,
     "uncertainFiles": 514
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "b4e3e899a545da18e377b59241fa4fdbb3bef947",
   "map": {
-    "jsonSha256": "f399c525fd5ad4f05b6e3f61ed1f4dc2f937b19ef5643916ae0d2cf40c61875a",
-    "smapLength": 1137018,
-    "smapSha256": "3b44db0c3db36c54e7345c86c7e9fc7e0a7c74d2c2a1294238ac4ccd1ebcff74"
+    "jsonSha256": "4dbf869d3992ec11b048efb529f3c81f9cc89599f842b380f292d050ab8b00c1",
+    "smapLength": 1137024,
+    "smapSha256": "926250040b6fd712082564e3f30be036b0249e445f4722419946e1891b00f777"
   },
   "patterns": {
     "createRequireSites": 22,

@@ -24,7 +24,7 @@
     "edges": {
       "declared": 163,
       "dynamic": 0,
-      "static": 12879
+      "static": 13561
     },
     "files": 1343,
     "lexed": 722,
@@ -33,7 +33,7 @@
       "d": 39,
       "f": 1096,
       "g": 2,
-      "p": 1509,
+      "p": 1515,
       "r": 624,
       "u": 20
     },
@@ -41,12 +41,12 @@
     "testsReachingUncertain": 154,
     "uncertainFiles": 20
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "b6b6f0edb8412e501608035dc71a706ec7d938bf",
   "map": {
-    "jsonSha256": "297d79702f9176a98c37cbf203d1125a8a875eb8c6b410511ef9fb42e4fa45c3",
-    "smapLength": 225571,
-    "smapSha256": "a9c6d1356405029d61119fdaa13428c3088be24a65ae1da6fea82d6be7f3a3ab"
+    "jsonSha256": "32d4b45f04e3f8f939e4bf76df9cb6ba682c8dc00d96ed06d7b1de27e3e0084a",
+    "smapLength": 227237,
+    "smapSha256": "0f46aab810f5b2254c033474a0f66e2a8e9f82f179e7a0c39b935d9f6fef7df3"
   },
   "patterns": {
     "createRequireSites": 0,
@@ -148,13 +148,13 @@
       1
     ],
     [
-      "f:excalidraw-app/vite.config.mts",
-      "p:npm:excalidraw-app/node_modules/vite-plugin-sitemap",
+      "f:excalidraw-app/components/ExcalidrawPlusPromoBanner.tsx",
+      "p:yarn:@excalidraw/excalidraw@*",
       1
     ],
     [
-      "f:packages/element/src/shape.ts",
-      "p:yarn:perfect-freehand@*",
+      "f:excalidraw-app/vite.config.mts",
+      "p:npm:excalidraw-app/node_modules/vite-plugin-sitemap",
       1
     ],
     [
@@ -223,11 +223,6 @@
       1
     ],
     [
-      "f:packages/excalidraw/components/ColorPicker/ColorPicker.tsx",
-      "p:yarn:react@*",
-      1
-    ],
-    [
       "f:packages/excalidraw/components/ColorPicker/CustomColorList.tsx",
       "r:packages/excalidraw/components/ColorPicker/colorTopPicksDnD",
       1
@@ -263,6 +258,11 @@
       1
     ],
     [
+      "f:packages/excalidraw/components/ImageExportDialog.tsx",
+      "p:npm:packages/excalidraw/node_modules/@excalidraw/common",
+      1
+    ],
+    [
       "f:packages/excalidraw/components/LockButton.tsx",
       "d:packages/excalidraw/__mocks__",
       1
@@ -275,6 +275,11 @@
     [
       "f:packages/excalidraw/components/PasteChartDialog.tsx",
       "d:packages/excalidraw/__mocks__",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/ProjectName.tsx",
+      "p:npm:packages/excalidraw/node_modules/@excalidraw/common",
       1
     ],
     [
@@ -293,13 +298,13 @@
       1
     ],
     [
-      "f:packages/excalidraw/components/TTDDialog/TTDDialog.tsx",
-      "d:packages/excalidraw/__mocks__/@excalidraw",
+      "f:packages/excalidraw/components/Stats/stats.test.tsx",
+      "p:npm:packages/excalidraw/node_modules/@excalidraw/math",
       1
     ],
     [
-      "f:packages/excalidraw/components/TTDDialog/mermaid-lang-lite.ts",
-      "p:npm:packages/excalidraw/node_modules/@codemirror/language",
+      "f:packages/excalidraw/components/TTDDialog/TTDDialog.tsx",
+      "d:packages/excalidraw/__mocks__/@excalidraw",
       1
     ],
     [
@@ -415,11 +420,6 @@
     [
       "f:scripts/release.js",
       "u:scripts/release.js",
-      1
-    ],
-    [
-      "f:setupTests.ts",
-      "p:yarn:@testing-library/react@*",
       1
     ],
     [

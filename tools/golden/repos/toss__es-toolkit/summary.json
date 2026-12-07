@@ -21,7 +21,7 @@
     "edges": {
       "declared": 718,
       "dynamic": 0,
-      "static": 20789
+      "static": 21099
     },
     "files": 4880,
     "lexed": 2027,
@@ -30,7 +30,7 @@
       "d": 19,
       "f": 4883,
       "g": 4,
-      "p": 1808,
+      "p": 1809,
       "r": 570,
       "u": 19
     },
@@ -38,12 +38,12 @@
     "testsReachingUncertain": 0,
     "uncertainFiles": 19
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "9986b3e040bf25475a1d0b2fbd5c92418c54c698",
   "map": {
-    "jsonSha256": "8ebabb71d9271c47862ed8f24914ca59fb1efcac72d6526b9a476d1291c8916e",
-    "smapLength": 405309,
-    "smapSha256": "e638c9a0d1148652008b5d19b92676125731135d4f2e38374b3e0dfc0ab7efa9"
+    "jsonSha256": "3e27c78736a4f9bd39708f5d5d74305acc0222ff72c984ffb8eafaeacbb274fa",
+    "smapLength": 405992,
+    "smapSha256": "1a3ebeb307f45cf5d0f7d21bb44a5901d73efe7a44dcfedb0d61b651c43567b2"
   },
   "patterns": {
     "createRequireSites": 27,
@@ -140,11 +140,6 @@
       1
     ],
     [
-      "f:benchmarks/bundle-size/escapeRegExp.spec.ts",
-      "p:npm:benchmarks/node_modules/vitest",
-      1
-    ],
-    [
       "f:benchmarks/bundle-size/findKey.spec.ts",
       "d:benchmarks/__mocks__",
       1
@@ -180,6 +175,16 @@
       1
     ],
     [
+      "f:benchmarks/performance/intersection.bench.ts",
+      "p:npm:benchmarks/node_modules/es-toolkit",
+      1
+    ],
+    [
+      "f:benchmarks/performance/isNumber.bench.ts",
+      "p:npm:benchmarks/node_modules/es-toolkit",
+      1
+    ],
+    [
       "f:benchmarks/performance/isWeakMap.bench.ts",
       "g:workspaces",
       1
@@ -192,11 +197,6 @@
     [
       "f:benchmarks/performance/last.bench.ts",
       "f:src/compat/index.ts",
-      1
-    ],
-    [
-      "f:benchmarks/performance/mean.bench.ts",
-      "p:npm:benchmarks/node_modules/lodash",
       1
     ],
     [

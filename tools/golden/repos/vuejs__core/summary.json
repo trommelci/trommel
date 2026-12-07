@@ -23,7 +23,7 @@
     "edges": {
       "declared": 204,
       "dynamic": 0,
-      "static": 8291
+      "static": 8730
     },
     "files": 705,
     "lexed": 517,
@@ -32,7 +32,7 @@
       "d": 28,
       "f": 736,
       "g": 4,
-      "p": 753,
+      "p": 765,
       "r": 274,
       "u": 45
     },
@@ -40,12 +40,12 @@
     "testsReachingUncertain": 198,
     "uncertainFiles": 45
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "413e47a9138fe26968bbc5e1f57b213e164d02f6",
   "map": {
-    "jsonSha256": "59fdafeffe53c65c04f93ed8d377c7fe8522402828b2a706b83f8f834e6196ed",
-    "smapLength": 124191,
-    "smapSha256": "2683f05a7f4e45eea77a01fbd6ef4f72f2f59bf4a3ed9c2992b8e9e3ab3bd9ab"
+    "jsonSha256": "475b0600278ca142bb72417c93beacc228c1d7cab23996c72b93c26bdcbd6801",
+    "smapLength": 125595,
+    "smapSha256": "d470ed68aebfffb46785e485bb15fe6ad736e2e5980e91632b10fde8e15a2420"
   },
   "patterns": {
     "createRequireSites": 8,
@@ -147,8 +147,8 @@
       1
     ],
     [
-      "f:packages/compiler-core/src/codegen.ts",
-      "p:npm:packages/compiler-core/node_modules/source-map-js",
+      "f:packages/compiler-core/__tests__/transforms/transformElement.spec.ts",
+      "p:npm:packages/compiler-core/node_modules/@vue/shared",
       1
     ],
     [
@@ -182,11 +182,6 @@
       1
     ],
     [
-      "f:packages/compiler-sfc/src/cache.ts",
-      "p:npm:packages/compiler-sfc/node_modules/lru-cache",
-      1
-    ],
-    [
       "f:packages/compiler-sfc/src/parse.ts",
       "d:__mocks__/@babel",
       1
@@ -207,18 +202,8 @@
       1
     ],
     [
-      "f:packages/compiler-sfc/src/script/definePropsDestructure.ts",
-      "p:npm:packages/compiler-sfc/node_modules/estree-walker",
-      1
-    ],
-    [
       "f:packages/compiler-sfc/src/script/normalScript.ts",
       "d:packages/compiler-sfc/__mocks__",
-      1
-    ],
-    [
-      "f:packages/compiler-sfc/src/script/normalScript.ts",
-      "p:npm:packages/compiler-sfc/node_modules/magic-string",
       1
     ],
     [
@@ -277,11 +262,6 @@
       1
     ],
     [
-      "f:packages/runtime-core/__tests__/apiWatch.bench.ts",
-      "p:pnpm:vitest@*",
-      1
-    ],
-    [
       "f:packages/runtime-core/__tests__/helpers/toHandlers.spec.ts",
       "c:packages/runtime-core/__tests__/helpers",
       1
@@ -327,6 +307,11 @@
       1
     ],
     [
+      "f:packages/runtime-core/src/scheduler.ts",
+      "p:npm:packages/runtime-core/node_modules/@vue/shared",
+      1
+    ],
+    [
       "f:packages/runtime-dom/__tests__/directives/vOn.spec.ts",
       "c:packages/runtime-dom/__tests__/directives",
       1
@@ -347,13 +332,33 @@
       1
     ],
     [
+      "f:packages/server-renderer/__tests__/ssrTeleport.spec.ts",
+      "p:npm:packages/server-renderer/node_modules/@vue/runtime-dom",
+      1
+    ],
+    [
+      "f:packages/server-renderer/src/helpers/ssrRenderTeleport.ts",
+      "p:npm:packages/server-renderer/node_modules/@vue/runtime-dom",
+      1
+    ],
+    [
       "f:packages/shared/index.js",
       "u:packages/shared/index.js",
       1
     ],
     [
       "f:packages/vue-compat/__tests__/global.spec.ts",
+      "p:pnpm:@vue/runtime-core@*",
+      1
+    ],
+    [
+      "f:packages/vue-compat/__tests__/global.spec.ts",
       "r:packages/reactivity/src",
+      1
+    ],
+    [
+      "f:packages/vue-compat/__tests__/renderFn.spec.ts",
+      "p:pnpm:@vue/shared@*",
       1
     ],
     [
@@ -377,6 +382,11 @@
       1
     ],
     [
+      "f:packages/vue/jsx-runtime/index.mjs",
+      "p:pnpm:vue@*",
+      1
+    ],
+    [
       "f:rollup.config.js",
       "d:",
       1
@@ -389,11 +399,6 @@
     [
       "f:rollup.config.js",
       "f:packages/shared/src/typeUtils.ts",
-      1
-    ],
-    [
-      "f:rollup.config.js",
-      "p:npm:node_modules/@vue/consolidate",
       1
     ],
     [
@@ -429,11 +434,6 @@
     [
       "f:scripts/size-report.js",
       "p:npm:node_modules/markdown-table",
-      1
-    ],
-    [
-      "f:scripts/usage-size.js",
-      "p:npm:node_modules/picocolors",
       1
     ],
     [
