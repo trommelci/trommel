@@ -733,3 +733,87 @@ describe('package scope fixes (X1, F4, F5, F9)', () => {
     expect(mixed.uncertain).toEqual({});
   });
 });
+
+describe('symlinks and root index in buildStaticMap (F6, F7, F13)', () => {
+  it('links symlinked __mocks__ file and target (F6 variant A)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{ "name": "app" }\n',
+        'src/dep.ts': 'export const x = 1;\n',
+        'shared/mock-dep.ts': 'export const x = 99;\n',
+        'src/__mocks__/dep.ts': { mode: '120000', content: '../../shared/mock-dep.ts' },
+        'test/mocked.test.ts': "vi.mock('../src/dep.ts');\nimport { x } from '../src/dep.ts';\n",
+      }),
+    );
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:test/mocked.test.ts')['f:src/__mocks__/dep.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/mocked.test.ts')['f:shared/mock-dep.ts']).toBe(STATIC);
+  });
+
+  it('follows symlinked tsconfig.json relative to the symlink dir (F6 variant B)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{ "name": "root", "private": true, "workspaces": ["packages/*"] }\n',
+        'tsconfig.base.json': '{ "compilerOptions": { "paths": { "@acme/lib": ["./src/local-lib.ts"] } } }\n',
+        'packages/lib/package.json': '{ "name": "@acme/lib", "main": "./src/index.ts" }\n',
+        'packages/lib/src/index.ts': "export const v = 'ws';\n",
+        'packages/app/package.json': '{ "name": "@acme/app" }\n',
+        'packages/app/tsconfig.json': { mode: '120000', content: '../../tsconfig.base.json' },
+        'packages/app/src/local-lib.ts': "export const v = 'local';\n",
+        'packages/app/test/app.test.ts': "import { v } from '@acme/lib';\n",
+      }),
+    );
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'c:packages/app/test')['f:tsconfig.base.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'c:packages/app/test')['f:packages/app/tsconfig.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['f:packages/app/src/local-lib.ts']).toBe(STATIC);
+  });
+
+  it('marks unfollowable symlinks uncertain in the map, even when a sibling candidate exists (F7)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{ "name": "app", "type": "module" }\n',
+        'real/target.ts': 'export const x = 1;\n',
+        alias: { mode: '120000', content: 'real' },
+        'src/entry.ts': { mode: '120000', content: '../alias/target.ts' },
+        'src/outside.ts': { mode: '120000', content: '/etc/hosts' },
+        'src/sib.ts': { mode: '120000', content: '../alias/target.ts' },
+        'src/sib.js': 'export const z = 1;\n',
+        'test/via-link.test.ts': "import { x } from '../src/entry.ts';\n",
+        'test/outside.test.ts': "import { y } from '../src/outside.ts';\n",
+        'test/sibling.test.ts': "import { z } from '../src/sib';\n",
+      }),
+    );
+    expect(map.uncertain['u:test/via-link.test.ts']).toBeDefined();
+    expect(map.uncertain['u:test/outside.test.ts']).toBeDefined();
+    expect(map.uncertain['u:test/sibling.test.ts']).toBeDefined();
+  });
+
+  it("links root index.ts without emitting 'f:/index.ts' for '..' (F13)", () => {
+    const noPkg = build(
+      fakeRepo({
+        'index.ts': 'export const rootVal = 1;\n',
+        'test/dotdot.test.ts': "import { rootVal } from '..';\n",
+      }),
+    );
+    expect('f:/index.ts' in noPkg.nodes).toBe(false);
+    expect(edgesFrom(noPkg, 'r:')['f:index.ts']).toBe(STATIC);
+
+    const withPkg = build(
+      fakeRepo({
+        'package.json': '{ "name": "root" }\n',
+        'index.ts': 'export const rootVal = 1;\n',
+        'test/dotdot.test.ts': "import { rootVal } from '..';\n",
+      }),
+    );
+    expect('f:/index.ts' in withPkg.nodes).toBe(false);
+    expect(edgesFrom(withPkg, 'r:')['r:index']).toBe(STATIC);
+    expect(edgesFrom(withPkg, 'r:index')['f:index.ts']).toBe(STATIC);
+  });
+
+  it('keeps an ordinary in-repo dangling symlink non-uncertain', () => {
+    const dangling = build(fakeRepo({ 'src/a.ts': "import './link.ts';\n", 'src/link.ts': { mode: '120000', content: 'real.ts' } }));
+    expect(dangling.uncertain).toEqual({});
+    expect(edgesFrom(dangling, 'r:src/link.ts')).toEqual({ 'f:src/link.ts': STATIC });
+  });
+});

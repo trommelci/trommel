@@ -455,7 +455,7 @@ describe('fileConfigs', () => {
               const changed = path in files ? Object.fromEntries(Object.entries(files).filter(([p]) => p !== path)) : { ...files, [path]: other };
               expect(configsOf(changed), `toggling ${path}`).toEqual(before);
             }
-            if (path in files && !before.configs.includes(path)) {
+          if (path in files && !before.configs.includes(path)) {
               expect(configsOf({ ...files, [path]: other }), `editing ${path}`).toEqual(before);
             }
           }
@@ -733,5 +733,269 @@ describe('package.json imports with multiple packages (F9)', () => {
     expect(mix.targets).toEqual(['src/local.ts']);
     expect(mix.packageName).toBe('pkg-a');
     expect(mix.packageNames).toEqual(['pkg-a']);
+  });
+});
+
+describe('symlinks in configs, workspaces, mocks and probe (F6, F7)', () => {
+  it('follows symlinked tsconfig.json while keeping the symlink directory for pathsBase', () => {
+    const resolver = new Resolver(
+      new MemoryVfs(
+        {
+          'tsconfig.base.json': '{"compilerOptions":{"paths":{"@acme/lib":["./src/local-lib.ts"]}}}',
+          'packages/app/src/local-lib.ts': '',
+          'packages/app/test/app.test.ts': '',
+        },
+        { 'packages/app/tsconfig.json': '../../tsconfig.base.json' },
+      ),
+    );
+    const res = resolver.resolve({ from: 'packages/app/test/app.test.ts', specifier: '@acme/lib', kind: 'static' });
+    expect(res.kind).toBe('file');
+    expect(res.targets).toEqual(['packages/app/src/local-lib.ts']);
+    expect(res.configs).toContain('packages/app/tsconfig.json');
+    expect(res.configs).toContain('tsconfig.base.json');
+    expect(res.uncertain).toBeUndefined();
+  });
+
+  it('follows symlinked tsconfig extends targets (with and without .json)', () => {
+    const resolver = new Resolver(
+      new MemoryVfs(
+        {
+          'shared/base.json': '{"compilerOptions":{"paths":{"@s/*":["./src/*"]}}}',
+          'packages/a/tsconfig.json': '{"extends":"./ext"}',
+          'packages/b/tsconfig.json': '{"extends":"./ext.json"}',
+          'packages/a/src/x.ts': '',
+          'packages/b/src/x.ts': '',
+          'packages/a/test.ts': '',
+          'packages/b/test.ts': '',
+        },
+        { 'packages/a/ext': '../../shared/base.json', 'packages/b/ext.json': '../../shared/base.json' },
+      ),
+    );
+    const resA = resolver.resolve({ from: 'packages/a/test.ts', specifier: '@s/x', kind: 'static' });
+    expect(resA).toMatchObject({ kind: 'file', targets: ['packages/a/src/x.ts'] });
+    expect(resA.configs).toEqual(expect.arrayContaining(['packages/a/tsconfig.json', 'packages/a/ext', 'shared/base.json']));
+    expect(resA.uncertain).toBeUndefined();
+
+    const resB = resolver.resolve({ from: 'packages/b/test.ts', specifier: '@s/x', kind: 'static' });
+    expect(resB).toMatchObject({ kind: 'file', targets: ['packages/b/src/x.ts'] });
+    expect(resB.configs).toEqual(expect.arrayContaining(['packages/b/tsconfig.json', 'packages/b/ext.json', 'shared/base.json']));
+    expect(resB.uncertain).toBeUndefined();
+  });
+
+  it('follows symlinked package.json in ownerDir, configChain, resolvePackage and resolveImportsField', () => {
+    const resolver = new Resolver(
+      new MemoryVfs(
+        {
+          'shared/app-pkg.json': '{"name":"app","imports":{"#local":"./src/local.ts"}}',
+          'shared/lib-pkg.json': '{"name":"@acme/lib","main":"./src/index.ts"}',
+          'app/src/local.ts': '',
+          'app/src/main.ts': '',
+          'lib/src/index.ts': '',
+        },
+        { 'app/package.json': '../shared/app-pkg.json', 'lib/package.json': '../shared/lib-pkg.json' },
+      ),
+    );
+    expect(resolver.ownerDir('app/src/main.ts')).toBe('app');
+    expect(resolver.fileConfigs('app/src/main.ts').configs).toEqual(['app/package.json', 'shared/app-pkg.json']);
+
+    const imp = resolver.resolve({ from: 'app/src/main.ts', specifier: '#local', kind: 'static' });
+    expect(imp).toMatchObject({ kind: 'file', targets: ['app/src/local.ts'] });
+    expect(imp.configs).toEqual(expect.arrayContaining(['app/package.json', 'shared/app-pkg.json']));
+
+    const pkg = resolver.resolve({ from: 'app/src/main.ts', specifier: '../../lib', kind: 'static' });
+    expect(pkg).toMatchObject({ kind: 'file', targets: ['lib/src/index.ts'] });
+    expect(pkg.configs).toEqual(expect.arrayContaining(['lib/package.json', 'shared/lib-pkg.json']));
+  });
+
+  it('follows symlinked pnpm-workspace.yaml and root/member package.json in workspaces()', () => {
+    const pnpm = new Resolver(
+      new MemoryVfs(
+        {
+          'config/root.json': '{"name":"root","private":true}',
+          'config/ws.yaml': 'packages:\n  - packages/*\n',
+          'config/a.json': '{"name":"@acme/a"}',
+        },
+        {
+          'package.json': 'config/root.json',
+          'pnpm-workspace.yaml': 'config/ws.yaml',
+          'packages/a/package.json': '../../config/a.json',
+        },
+      ),
+    );
+    const ws = pnpm.workspaces();
+    expect(ws.uncertain).toBe(false);
+    expect(ws.byName.get('@acme/a')).toBe('packages/a');
+    expect(ws.configs).toEqual(['package.json', 'config/root.json', 'pnpm-workspace.yaml', 'config/ws.yaml']);
+
+    const npm = new Resolver(
+      new MemoryVfs(
+        {
+          'config/root.json': '{"name":"root","workspaces":["packages/*"]}',
+          'packages/b/package.json': '{"name":"@acme/b"}',
+        },
+        { 'package.json': 'config/root.json' },
+      ),
+    );
+    expect(npm.workspaces().byName.get('@acme/b')).toBe('packages/b');
+    expect(npm.workspaces().configs).toEqual(['package.json', 'config/root.json']);
+  });
+
+  it('follows symlinked __mocks__ files for mockCandidates and rootMocks', () => {
+    const resolver = new Resolver(
+      new MemoryVfs(
+        {
+          'package.json': '{"name":"app"}',
+          'src/dep.ts': '',
+          'shared/mock-dep.ts': '',
+          'shared/mock-lodash.ts': '',
+          'test/a.test.ts': '',
+        },
+        {
+          'src/__mocks__/dep.ts': '../../shared/mock-dep.ts',
+          '__mocks__/lodash.ts': '../shared/mock-lodash.ts',
+        },
+      ),
+    );
+    const modMock = resolver.resolve({ from: 'test/a.test.ts', specifier: '../src/dep.ts', kind: 'mock' });
+    expect(modMock.targets).toEqual(['shared/mock-dep.ts', 'src/__mocks__/dep.ts', 'src/dep.ts']);
+    expect(modMock.uncertain).toBeUndefined();
+
+    const bareMock = resolver.resolve({ from: 'test/a.test.ts', specifier: 'lodash', kind: 'mock' });
+    expect(bareMock.targets).toEqual(['__mocks__/lodash.ts', 'shared/mock-lodash.ts']);
+    expect(bareMock.uncertain).toBeUndefined();
+  });
+
+  it('marks broken or unfollowable symlinks at config sites uncertain instead of failing silently', () => {
+    const resolver = new Resolver(
+      new MemoryVfs(
+        {
+          'src/a.ts': '',
+          'sub/tsconfig.json': '{"extends":"./bad-ext.json"}',
+          'sub/a.ts': '',
+        },
+        {
+          'tsconfig.json': '/etc/tsconfig.json',
+          'sub/bad-ext.json': '../../outside.json',
+        },
+      ),
+    );
+    expect(resolver.hub('c:src').uncertain).toBe(true);
+    expect(resolver.hub('c:sub').uncertain).toBe(true);
+    expect(resolver.resolve({ from: 'src/a.ts', specifier: 'pkg', kind: 'static' }).uncertain).toBe(true);
+    expect(resolver.resolve({ from: 'sub/a.ts', specifier: 'pkg', kind: 'static' }).uncertain).toBe(true);
+
+    const brokenPnpmWs = new Resolver(new MemoryVfs({}, { 'pnpm-workspace.yaml': 'missing.yaml' }));
+    expect(brokenPnpmWs.workspaces().uncertain).toBe(true);
+
+    const brokenRootPkg = new Resolver(new MemoryVfs({}, { 'package.json': '/etc/pkg.json' }));
+    expect(brokenRootPkg.workspaces().uncertain).toBe(true);
+    expect(brokenRootPkg.hub('c:').uncertain).toBe(true);
+
+    const brokenMemberPkg = new Resolver(
+      new MemoryVfs({ 'package.json': '{"workspaces":["packages/*"]}' }, { 'packages/a/package.json': 'missing.json' }),
+    );
+    expect(brokenMemberPkg.workspaces().uncertain).toBe(true);
+  });
+
+  it('keeps dangling in-repo file symlinks in targets without marking uncertain', () => {
+    const resolver = new Resolver(new MemoryVfs({ 'src/a.ts': '' }, { 'src/link.ts': 'real.ts' }));
+    const res = resolver.resolve({ from: 'src/a.ts', specifier: './link.ts', kind: 'static' });
+    expect(res).toMatchObject({ kind: 'file', targets: ['src/link.ts'] });
+    expect(res.absent).toContain('src/real.ts');
+    expect(res.uncertain).toBeUndefined();
+  });
+
+  it('marks unfollowable symlinks in probe() uncertain even when a sibling candidate resolves', () => {
+    const resolver = new Resolver(
+      new MemoryVfs(
+        {
+          'real/target.ts': '',
+          'dir/keep.ts': '',
+          'src/sib.js': '',
+          'src/dirSib.js': '',
+          'src/absSib.js': '',
+          'src/cycSib.js': '',
+          'test.ts': '',
+        },
+        {
+          alias: 'real',
+          'src/entry.ts': '../alias/target.ts',
+          'src/outside.ts': '/etc/hosts',
+          'src/escape.ts': '../../outside.ts',
+          'src/toDir.ts': '../dir',
+          'src/cycA.ts': 'cycB.ts',
+          'src/cycB.ts': 'cycA.ts',
+          'src/sib.ts': '../alias/target.ts',
+          'src/dirSib.ts': '../dir',
+          'src/absSib.ts': '/etc/hosts',
+          'src/cycSib.ts': 'cycA.ts',
+          'src/d0.ts': 'd1.ts',
+          'src/d1.ts': 'd2.ts',
+          'src/d2.ts': 'd3.ts',
+          'src/d3.ts': 'd4.ts',
+          'src/d4.ts': 'd5.ts',
+          'src/d5.ts': 'd6.ts',
+          'src/d6.ts': 'd7.ts',
+          'src/d7.ts': 'd8.ts',
+          'src/d8.ts': 'd9.ts',
+          'src/d9.ts': '../real/target.ts',
+        },
+      ),
+    );
+    expect(resolver.resolve({ from: 'test.ts', specifier: './src/entry.ts', kind: 'static' })).toMatchObject({
+      kind: 'unresolved',
+      targets: [],
+      reason: 'symlinked directory',
+      uncertain: true,
+    });
+    expect(resolver.resolve({ from: 'test.ts', specifier: './src/outside.ts', kind: 'static' })).toMatchObject({
+      kind: 'unresolved',
+      targets: [],
+      reason: 'symlink outside repository',
+      uncertain: true,
+    });
+    expect(resolver.resolve({ from: 'test.ts', specifier: './src/escape.ts', kind: 'static' })).toMatchObject({
+      kind: 'unresolved',
+      targets: [],
+      reason: 'symlink outside repository',
+      uncertain: true,
+    });
+    expect(resolver.resolve({ from: 'test.ts', specifier: './src/toDir.ts', kind: 'static' })).toMatchObject({
+      kind: 'unresolved',
+      targets: [],
+      reason: 'symlinked directory',
+      uncertain: true,
+    });
+    expect(resolver.resolve({ from: 'test.ts', specifier: './src/cycA.ts', kind: 'static' })).toMatchObject({
+      kind: 'unresolved',
+      targets: [],
+      reason: 'resolution cycle',
+      uncertain: true,
+    });
+    expect(resolver.resolve({ from: 'test.ts', specifier: './src/d0.ts', kind: 'static' })).toMatchObject({
+      kind: 'unresolved',
+      targets: [],
+      uncertain: true,
+    });
+    for (const spec of ['./src/sib', './src/dirSib', './src/absSib', './src/cycSib']) {
+      expect(resolver.resolve({ from: 'test.ts', specifier: spec, kind: 'static' }), spec).toMatchObject({
+        kind: 'file',
+        uncertain: true,
+      });
+    }
+  });
+});
+
+describe('root index probing (F13)', () => {
+  it("probes 'index.*' without a leading slash when resolving '..' or '.' to the repository root", () => {
+    const noPkg = new Resolver(new MemoryVfs({ 'index.ts': '', 'test/dotdot.test.ts': '' }));
+    const resNoPkg = noPkg.resolve({ from: 'test/dotdot.test.ts', specifier: '..', kind: 'static' });
+    expect(resNoPkg).toMatchObject({ kind: 'file', targets: ['index.ts'] });
+    expect(resNoPkg.absent.some((p) => p.startsWith('/'))).toBe(false);
+
+    const withPkg = new Resolver(new MemoryVfs({ 'package.json': '{}', 'index.ts': '', 'main.ts': '' }));
+    const resWithPkg = withPkg.resolve({ from: 'main.ts', specifier: '.', kind: 'static' });
+    expect(resWithPkg).toMatchObject({ kind: 'file', targets: ['index.ts'] });
+    expect(resWithPkg.absent.some((p) => p.startsWith('/'))).toBe(false);
   });
 });
