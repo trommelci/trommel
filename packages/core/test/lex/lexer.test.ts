@@ -419,3 +419,113 @@ describe('import.meta.glob caseSensitive: false (F3c)', () => {
     expect(globOf("import.meta.glob('./*.ts', { base: './Plugins/*', caseSensitive: false });")?.patterns).toBeNull();
   });
 });
+
+describe('require used as a value (HANDOFF §8 item 6)', () => {
+  const specs = (src: string, dialect: 'ts' | 'tsx' | 'js' = 'ts') =>
+    lexImports(src, dialect).imports.map((r) => [r.kind, r.specifier]);
+
+  it('emits a non-literal require record for bare value uses', () => {
+    expect(specs("const r = require; r('./x');", 'js')).toEqual([['require', null]]);
+    expect(specs('let r; r = require;', 'js')).toEqual([['require', null]]);
+    expect(specs('foo(require);', 'js')).toEqual([['require', null]]);
+    expect(specs('foo(a, require);', 'js')).toEqual([['require', null]]);
+    expect(specs("const scss = (source, map, options, load = require) => load('sass');", 'ts')).toEqual([['require', null]]);
+    expect(specs('const x = cond ? f : require;', 'js')).toEqual([['require', null]]);
+    expect(specs('const x = cond ? require : f;', 'js')).toEqual([['require', null]]);
+    expect(specs('const x = { require };', 'js')).toEqual([['require', null]]);
+    expect(specs('foo({ require });', 'js')).toEqual([['require', null]]);
+    expect(specs('const x = { r: require };', 'js')).toEqual([['require', null]]);
+    expect(specs('const x = [require];', 'js')).toEqual([['require', null]]);
+    expect(specs('function f() { return require; }', 'js')).toEqual([['require', null]]);
+    expect(specs('const f = () => require;', 'js')).toEqual([['require', null]]);
+    expect(specs('module.exports = require;', 'js')).toEqual([['require', null]]);
+    expect(specs('export default require;', 'js')).toEqual([['require', null]]);
+    expect(specs('export { require };', 'js')).toEqual([['require', null]]);
+    expect(specs("const x = (require)('./x');", 'js')).toEqual([['require', null]]);
+    expect(specs('switch (x) { case require: break; }', 'js')).toEqual([['require', null]]);
+    expect(specs('const s = `${require}`;', 'js')).toEqual([['require', null]]);
+    expect(specs('const el = <Comp req={require} />;', 'tsx')).toEqual([['require', null]]);
+    expect(specs('class C { x = require; m() { return require; } }', 'ts')).toEqual([
+      ['require', null],
+      ['require', null],
+    ]);
+    expect(specs('type Str = string\nfoo(require)', 'ts')).toEqual([['require', null]]);
+    expect(specs('const o = { type: 1, const: 2, require };', 'js')).toEqual([['require', null]]);
+    expect(specs('const { a = require } = obj;', 'js')).toEqual([['require', null]]);
+    expect(specs('function f({ a = require } = {}) {}', 'js')).toEqual([['require', null]]);
+  });
+
+  it('handles the Yarn esbuild require shim, Function methods, indexing, module.require, and require.main.require', () => {
+    const yarnShim =
+      'var Ae=(t=>typeof require<"u"?require:typeof Proxy<"u"?new Proxy(t,{get:(e,r)=>(typeof require<"u"?require:e)[r]}):t)(function(t){if(typeof require<"u")return require.apply(this,arguments);});';
+    expect(specs(yarnShim, 'js')).toEqual([
+      ['require', null],
+      ['require', null],
+      ['require', null],
+    ]);
+    expect(specs('require.call(null, "./x");', 'js')).toEqual([['require', null]]);
+    expect(specs('const bound = require.bind(null);', 'js')).toEqual([['require', null]]);
+    expect(specs("require['resolve']('./x');", 'js')).toEqual([['require', null]]);
+    expect(specs("require[fn]('./x');", 'js')).toEqual([['require', null]]);
+    expect(specs('const r = module.require; foo(module.require);', 'js')).toEqual([
+      ['require', null],
+      ['require', null],
+    ]);
+    expect(specs("require.main.require('./x');", 'js')).toEqual([['require', null]]);
+    expect(specs('const r = require.main.require;', 'js')).toEqual([['require', null]]);
+    expect(specs('const r = require.resolve;', 'js')).toEqual([['require', null]]);
+  });
+
+  it('does not flag typeof, safe members, object keys, bindings, imports/exports, enums, class fields, labels, or types', () => {
+    const nonValues = [
+      'if (typeof require < "u") {}',
+      'const isFn = typeof require === "function";',
+      'type R = typeof require;',
+      'const m = typeof module.require;',
+      'obj.require; obj.require("./x"); window.require.config({});',
+      'global.process?.mainModule?.require?.("node:async_hooks");',
+      'delete require.cache[id]; Object.keys(require.cache);',
+      'if (require.main === module) {}',
+      'require.extensions[".custom"] = fn;',
+      'require.resolve.paths("./x");',
+      'const o = { require: 1, other: () => ({ require: "off" }) };',
+      'type M = { mainModule?: { require?: (s: string) => void }; require: string };',
+      'interface I { require: number; p: require; }',
+      'const require = 1; let a = 1, require = 2; var require;',
+      'const require = createRequire(import.meta.url);',
+      'function require(x: string) {} export function require() {} function* require() {}',
+      'const { __dirname, require } = createEsmUtils(import.meta.url);',
+      'const { require: req } = obj; const { a: require } = obj; const { a: { require } } = obj;',
+      'const [require] = arr; ({ require } = obj); ([require] = arr);',
+      'const f1 = (require) => 1; const f2 = require => 1; const f3 = (require: any) => 1;',
+      'const f4 = ({ require }) => 1; const f5 = ({ require = fn }) => 1;',
+      'function f6(require, { a: require }: { require: number }, x: require): require { return x; }',
+      'for (const require of xs) {} for (const { require } of xs) {} for ({ require } of xs) {}',
+      'try {} catch (require) {} try {} catch ({ require }) {}',
+      'export type { require }; export { type require };',
+      'type require = number; var a: require = 42; let b: require | null = null;',
+      'const c = x as require; const d = x satisfies require;',
+      'enum UnderscoreOptions { forbid = 1, allow, require }',
+      'class C { require: string; require = 1; require?: number; require!: string; }',
+      'require: while (0) { break require; continue require; }',
+      'new require(/* comment */); require();',
+    ];
+    for (const code of nonValues) {
+      expect(specs(code, 'ts'), code).toEqual([]);
+    }
+    expect(
+      specs('import { require } from "mod"; import require from "mod"; import * as require from "mod"; import { x as require } from "mod";', 'ts'),
+    ).toEqual([
+      ['static', 'mod'],
+      ['static', 'mod'],
+      ['static', 'mod'],
+      ['static', 'mod'],
+    ]);
+    expect(specs('export { require } from "mod"; export { x as require } from "mod";', 'ts')).toEqual([
+      ['reexport', 'mod'],
+      ['reexport', 'mod'],
+    ]);
+    expect(specs('const x = <Comp a={type} b={module} />;', 'tsx')).toEqual([]);
+    expect(specs("const require = createRequire(import.meta.url);\nrequire('./a');", 'js')).toEqual([['require', './a']]);
+  });
+});
