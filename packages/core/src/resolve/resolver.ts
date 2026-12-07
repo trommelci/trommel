@@ -730,7 +730,12 @@ export class Resolver {
       return;
     }
     const fromDir = dirname(request.from);
-    const baseDir = request.base === undefined ? fromDir : joinPath(fromDir, request.base);
+    const baseDir =
+      request.base === undefined
+        ? fromDir
+        : request.base.startsWith('/')
+          ? joinPath(this.owner(request.from, ev), `.${request.base}`)
+          : joinPath(fromDir, request.base);
     if (baseDir === null) {
       ev.note('outside repository');
       return;
@@ -739,12 +744,20 @@ export class Resolver {
     for (const pattern of patterns) {
       const negated = pattern.startsWith('!');
       const body = negated ? pattern.slice(1) : pattern;
-      const path = body.startsWith('/') ? joinPath(this.owner(request.from, ev), `.${body}`) : joinPath(baseDir, body);
-      if (path === null) {
-        ev.note('outside repository');
+      const expanded = expandGlobBraces(body);
+      if (expanded === null) {
+        ev.note('unsupported glob');
         return;
       }
-      absolute.push(negated ? `!${path}` : path);
+      for (const variant of expanded) {
+        const path = variant.startsWith('/') ? joinPath(this.owner(request.from, ev), `.${variant}`) : joinPath(baseDir, variant);
+        if (path === null) {
+          ev.note('outside repository');
+          return;
+        }
+        const normalized = rewriteNegatedClasses(path);
+        absolute.push(negated ? `!${normalized}` : normalized);
+      }
     }
     const matches = matchGlobs(this.vfs.files(), absolute);
     for (const match of matches) {
@@ -1026,4 +1039,150 @@ export function joinPath(dir: string, relative: string): string | null {
 
 function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+const MAX_GLOB_EXPANSIONS = 256;
+
+function parseBraceGroup(
+  pattern: string,
+  open: number,
+): { readonly close: number; readonly alts: readonly string[]; readonly hasNested: boolean; readonly hasMeta: boolean } | null {
+  const alts: string[] = [];
+  let depth = 1;
+  let start = open + 1;
+  let hasNested = false;
+  let hasMeta = false;
+  for (let j = open + 1; j < pattern.length; j++) {
+    const c = pattern[j]!;
+    if (c === '[') {
+      hasMeta = true;
+      const classClose = pattern.indexOf(']', j + 1);
+      if (classClose !== -1) {
+        j = classClose;
+      }
+      continue;
+    }
+    if (c === '{') {
+      depth++;
+      hasNested = true;
+    } else if (c === '}') {
+      depth--;
+      if (depth === 0) {
+        alts.push(pattern.slice(start, j));
+        return { close: j, alts, hasNested, hasMeta };
+      }
+    } else if (c === ',' && depth === 1) {
+      alts.push(pattern.slice(start, j));
+      start = j + 1;
+    } else if (c === '*' || c === '?') {
+      hasMeta = true;
+    }
+  }
+  return null;
+}
+
+function needsBraceExpansion(alts: readonly string[], hasNested: boolean, hasMeta: boolean, rest: string): boolean {
+  if (hasNested || hasMeta) {
+    return true;
+  }
+  const restHasParent = rest.includes('..');
+  return alts.some(
+    (alt) =>
+      alt === '.' ||
+      alt === '..' ||
+      alt.startsWith('/') ||
+      alt.startsWith('./') ||
+      alt.startsWith('../') ||
+      alt.includes('/./') ||
+      alt.includes('/../') ||
+      alt.endsWith('/.') ||
+      alt.endsWith('/..') ||
+      (restHasParent && alt.includes('/')),
+  );
+}
+
+/**
+ * Expands brace groups that the stored glob dialect cannot represent directly (nested `{...}`,
+ * glob meta-characters inside `{...}`, or path-navigation segments). Simple `{a,b}` stays intact
+ * so existing glob keys and hashes do not move. Returns null on unbalanced or oversized braces.
+ */
+function expandGlobBraces(pattern: string, force = false): string[] | null {
+  if (!pattern.includes('{')) {
+    return [pattern];
+  }
+  const parts: string[][] = [];
+  let literal = '';
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]!;
+    if (ch === '[') {
+      const close = pattern.indexOf(']', i + 1);
+      if (close === -1) {
+        literal += pattern.slice(i);
+        break;
+      }
+      literal += pattern.slice(i, close + 1);
+      i = close;
+      continue;
+    }
+    if (ch !== '{') {
+      literal += ch;
+      continue;
+    }
+    if (literal !== '') {
+      parts.push([literal]);
+      literal = '';
+    }
+    const group = parseBraceGroup(pattern, i);
+    if (group === null) {
+      return null;
+    }
+    if (force || needsBraceExpansion(group.alts, group.hasNested, group.hasMeta, pattern.slice(group.close + 1))) {
+      const expanded: string[] = [];
+      for (const alt of group.alts) {
+        const sub = expandGlobBraces(alt, true);
+        if (sub === null || expanded.length + sub.length > MAX_GLOB_EXPANSIONS) {
+          return null;
+        }
+        expanded.push(...sub);
+      }
+      parts.push(expanded);
+    } else {
+      parts.push([pattern.slice(i, group.close + 1)]);
+    }
+    i = group.close;
+  }
+  if (literal !== '') {
+    parts.push([literal]);
+  }
+  let acc = [''];
+  for (const choices of parts) {
+    if (acc.length * choices.length > MAX_GLOB_EXPANSIONS) {
+      return null;
+    }
+    acc = acc.flatMap((prefix) => choices.map((choice) => prefix + choice));
+  }
+  return acc;
+}
+
+/** Rewrites POSIX `[!...]` glob negation to JS RegExp `[^/...]`, preserving `[!]` as literal `!`. */
+function rewriteNegatedClasses(pattern: string): string {
+  if (!pattern.includes('[!')) {
+    return pattern;
+  }
+  let out = '';
+  for (let i = 0; i < pattern.length; i++) {
+    if (pattern[i] !== '[') {
+      out += pattern[i]!;
+      continue;
+    }
+    const close = pattern.indexOf(']', i + 1);
+    if (close === -1) {
+      out += pattern.slice(i);
+      break;
+    }
+    const content = pattern.slice(i + 1, close);
+    out += content.length > 1 && content.startsWith('!') ? `[^/${content.slice(1)}]` : pattern.slice(i, close + 1);
+    i = close;
+  }
+  return out;
 }
