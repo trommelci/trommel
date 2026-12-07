@@ -538,8 +538,8 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
 function addLoaded(b: MapBuilder, input: StaticInput, resolver: Resolver, lockfile: LockfileState, loaded: ReadonlySet<string>): void {
   const queue = [...loaded].sort(compareStrings);
   const queued = new Set(queue);
-  for (let k = 0; k < queue.length; k++) {
-    const path = queue[k]!;
+  for (const path of queue) {
+    // A for-of over an array visits what is pushed during it, so what a stylesheet loads is followed.
     const kind = isModule(path) ? null : loadedKind(path); // a module is lexed, or a declaration, which never runs
     if (kind === null || kind === 'data') {
       continue;

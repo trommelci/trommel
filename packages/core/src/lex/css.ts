@@ -262,8 +262,8 @@ class Tokenizer {
   }
 }
 
-const isPunct = (token: Token | undefined, ch: string): boolean => token !== undefined && token.t === 'punct' && token.ch === ch;
-const isIdent = (token: Token | undefined, text: string): boolean => token !== undefined && token.t === 'ident' && token.text === text;
+const isPunct = (token: Token | undefined, ch: string): boolean => token?.t === 'punct' && token.ch === ch;
+const isIdent = (token: Token | undefined, text: string): boolean => token?.t === 'ident' && token.text === text;
 
 /** The specifier a token gives: a string's or a `url()`'s value; null for any other token. */
 function specifierOf(token: Token | undefined): string | null {
