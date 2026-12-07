@@ -85,7 +85,9 @@ function installedNames(map: TrommelMap): Set<string> {
 }
 
 /** The root package.json's name, or null. Trommel's resolver claims it as a workspace at the root
- * whether or not an install links it, so it can be shadowed like any member's (M6, probe 6). */
+ * whether or not an install links it, so it can be shadowed like any member's (M6, probe 6). Since
+ * DECISIONS 46 every bare import of such a name also has the edge of the lockfile's lookup, so the
+ * count says where a review looks, not where the map has a gap. */
 function rootName(tree: Vfs): string | null {
   let json: unknown;
   try {

@@ -6,6 +6,7 @@
 - **The check:** 386 files, 0 unparsed, 795 sites, 3,151 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-11-24. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:** Runner aliases now lists all seven Deno import maps, not six, and Known-gap patterns says which 21 files the JSX count covers. An outside review of the six first passes found the second error; the first turned up while it was checked at the pin. Each claim that something is absent now names the command that found nothing. This review was written before that rule bound the six; every claim held when re-run.
+- **Corrected on 2026-12-07:** Finding 2 is fixed (DECISIONS 46, engine `trommel-static-6`): every bare import of `hono` also has the edge of the lockfile's lookup. The 34 importers in `adapters/*` gain an edge to their own link lookup, and the root's scope gains one to the name node `p:pnpm:hono@*`, which depends on `hono@4.13.9`. The engine and map counts in this header are still the first pass's: with the fix the map has 2,162 nodes and 5,014 edges (4,853 static).
 - **How:** every source was read at the pin with `git -C .trommel/golden/honojs__hono show 75ff8e3:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config
@@ -227,7 +228,7 @@ The five counts of spec §6, from `summary.json`'s `patterns`:
 | `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: no `package.json` has a `file:` dependency (`git grep -n '"file:' 75ff8e3 -- '*package.json'` finds nothing). |
 | `createRequireSites` | 2 | `build/declaration-emit.test.ts:9` and `build/jsx-types.test.ts:6`, both `createRequire(import.meta.url).resolve('typescript/bin/tsc')`. Since DECISIONS 41 each is a `require-resolve` record, and both tests have an edge to `p:npm:node_modules/typescript` (locked at `typescript@6.0.3`). The coarse rule makes neither uncertain: each names `createRequire` only in its import and in that chained call. Finding 3. |
 | `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: hono has no `import.meta.glob` (`git grep -n 'import\.meta\.glob' 75ff8e3` finds nothing). |
-| `shadowedWorkspaces` | 1 | `hono`: the root package and a workspace member, also installed as `hono@4.13.9`. No import on this pin goes through that copy. Finding 2. |
+| `shadowedWorkspaces` | 1 | `hono`: the root package and a workspace member, also installed as `hono@4.13.9`. No import on this pin goes through that copy. Finding 2, fixed by DECISIONS 46. |
 
 Two more gaps on M1's fix list:
 - **`require` as a value** (`const r = require; r('./x')`, `foo(require)`), which gives no record and no uncertainty: **none on this pin.** `git grep -n -w require 75ff8e3` over every `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs` file gives 20 lines, none in a declaration file. Each is a call (`adapters/aws-lambda/test/mock.ts:15`, `require('stream')`), a method call (`src/jsx/context.ts:53`, `mainModule?.require?.('node:async_hooks')`, a builtin), a type or an object key (`src/jsx/context.ts:43`, `src/jsx/context-isolation.test.ts:146`, `vite.config.ts:168`), a comment or a string.
@@ -284,7 +285,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
   - So it can skip no hono test today. The oracle links every member repository-wide, so it could not show such a case as a disagreement anyway.
 - **Why unsafe in general:** a workspace name wins even where a nearer installed copy shadows it for the importer (HANDOFF §11). That is a wrong target.
 - **The planned fix:** §8.1, "A workspace package shadowed by a nearer installed copy".
-- **Status:** `open`.
+- **Status:** `fixed in 0ac8ac4` (DECISIONS 46, corrected 2026-12-07). Each bare import of `hono` keeps its edges to the root's files and also has the edge of `locate`'s answer, so a copy nearer than the link would be in the map.
 
 ### 3. `createRequire` not bound to `require` (M6, probe 7)
 
