@@ -604,6 +604,8 @@ describe('modelProblem', () => {
     ['an id that contains @*', 'foo@*'],
     ['an id that contains @* after a version', 'foo@1.0.0(bar@*)'],
     ['the id #env', '#env'],
+    // It would collide with the lockfile node (DECISIONS 45).
+    ['the id #lockfile', '#lockfile'],
   ])('refuses %s, and names it', (_title, id) => {
     expect(modelProblem(model([], [[id, {}]]))).toContain(JSON.stringify(id));
   });
