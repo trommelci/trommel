@@ -29,6 +29,7 @@ import { parseYarnClassicLockfile, type ClassicWorkspace } from '../lockfile/yar
 import { matchGlobs } from '../resolve/glob.ts';
 import { dirname, Resolver, type Hub, type Resolution, type Vfs } from '../resolve/resolver.ts';
 import { DECLARED, STATIC } from './graph.ts';
+import { loadedKind, stylesheetImports, unlexedCause } from './loaded.ts';
 
 /** The version of this in-memory model and of its canonical JSON. The file format has its own number (../smap/container.ts). */
 export const MAP_VERSION = 1;
@@ -192,7 +193,7 @@ export interface StaticInput {
   readonly index: TreeIndex;
   /** The same snapshot as `index`, for the resolver. */
   readonly vfs: Vfs;
-  /** Blob bytes of every file `isLexed` accepts. */
+  /** Blob bytes of every file `isLexed` or `isStylesheet` accepts. */
   readonly sources: ReadonlyMap<string, Uint8Array>;
   readonly tests: readonly string[];
   /** `inputs.global` patterns: every test depends on what they match. */
@@ -377,6 +378,7 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
       b.file(path);
     }
   }
+  const loaded = new Set<string>(); // what imports load, for addLoaded (DECISIONS 48)
   for (const path of files) {
     if (!isLexed(path)) {
       continue;
@@ -403,8 +405,12 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
         ...(record.base === undefined ? {} : { base: record.base }),
       });
       addResolution(b, from, path, record, resolution, lockfile);
+      if (record.kind !== 'url') {
+        resolution.targets.forEach((target) => loaded.add(target));
+      }
     }
   }
+  addLoaded(b, input, resolver, lockfile, loaded);
 
   const globalKey = input.global !== undefined && input.global.length > 0 ? b.glob('g:inputs.global', matchGlobs(files, input.global), input.global) : null;
   if (globalKey !== null) {
@@ -519,6 +525,46 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
   } else if (onlyPackage) {
     for (const name of names) {
       b.uncertain(path, `${where}: ${name}: there is no lockfile`);
+    }
+  }
+}
+
+/**
+ * The files that imports load and the engine does not lex (DECISIONS 48), once each. Data is a
+ * dependency by its bytes alone. A stylesheet is scanned, and what it loads is followed in turn. Any
+ * other file, or a symlink to one, may run code whose imports are unknown: it is uncertain, and
+ * every importer reaches its `u:` node.
+ */
+function addLoaded(b: MapBuilder, input: StaticInput, resolver: Resolver, lockfile: LockfileState, loaded: ReadonlySet<string>): void {
+  const queue = [...loaded].sort(compareStrings);
+  const queued = new Set(queue);
+  for (let k = 0; k < queue.length; k++) {
+    const path = queue[k]!;
+    const kind = isModule(path) ? null : loadedKind(path); // a module is lexed, or a declaration, which never runs
+    if (kind === null || kind === 'data') {
+      continue;
+    }
+    if (kind === 'code' || input.vfs.kind(path) !== 'file') {
+      b.uncertain(path, unlexedCause(path));
+      continue;
+    }
+    const bytes = input.sources.get(path);
+    if (bytes === undefined) {
+      throw new Error(`static graph: no source bytes for ${path}`);
+    }
+    const from = b.file(path);
+    for (const item of stylesheetImports(path, bytes, resolver, input.vfs)) {
+      if ('cause' in item) {
+        b.uncertain(path, item.cause);
+        continue;
+      }
+      addResolution(b, from, path, item.record, item.resolution, lockfile);
+      for (const target of item.loads ? item.resolution.targets : []) {
+        if (!queued.has(target)) {
+          queued.add(target);
+          queue.push(target);
+        }
+      }
     }
   }
 }

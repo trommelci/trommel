@@ -5,6 +5,7 @@ export { CatFileParser, type CatFileRecord } from './git/cat-file.ts';
 export { lsTree, readBlobs, readObjectFormat, repoRoot, type ObjectFormat } from './git/git.ts';
 export { LsTreeParser, objectTypeOf, parseLsTree, type LsTreeEntry, type ObjectType } from './git/ls-tree.ts';
 export { GitVfs } from './git/vfs.ts';
+export { isStylesheet, scanStylesheet, styleDialectOf, type StyleDialect, type StyleRecord, type StyleRuleKind, type StyleScan } from './lex/css.ts';
 export { dialectOf, lexImports, lexImportsFromBytes, type Dialect, type DiagnosticCode, type ImportKind, type ImportRecord, type LexDiagnostic, type LexResult } from './lex/ts.ts';
 export { DECLARED, DYNAMIC, forwardReach, forwardTree, Graph, GraphBuilder, reverseReach, STATIC, whyPath, type Reach } from './graph/graph.ts';
 export { globToRegExp, matchGlobs } from './resolve/glob.ts';
