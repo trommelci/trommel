@@ -137,7 +137,8 @@ describe('selectStatic', () => {
   it('selects importers of every copy of a package when a new copy is installed elsewhere', () => {
     const head = { ...BASE, 'package-lock.json': LOCK('sha512-1', { 'node_modules/x/node_modules/lodash': { version: '3', integrity: 'sha512-3' } }) };
     const selection = plan(BASE, head);
-    expect(selection.changed).toEqual(['p:npm:node_modules/lodash']);
+    // The new location also changes the lockfile node's list of locations (DECISIONS 45).
+    expect(selection.changed).toEqual(['p:npm:#lockfile', 'p:npm:node_modules/lodash']);
     expect(selected(selection)).toEqual(['test/c.test.ts']);
   });
 
@@ -145,11 +146,12 @@ describe('selectStatic', () => {
     const lock = (extra: Record<string, unknown>) =>
       LOCK('sha512-1', { 'node_modules/x': { version: '1', integrity: 'sha512-x', dependencies: { foo: '1' } }, 'node_modules/x/node_modules/foo': { version: '1', integrity: 'sha512-f' }, ...extra });
     const base = { ...BASE, 'package-lock.json': lock({}), 'src/d.ts': "import 'x';\n", 'test/d.test.ts': "import '../src/d';\n" };
-    // w is new and declares foo, which nothing installs at the root: head has a ⊥ node p:npm:node_modules/foo, and x's own copy of foo is not shadowed by it
+    // w is new and declares foo, which nothing installs at the root: head has a ⊥ node p:npm:node_modules/foo, and x's own copy of foo is not shadowed by it.
+    // w itself is a new install location, which any installed package may load undeclared: the lockfile node changes, and every test that reaches a package runs (DECISIONS 45).
     const head = { ...base, 'package-lock.json': lock({ 'node_modules/w': { version: '1', integrity: 'sha512-w', dependencies: { foo: '1' } } }) };
     const selection = plan(base, head);
-    expect(selection.changed).toEqual([]);
-    expect(selected(selection)).toEqual([]);
+    expect(selection.changed).toEqual(['p:npm:#lockfile']);
+    expect(selected(selection)).toEqual(['test/c.test.ts', 'test/d.test.ts']);
   });
 
   it('selects bare importers when the workspace packages change', () => {
@@ -322,7 +324,8 @@ describe('selectStatic', () => {
       const selection = plan(base, head, { ignore: ['**/*.md', 'scripts/**', 'node_modules/eslint'] });
       expect(selection.escalations).toEqual([]);
       expect(selection.ignored).toEqual(['README.md', 'node_modules/eslint', 'scripts/seed.ts']);
-      expect(selected(selection)).toEqual([]);
+      // c reaches lodash, and through the lockfile node the eslint bump: ignore exempts escalations only (DECISIONS 45).
+      expect(selected(selection)).toEqual(['test/c.test.ts']);
     });
 
     it('does not escalate a deleted test, which reaches itself in the map', () => {

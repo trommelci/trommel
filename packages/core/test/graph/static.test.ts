@@ -149,8 +149,20 @@ describe('buildStaticMap', () => {
   it('maps a bare import to its lockfile location and packages to their dependencies', () => {
     expect(edgesFrom(map, 'f:src/a.ts')['p:npm:node_modules/lodash']).toBe(STATIC);
     expect(map.nodes['p:npm:node_modules/lodash']).toBe('sha512-L');
-    expect(edgesFrom(map, 'p:npm:node_modules/lodash')).toEqual({ 'p:npm:node_modules/dep': STATIC, 'p:npm:node_modules/gone': STATIC });
+    expect(edgesFrom(map, 'p:npm:node_modules/lodash')).toEqual({ 'p:npm:#lockfile': STATIC, 'p:npm:node_modules/dep': STATIC, 'p:npm:node_modules/gone': STATIC });
     expect(map.nodes['p:npm:node_modules/gone']).toBeNull();
+  });
+
+  it('maps the lockfile node, which every install location depends on and which reaches every one (DECISIONS 45)', () => {
+    const locations = Object.keys(map.nodes).filter((key) => key.startsWith('p:npm:node_modules/') && map.nodes[key] !== null);
+    expect(locations.length).toBeGreaterThan(1);
+    expect(Object.keys(edgesFrom(map, 'p:npm:#lockfile')).sort()).toEqual(locations.sort());
+    for (const location of locations) {
+      expect(edgesFrom(map, location)['p:npm:#lockfile'], location).toBe(STATIC);
+    }
+    // Its ⊥ nodes load nothing: no edge to them, and none from them.
+    expect(edgesFrom(map, 'p:npm:#lockfile')['p:npm:node_modules/gone']).toBeUndefined();
+    expect(map.edges['p:npm:node_modules/gone']).toBeUndefined();
   });
 
   it('makes each test depend on the global inputs, as DECLARED edges', () => {

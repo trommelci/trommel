@@ -35,24 +35,24 @@ const pins = (bytes: Uint8Array) => {
 
 // Vector 2: the golden repository of ../graph/golden-fixture.ts.
 const VECTOR_2 = {
-  engine: 'trommel-static-5',
+  engine: 'trommel-static-6',
   format: 0,
-  length: 3886,
-  sha256: 'eb55520449cf09edf56ff53126548348d54aed9c5b962564d136919f1cd7a40f',
+  length: 3943,
+  sha256: 'cd7fc635c8bac0de51d12cd4a07bb432f79bd715d885af6c4ce948a82a0ec6d8',
   snapshot: '363d585752cce5e318523488e4434ae399c9cbdee216a39349b6e78e89e8f9e8',
-  static: '4c31a326da5185b9a7475dd170474a7d1bac385882d1db3c8db0c7d75d007417',
+  static: 'bfa62c8ce67de97a0b88526329fe674f9e8316df3796c1e68e58dfca4861fae4',
 } as const;
 /** The SHA-256 of the same map as canonical JSON, as ../graph/golden.test.ts pins it. */
-const VECTOR_2_JSON = '5fc1dc2cd44d57d0c437106b49336a18dd01c61efbd96356e3f75ac42fe666ba';
+const VECTOR_2_JSON = 'd18092d63b0f5dd47e13ec3ac55620b37e5f2fc3237718df43906a2b79ec8a65';
 
 // Vector 3: a small SHA-256 repository, so 32-byte object ids are pinned too.
 const VECTOR_3 = {
-  engine: 'trommel-static-5',
+  engine: 'trommel-static-6',
   format: 0,
   length: 1045,
-  sha256: '8244b9ed62890979950829c21bda492d0f3fa88d8203612d57a79b1c1e9ab1d1',
+  sha256: '46237632047e1dc8bb0596cbc5f4ee549ac09a0795f4e8e895c8127e3d46df02',
   snapshot: '4e9391e83c4e4ba4d151a800b46f43cc6989320fa83444abbff0ac3ea1219c34',
-  static: 'b1e120a55f2542ea7fb224a9e5dc57e0c134df3455de7350de21764888b166de',
+  static: '3df708bf70e2586b613250d6c5a5f68804f8682e4638cfc119dd3960c7e6d565',
 } as const;
 
 const FACE = '\u{1F600}';
