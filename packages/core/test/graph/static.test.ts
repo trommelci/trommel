@@ -589,3 +589,34 @@ describe('require used as a value end-to-end (HANDOFF §8 item 6)', () => {
     expect(map.uncertain['u:src/safe.ts']).toBeUndefined();
   });
 });
+
+describe('regex state after postfix !, }, and ASI end-to-end (F8, D8)', () => {
+  it('links dependencies across postfix ! and marks ambiguous } / ASI slashes uncertain', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'packages/secret/package.json': '{"name":"secret-pkg","main":"./index.ts"}',
+        'packages/secret/index.ts': 'export const s = 1;\n',
+        'src/secret.ts': 'export const s = 1;\n',
+        'src/brace.ts': 'export const s = 1;\n',
+        'src/asi.ts': 'export const s = 1;\n',
+        'src/tick.ts': 'export const s = 1;\n',
+        'test/bang.test.ts':
+          'const a: number | null = 10;\nconst ratio = a! / 2; const mod = require("../src/secret.ts"); // ok\nconst p = a! / 2; const pkg = require("secret-pkg"); // ok\nconsole.log(ratio, mod, p, pkg);\n',
+        'test/brace-bare.test.js': 'const c = {} / 2; const mod = require("secret-pkg"); // ok\nconsole.log(c, mod);\n',
+        'test/asi.test.ts':
+          'type Str = string\n/"/.test("x"); const mod = require("../src/asi.ts"); /"/.test("y")\nconsole.log(mod);\n',
+        'test/tick.test.ts':
+          "type T = string\n/`/.test('a')\nimport { s } from '../src/tick.ts'\nconst t = /`/\nconsole.log(s, t);\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:test/bang.test.ts')['f:src/secret.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/bang.test.ts')['f:packages/secret/index.ts']).toBe(STATIC);
+    expect(map.uncertain['u:test/bang.test.ts']).toBeUndefined();
+    expect(map.uncertain['u:test/brace-bare.test.js']).toEqual(['line 1: lexer ambiguous-slash']);
+    expect(edgesFrom(map, 'f:test/asi.test.ts')['f:src/asi.ts']).toBe(STATIC);
+    expect(map.uncertain['u:test/asi.test.ts']).toEqual(['line 2: lexer ambiguous-slash']);
+    expect(edgesFrom(map, 'f:test/tick.test.ts')['f:src/tick.ts']).toBe(STATIC);
+    expect(map.uncertain['u:test/tick.test.ts']).toEqual(['line 2: lexer ambiguous-slash']);
+  });
+});
