@@ -152,7 +152,7 @@ tools/golden/
 ### 7.1 Trees and the golden commit
 
 - **Fetching** (`fetch`): for each pin, a fresh repository under `.trommel/golden/` (ignored by git, as `.trommel/` already is), with an empty work tree, so `repoRoot` works as it does in the clones. Then `git fetch --depth 1 --no-tags <source> <commit>`, where the source is the GitHub URL in CI and `--from <dir>`, a directory of local clones, on a developer's machine, with no network. The tool then checks that the commit's tree is the pinned tree. Git has already checked every object against its id.
-- **The golden commit:** the pinned tree plus `trommel.config.json` at its root, made with `git hash-object -w`, `git mktree` and `git commit-tree` in the fetched repository, never in a clone, with a fixed author, committer and date, so that its id is the same everywhere. A pinned tree that already has a `trommel.config.json` is refused; none of the six has one.
+- **The golden commit:** the pinned tree plus `trommel.config.json` at its root, made with `git hash-object -w`, `git mktree` and `git commit-tree` in the fetched repository, never in a clone, with a fixed author, committer, date and commit encoding, and with none of the caller's `GIT_` variables, so that its id is the same everywhere. A pinned tree that already has a `trommel.config.json` is refused; none of the six has one.
 - **The map:** `trommel graph --rev <golden commit>` through the CLI's `run`, as `bench/lockfile-corpus.ts` does: once to stdout for the canonical JSON, and once with `--out` for the SMAP file.
 
 ### 7.2 What it compares

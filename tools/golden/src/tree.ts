@@ -28,9 +28,18 @@ interface Run {
   readonly env?: Record<string, string>;
 }
 
+/**
+ * `env` without its `GIT_` variables, matched in any case because Windows names are. They choose the
+ * repository, the object store and extra config (a hook exports GIT_DIR, GIT_CONFIG_COUNT adds keys),
+ * so they would decide where git reads and writes and what it makes.
+ */
+export function withoutGitVariables(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !/^GIT_/i.test(name)));
+}
+
 function git(args: string[], { cwd, input, env }: Run): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = execFile('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, ...env } }, (error, stdout, stderr) => {
+    const child = execFile('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...withoutGitVariables(process.env), ...env } }, (error, stdout, stderr) => {
       if (error !== null) {
         reject(new Error(`git ${args.join(' ')} failed: ${stderr.trim() || error.message}`));
       } else {
@@ -113,6 +122,8 @@ export async function goldenCommit(repoDir: string, pin: Pin, config: Uint8Array
     env[`GIT_${role}_EMAIL`] = 'golden@trommel.invalid';
     env[`GIT_${role}_DATE`] = '2026-11-21T00:00:00Z';
   }
-  const commit = (await git(['commit-tree', tree, '-m', 'golden'], { cwd, env })).trim();
+  // The user's config files still apply, and a non-UTF-8 i18n.commitEncoding would add an `encoding`
+  // header to the commit, so the encoding is pinned.
+  const commit = (await git(['-c', 'i18n.commitEncoding=UTF-8', 'commit-tree', tree, '-m', 'golden'], { cwd, env })).trim();
   return { commit, tree, configBlob };
 }
