@@ -567,3 +567,25 @@ describe('triage B1 + F3c + X2 call forms end-to-end', () => {
     expect(map.uncertain['u:test/pkg-paths.test.js']).toBeUndefined();
   });
 });
+
+describe('require used as a value end-to-end (HANDOFF §8 item 6)', () => {
+  it('marks files with require value uses uncertain and keeps non-value uses certain', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"app"}',
+        'src/yarn-shim.cjs':
+          'var Ie=(t=>typeof require<"u"?require:t)(function(t){if(typeof require<"u")return require.apply(this,arguments);});\nconst x = eval("require");\n',
+        'src/preprocessors.ts': 'export const scss = (source: string, load = require) => load("sass");\n',
+        'src/value-calls.js': 'const r = require;\nfoo(require);\nrequire.call(null, "./x");\n',
+        'src/safe.ts':
+          'const o = { require: 1 };\nif (typeof require < "u") {}\nconst { require: r } = o;\nenum E { allow, require }\ntype require = number;\nvar a: require = 42;\nif (require.main === module) {}\n',
+      }),
+    );
+    expect(map.uncertain['u:src/yarn-shim.cjs']).toBeDefined();
+    expect(map.uncertain['u:src/preprocessors.ts']).toEqual([
+      'line 1: a require import with a non-literal specifier is unresolved (non-literal)',
+    ]);
+    expect(map.uncertain['u:src/value-calls.js']).toHaveLength(3);
+    expect(map.uncertain['u:src/safe.ts']).toBeUndefined();
+  });
+});
