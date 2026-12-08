@@ -916,3 +916,56 @@ describe('import.meta.glob dialect in static maps', () => {
     expect(map.uncertain['u:src/a.ts']).toBeDefined();
   });
 });
+
+describe('cross-lane integrations (A1 + A4 + A5 + A6 + A7)', () => {
+  it('A4+A5: follows symlinked package.json object browser overrides and symlinked tsconfig ${configDir}', () => {
+    const map = build(
+      fakeRepo({
+        'shared/browser-pkg.json': '{"name":"@acme/app","browser":{"./src/util.ts":"./src/util-browser.ts","ext-mod":"./src/ext-shim.ts"}}\n',
+        'tsconfig.base.json': '{"compilerOptions":{"paths":{"@local/*":["${configDir}/src/*"]}}}\n',
+        'packages/app/package.json': { mode: '120000', content: '../../shared/browser-pkg.json' },
+        'packages/app/tsconfig.json': { mode: '120000', content: '../../tsconfig.base.json' },
+        'packages/app/src/util.ts': 'export const side = "node";\n',
+        'packages/app/src/util-browser.ts': 'export const side = "browser";\n',
+        'packages/app/src/ext-shim.ts': 'export const ext = 1;\n',
+        'packages/app/src/local.ts': 'export const local = 2;\n',
+        'packages/app/test/app.test.ts': "import '../src/util.ts';\nimport 'ext-mod';\nimport '@local/local';\n",
+      }),
+    );
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['r:packages/app/src/util.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/util.ts')['f:packages/app/src/util-browser.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/util.ts')['f:packages/app/package.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/util.ts')['f:shared/browser-pkg.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['r:packages/app/src/ext-shim.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/ext-shim.ts')['f:packages/app/src/ext-shim.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/ext-shim.ts')['f:shared/browser-pkg.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['r:packages/app/src/local']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/local')['f:packages/app/src/local.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'c:packages/app/test')['f:packages/app/package.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'c:packages/app/test')['f:shared/browser-pkg.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'c:packages/app/test')['f:packages/app/tsconfig.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'c:packages/app/test')['f:tsconfig.base.json']).toBe(STATIC);
+  });
+
+  it('A1+A6+A7: combines caseSensitive: false with leading-slash base, [!...] negation, and collision-free glob keys', () => {
+    const map = build(
+      fakeRepo({
+        'packages/app/package.json': '{"name":"@acme/app","type":"module"}\n',
+        'packages/app/src/Plugins/A.TS': 'export const x = 1;\n',
+        'packages/app/src/Plugins/C.ts': 'export const x = 2;\n',
+        'packages/app/src/Plugins/D.TS': 'export const x = 3;\n',
+        'packages/app/src/Plugins/e.ts': 'export const x = 4;\n',
+        'packages/app/test/glob.test.ts':
+          "export const mods = import.meta.glob('./[!a-c].ts', { base: '/SRC/Plugins', caseSensitive: false, eager: true });\n",
+      }),
+    );
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/D.TS']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/e.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/A.TS']).toBeUndefined();
+    expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/C.ts']).toBeUndefined();
+    const expectedKey = globNode(['packages/app/[sS][rR][cC]/[pP][lL][uU][gG][iI][nN][sS]/[^/a-cA-C].[tT][sS]']);
+    expect(map.globs[expectedKey]).toBeDefined();
+  });
+});
