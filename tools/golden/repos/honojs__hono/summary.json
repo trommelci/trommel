@@ -37,12 +37,12 @@
     "testsReachingUncertain": 24,
     "uncertainFiles": 72
   },
-  "engine": "trommel-static-4",
+  "engine": "trommel-static-5",
   "goldenTree": "3470e395d0f048073645b100ebc5c0d262869239",
   "map": {
-    "jsonSha256": "3cafd987ded2140de38bbf6ecae5046baefa7fc0e36f8e17f6cbdc64ceda9155",
-    "smapLength": 125132,
-    "smapSha256": "f99eb3a47baa29adc4cedbc6250231c158dbc19eb3f9ed1331c7319507c827d7"
+    "jsonSha256": "ecd99e27b12d0cebb0a856a06035913ca17e06d6fce331f8f51916aee844fe0c",
+    "smapLength": 125325,
+    "smapSha256": "f5d6a268534ec4b87f3bf443e65d7128feb0924f1e259ec54115b0e90286cef2"
   },
   "patterns": {
     "createRequireSites": 2,
@@ -169,6 +169,11 @@
       1
     ],
     [
+      "f:benchmarks/fetch/bench.mts",
+      "g:glob:d090e8a6c94f86b9646229a18fec95aa793bab78e7976b0733fd7d0e6c440012",
+      1
+    ],
+    [
       "f:benchmarks/jsx/src/benchmark.ts",
       "p:npm:node_modules/node-html-parser",
       1
@@ -246,6 +251,11 @@
     [
       "f:build/declaration-emit.test.ts",
       "f:src/jsx/dom/server.ts",
+      1
+    ],
+    [
+      "f:build/declaration-emit.test.ts",
+      "g:glob:e01c54acc7332e20ea10cf20b7c0b0a88a9beec2ef30e3b2d96b29510c9b9f83",
       1
     ],
     [
@@ -339,11 +349,6 @@
       1
     ],
     [
-      "f:src/jsx/index.test.tsx",
-      "g:inputs.global",
-      4
-    ],
-    [
       "f:src/jsx/intrinsic-element/components.test.tsx",
       "g:inputs.global",
       4
@@ -377,11 +382,6 @@
       "f:src/middleware/logger/index.test.ts",
       "r:src/hono",
       1
-    ],
-    [
-      "f:src/middleware/method-override/index.test.ts",
-      "g:inputs.global",
-      4
     ],
     [
       "f:src/middleware/request-id/index.test.ts",

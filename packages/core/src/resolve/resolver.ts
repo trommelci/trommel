@@ -13,6 +13,9 @@
 // that governs files in that directory. Each hub is worked out once and shared by every importer,
 // so the map gives an import one edge to its hub instead of one edge per probe. A Resolution still
 // lists everything it recorded; `hubs` and `direct` say how that splits.
+import { createHash } from 'node:crypto';
+
+import { canonicalJson } from '../canonical-json.ts';
 import type { ImportKind } from '../lex/ts.ts';
 import { escapeGlob, globToRegExp, matchGlobs } from './glob.ts';
 import { parseJsonc } from './jsonc.ts';
@@ -87,6 +90,8 @@ export interface Resolution {
   readonly globs: readonly GlobEvidence[];
   /** The npm package a bare specifier may load from node_modules (a `p:` node). */
   readonly packageName?: string;
+  /** Every npm package the specifier may load from node_modules (e.g. multi-target `imports`), sorted. */
+  readonly packageNames?: readonly string[];
   /** Why the import is unresolved. */
   readonly reason?: string;
   /** Inputs the resolver could not read (an unparseable config): the result may be incomplete. */
@@ -150,7 +155,7 @@ class Evidence {
   /** Hubs merged into the sets above, and what they put there. */
   readonly hubs = new Set<string>();
   readonly fromHubs = { targets: new Set<string>(), absent: new Set<string>(), dirs: new Set<string>(), configs: new Set<string>() };
-  packageName: string | undefined;
+  readonly packageNames = new Set<string>();
   reason: string | undefined;
   uncertain = false;
 
@@ -184,11 +189,17 @@ class Evidence {
   }
 }
 
+interface PathSubstitution {
+  /** Fixed base (`leafDir` for `${configDir}` entries), or null to use the tsconfig's `pathsBase`. */
+  readonly base: string | null;
+  readonly target: string;
+}
+
 interface Tsconfig {
   readonly files: readonly string[];
   readonly absent: readonly string[];
   readonly baseUrl: string | null;
-  readonly paths: Readonly<Record<string, readonly string[]>> | null;
+  readonly paths: Readonly<Record<string, readonly PathSubstitution[]>> | null;
   readonly pathsBase: string;
   readonly uncertain: boolean;
 }
@@ -260,9 +271,9 @@ export class Resolver {
         this.resolveRelative(root, `.${path}`, ev);
       }
     } else if (path.startsWith('#')) {
-      this.resolveImportsField(from, path, ev);
+      this.resolveImportsField(from, path, kind, ev);
     } else {
-      this.resolveBare(from, path, ev);
+      this.resolveBare(from, path, kind, ev);
     }
     if (kind === 'mock' || kind === 'actual') {
       this.mockCandidates(ev);
@@ -331,8 +342,8 @@ export class Resolver {
     }
     for (let at = dir; ; at = dirname(at)) {
       const packageJson = joinPath(at, 'package.json')!;
-      if (this.vfs.kind(packageJson) === 'file') {
-        ev.configs.add(packageJson);
+      if (this.isFileOrSymlink(packageJson)) {
+        this.followConfig(packageJson, ev);
         break;
       }
       ev.absent.add(packageJson);
@@ -371,7 +382,7 @@ export class Resolver {
   /** The directory of the nearest package.json above `path` ('' when only the root has one, or none). */
   ownerDir(path: string): string {
     for (let dir = dirname(path); ; dir = dirname(dir)) {
-      if (this.vfs.kind(joinPath(dir, 'package.json')!) === 'file' || dir === '') {
+      if (this.isFileOrSymlink(joinPath(dir, 'package.json')!) || dir === '') {
         return dir;
       }
     }
@@ -394,7 +405,12 @@ export class Resolver {
 
   /** The probes of `r:<path>`. They depend on the path alone, never on who imports it. */
   private probePath(path: string, ev: Evidence): void {
+    this.probePathWithBrowser(path, ev, new Set([path]), true);
+  }
+
+  private probePathWithBrowser(path: string, ev: Evidence, seenBrowser: Set<string>, checkPackageDir: boolean): void {
     const kind = this.probe(path, ev);
+    this.browserOverrideForPath(path, kind, ev, seenBrowser);
     if (kind === 'file' || kind === 'symlink') {
       return; // every runner tries the exact path first
     }
@@ -407,18 +423,86 @@ export class Resolver {
       this.probe(path + extension, ev);
     }
     if (kind === 'dir') {
-      if (this.packageJson(path, ev) !== null) {
+      if (checkPackageDir && this.packageJson(path, ev) !== null) {
         this.resolvePackage(path, '.', ev);
       }
       for (const extension of EXTENSIONS) {
-        this.probe(`${path}/index${extension}`, ev);
+        this.probe(joinPath(path, `index${extension}`)!, ev);
       }
     } else {
       ev.dirs.add(path); // it may yet become a directory with an index file
     }
   }
 
-  private resolveBare(from: string, specifier: string, ev: Evidence): void {
+  /**
+   * Object `browser` remaps inside `path`'s owning package (e.g. `./src/util.ts` -> `./src/util-browser.ts`).
+   * Reads `package.json` silently first so non-browser packages keep exact-file hubs and unchanged configs.
+   */
+  private browserOverrideForPath(path: string, kind: EntryKind | null, ev: Evidence, seenBrowser: Set<string>): void {
+    if (path === '') {
+      return;
+    }
+    const pkgDir = this.ownerDir(path);
+    const pkgJsonPath = joinPath(pkgDir, 'package.json')!;
+    const pkgJson = this.readPackageJson(pkgJsonPath);
+    if (pkgJson === undefined || pkgJson === null || !isRecord(pkgJson['browser'])) {
+      return;
+    }
+    this.packageJson(pkgDir, ev);
+    const candidates = this.browserPathCandidates(path, kind);
+    this.applyBrowserMappings(pkgDir, pkgJson['browser'], candidates, ev, seenBrowser);
+  }
+
+  private browserPathCandidates(path: string, kind: EntryKind | null): Set<string> {
+    const candidates = new Set<string>([path]);
+    const dot = path.lastIndexOf('.');
+    const ext = dot > path.lastIndexOf('/') ? path.slice(dot) : '';
+    if (ext !== '') {
+      candidates.add(path.slice(0, dot));
+    }
+    for (const source of TS_SOURCE_FOR[ext] ?? []) {
+      candidates.add(path.slice(0, dot) + source);
+    }
+    for (const extension of EXTENSIONS) {
+      candidates.add(path + extension);
+    }
+    if (kind === 'dir') {
+      candidates.add(`${path}/index`);
+      for (const extension of EXTENSIONS) {
+        candidates.add(`${path}/index${extension}`);
+      }
+    }
+    return candidates;
+  }
+
+  private applyBrowserMappings(
+    pkgDir: string,
+    browser: Record<string, unknown>,
+    candidates: ReadonlySet<string>,
+    ev: Evidence,
+    seenBrowser: Set<string>,
+  ): void {
+    for (const [key, value] of Object.entries(browser)) {
+      if (!key.startsWith('./') && !key.startsWith('../') && key !== '.') {
+        continue;
+      }
+      const keyPath = joinPath(pkgDir, key);
+      if (keyPath === null || !candidates.has(keyPath) || typeof value !== 'string') {
+        continue;
+      }
+      if (!value.startsWith('./') && !value.startsWith('../') && !value.startsWith('/') && value !== '.') {
+        continue;
+      }
+      const targetPath = joinPath(pkgDir, value);
+      if (targetPath === null || targetPath === pkgDir || seenBrowser.has(targetPath)) {
+        continue;
+      }
+      seenBrowser.add(targetPath);
+      this.probePathWithBrowser(targetPath, ev, seenBrowser, this.hubCache.get(`r:${targetPath}`) !== null);
+    }
+  }
+
+  private resolveBare(from: string, specifier: string, kind: ImportKind, ev: Evidence, seenBare = new Set([specifier])): void {
     const match = /^((?:@[^/]+\/)?[^/]+)(\/.*)?$/.exec(specifier);
     if (match === null || match[1]!.startsWith('.')) {
       ev.note('invalid package name');
@@ -430,6 +514,28 @@ export class Resolver {
     const tsconfig = this.tsconfigFor(dirname(from), ev);
     if (tsconfig !== null) {
       this.applyTsconfig(tsconfig, specifier, ev);
+    }
+
+    const ownerDir = this.ownerDir(from);
+    const ownJson = this.readPackageJson(joinPath(ownerDir, 'package.json')!);
+    if (ownJson !== undefined && ownJson !== null && isRecord(ownJson['browser'])) {
+      this.packageJson(this.owner(from, ev), ev);
+      const browser = ownJson['browser'];
+      for (const candidate of new Set([specifier, name])) {
+        const value = browser[candidate];
+        if (typeof value !== 'string') {
+          continue;
+        }
+        if (value.startsWith('./') || value.startsWith('../') || value.startsWith('/') || value === '.') {
+          const targetPath = joinPath(ownerDir, value);
+          if (targetPath !== null && targetPath !== ownerDir) {
+            this.resolvePath(targetPath, ev);
+          }
+        } else if (!seenBare.has(value)) {
+          seenBare.add(value);
+          this.resolveBare(from, value, kind, ev, seenBare);
+        }
+      }
     }
 
     const workspaces = this.workspaces();
@@ -447,14 +553,17 @@ export class Resolver {
     if (dir !== undefined) {
       this.packageJson(dir, ev);
       this.resolvePackage(dir, subpath, ev);
+      if (kind === 'mock' || kind === 'actual') {
+        this.rootMocks(name, from, ev);
+      }
       return;
     }
-    ev.packageName = name;
+    ev.packageNames.add(name);
     this.rootMocks(name, from, ev);
   }
 
   /** `#name` from the nearest package.json's `imports`; targets may themselves be packages. */
-  private resolveImportsField(from: string, specifier: string, ev: Evidence): void {
+  private resolveImportsField(from: string, specifier: string, kind: ImportKind, ev: Evidence): void {
     const dir = this.owner(from, ev);
     const json = this.packageJson(dir, ev);
     const targets = json === null ? null : exportsTargets(json['imports'], specifier, true);
@@ -471,7 +580,7 @@ export class Resolver {
           this.probe(path, ev);
         }
       } else {
-        this.resolveBare(from, target, ev);
+        this.resolveBare(from, target, kind, ev);
       }
     }
   }
@@ -482,11 +591,17 @@ export class Resolver {
     if (json === null) {
       return;
     }
+    const browser = isRecord(json['browser']) ? json['browser'] : null;
     if (json['exports'] !== undefined) {
       const targets = exportsTargets(json['exports'], subpath);
       if (targets === null || targets.length === 0) {
         ev.note('not exported');
         return;
+      }
+      const browserCandidates = new Set<string>();
+      const subPath = joinPath(dir, subpath);
+      if (subPath !== null) {
+        browserCandidates.add(subPath);
       }
       for (const target of targets) {
         const path = joinPath(dir, target);
@@ -494,7 +609,15 @@ export class Resolver {
           ev.note('outside repository');
         } else {
           this.probe(path, ev);
+          if (browser !== null) {
+            for (const candidate of this.browserPathCandidates(path, null)) {
+              browserCandidates.add(candidate);
+            }
+          }
         }
+      }
+      if (browser !== null) {
+        this.applyBrowserMappings(dir, browser, browserCandidates, ev, new Set(browserCandidates));
       }
       return;
     }
@@ -512,6 +635,9 @@ export class Resolver {
       }
     }
     this.resolvePath(joinPath(dir, 'index')!, ev);
+    if (browser !== null) {
+      this.applyBrowserMappings(dir, browser, new Set([dir]), ev, new Set([dir]));
+    }
   }
 
   private applyTsconfig(tsconfig: Tsconfig, specifier: string, ev: Evidence): void {
@@ -538,8 +664,9 @@ export class Resolver {
         }
       }
       if (best !== null) {
-        for (const substitution of tsconfig.paths[best]!) {
-          const path = joinPath(tsconfig.pathsBase, substitution.replace('*', star));
+        for (const sub of tsconfig.paths[best]!) {
+          const base = sub.base ?? tsconfig.pathsBase;
+          const path = joinPath(base, sub.target.replace('*', star));
           if (path !== null) {
             this.resolvePath(path, ev);
           }
@@ -573,8 +700,8 @@ export class Resolver {
     }
     const path = joinPath(dir, 'tsconfig.json')!;
     let found: Tsconfig;
-    if (this.vfs.kind(path) === 'file') {
-      found = this.loadTsconfig(path, new Set());
+    if (this.isFileOrSymlink(path)) {
+      found = this.loadTsconfig(path, new Set(), dir);
     } else if (dir === '') {
       found = { files: [], absent: [path], baseUrl: null, paths: null, pathsBase: '', uncertain: false };
     } else {
@@ -585,21 +712,32 @@ export class Resolver {
     return found;
   }
 
-  private loadTsconfig(path: string, seen: Set<string>): Tsconfig {
+  private loadTsconfig(path: string, seen: Set<string>, leafDir: string): Tsconfig {
     const dir = dirname(path);
-    const files = [path];
-    const absent: string[] = [];
-    let uncertain = false;
+    const followed = this.followFile(path);
+    const files = [...followed.files];
+    const absent = [...followed.absent];
+    let uncertain = followed.target === null;
+    if (followed.target !== null && seen.has(followed.target)) {
+      return { files, absent, baseUrl: null, paths: null, pathsBase: dir, uncertain: true };
+    }
     let json: Record<string, unknown> = {};
-    try {
-      const parsed = parseJsonc(this.vfs.read(path) ?? '');
-      json = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
-    } catch {
-      uncertain = true;
+    if (followed.target !== null) {
+      try {
+        const parsed = parseJsonc(this.vfs.read(followed.target) ?? '');
+        json = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+      } catch {
+        uncertain = true;
+      }
     }
     let baseUrl: string | null = null;
-    let paths: Record<string, readonly string[]> | null = null;
+    let paths: Record<string, readonly PathSubstitution[]> | null = null;
     let pathsBase = dir;
+    const nextSeen = new Set(seen);
+    nextSeen.add(path);
+    if (followed.target !== null) {
+      nextSeen.add(followed.target);
+    }
     const bases = json['extends'] === undefined ? [] : Array.isArray(json['extends']) ? json['extends'] : [json['extends']];
     for (const base of bases) {
       if (typeof base !== 'string') {
@@ -611,18 +749,18 @@ export class Resolver {
         continue;
       }
       let target = joinPath(dir, base);
-      if (target !== null && this.vfs.kind(target) !== 'file' && !target.endsWith('.json')) {
+      if (target !== null && !this.isFileOrSymlink(target) && !target.endsWith('.json')) {
         absent.push(target);
         target = `${target}.json`;
       }
-      if (target === null || seen.has(target) || this.vfs.kind(target) !== 'file') {
-        if (target !== null && !seen.has(target)) {
+      if (target === null || nextSeen.has(target) || !this.isFileOrSymlink(target)) {
+        if (target !== null && !nextSeen.has(target)) {
           absent.push(target);
         }
         uncertain = true;
         continue;
       }
-      const inherited = this.loadTsconfig(target, new Set([...seen, path]));
+      const inherited = this.loadTsconfig(target, nextSeen, leafDir);
       files.push(...inherited.files);
       absent.push(...inherited.absent);
       uncertain ||= inherited.uncertain;
@@ -636,13 +774,27 @@ export class Resolver {
     if (typeof options === 'object' && options !== null) {
       const own = options as Record<string, unknown>;
       if (typeof own['baseUrl'] === 'string') {
-        baseUrl = joinPath(dir, own['baseUrl']);
+        const rawBaseUrl = own['baseUrl'];
+        baseUrl =
+          rawBaseUrl === '${configDir}'
+            ? leafDir
+            : rawBaseUrl.startsWith('${configDir}/')
+              ? joinPath(leafDir, rawBaseUrl.slice('${configDir}/'.length))
+              : joinPath(dir, rawBaseUrl);
       }
       if (typeof own['paths'] === 'object' && own['paths'] !== null) {
         paths = {};
         for (const [pattern, targets] of Object.entries(own['paths'] as Record<string, unknown>)) {
           if (Array.isArray(targets)) {
-            paths[pattern] = targets.filter((t): t is string => typeof t === 'string');
+            paths[pattern] = targets
+              .filter((t): t is string => typeof t === 'string')
+              .map((t): PathSubstitution =>
+                t === '${configDir}'
+                  ? { base: leafDir, target: '' }
+                  : t.startsWith('${configDir}/')
+                    ? { base: leafDir, target: t.slice('${configDir}/'.length) }
+                    : { base: null, target: t },
+              );
           }
         }
         pathsBase = dir;
@@ -659,34 +811,50 @@ export class Resolver {
     const configs: string[] = [];
     const absent: string[] = [];
     let uncertain = false;
-    const readJson = (path: string): Record<string, unknown> | null => {
-      if (this.vfs.kind(path) !== 'file') {
-        return null;
-      }
+    const parseJsonFile = (target: string): Record<string, unknown> | null => {
       try {
-        const parsed: unknown = JSON.parse(this.vfs.read(path) ?? '');
+        const parsed: unknown = JSON.parse(this.vfs.read(target) ?? '');
         return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
       } catch {
         uncertain = true;
         return null;
       }
     };
-    const root = readJson('package.json');
-    if (this.vfs.kind('package.json') === 'file') {
-      configs.push('package.json');
-    } else {
-      absent.push('package.json');
-    }
+    const readJson = (path: string): Record<string, unknown> | null => {
+      if (!this.isFileOrSymlink(path)) {
+        return null;
+      }
+      const followed = this.followFile(path);
+      if (followed.target === null) {
+        uncertain = true;
+        return null;
+      }
+      return parseJsonFile(followed.target);
+    };
+    const followWorkspaceFile = (path: string): string | null => {
+      if (!this.isFileOrSymlink(path)) {
+        absent.push(path);
+        return null;
+      }
+      const followed = this.followFile(path);
+      configs.push(...followed.files);
+      absent.push(...followed.absent);
+      if (followed.target === null) {
+        uncertain = true;
+      }
+      return followed.target;
+    };
+    const rootTarget = followWorkspaceFile('package.json');
+    const root = rootTarget === null ? null : parseJsonFile(rootTarget);
     let patterns: string[] = [];
-    if (this.vfs.kind('pnpm-workspace.yaml') === 'file') {
-      configs.push('pnpm-workspace.yaml');
+    const pnpmTarget = followWorkspaceFile('pnpm-workspace.yaml');
+    if (pnpmTarget !== null) {
       try {
-        patterns = parsePnpmWorkspace(this.vfs.read('pnpm-workspace.yaml') ?? '');
+        patterns = parsePnpmWorkspace(this.vfs.read(pnpmTarget) ?? '');
       } catch {
         uncertain = true;
       }
-    } else {
-      absent.push('pnpm-workspace.yaml');
+    } else if (!this.isFileOrSymlink('pnpm-workspace.yaml')) {
       const field = root?.['workspaces'];
       const list = Array.isArray(field) ? field : typeof field === 'object' && field !== null ? (field as Record<string, unknown>)['packages'] : [];
       patterns = Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
@@ -730,7 +898,12 @@ export class Resolver {
       return;
     }
     const fromDir = dirname(request.from);
-    const baseDir = request.base === undefined ? fromDir : joinPath(fromDir, request.base);
+    const baseDir =
+      request.base === undefined
+        ? fromDir
+        : request.base.startsWith('/')
+          ? joinPath(this.owner(request.from, ev), `.${request.base}`)
+          : joinPath(fromDir, request.base);
     if (baseDir === null) {
       ev.note('outside repository');
       return;
@@ -739,18 +912,26 @@ export class Resolver {
     for (const pattern of patterns) {
       const negated = pattern.startsWith('!');
       const body = negated ? pattern.slice(1) : pattern;
-      const path = body.startsWith('/') ? joinPath(this.owner(request.from, ev), `.${body}`) : joinPath(baseDir, body);
-      if (path === null) {
-        ev.note('outside repository');
+      const expanded = expandGlobBraces(body);
+      if (expanded === null) {
+        ev.note('unsupported glob');
         return;
       }
-      absolute.push(negated ? `!${path}` : path);
+      for (const variant of expanded) {
+        const path = variant.startsWith('/') ? joinPath(this.owner(request.from, ev), `.${variant}`) : joinPath(baseDir, variant);
+        if (path === null) {
+          ev.note('outside repository');
+          return;
+        }
+        const normalized = rewriteNegatedClasses(path);
+        absolute.push(negated ? `!${normalized}` : normalized);
+      }
     }
     const matches = matchGlobs(this.vfs.files(), absolute);
     for (const match of matches) {
       ev.targets.add(match);
     }
-    ev.globs.set(absolute.join('|'), { matches, patterns: absolute });
+    ev.globs.set(globKey(absolute), { matches, patterns: absolute });
   }
 
   /**
@@ -771,12 +952,15 @@ export class Resolver {
     }
     const pattern = target === '' ? '**' : `${escapeGlob(target)}/**`;
     const matches = matchGlobs(this.vfs.files(), [pattern]);
-    ev.globs.set(pattern, { matches, patterns: [pattern] });
+    ev.globs.set(globKey([pattern]), { matches, patterns: [pattern] });
     for (const match of matches) {
       const link = new Evidence();
       this.probe(match, link);
       if (link.reason !== undefined) {
         ev.note(link.reason);
+        if (link.uncertain) {
+          ev.uncertain = true;
+        }
         ev.targets.clear();
         return;
       }
@@ -796,10 +980,13 @@ export class Resolver {
       const file = target.slice(target.lastIndexOf('/') + 1);
       const stem = file.includes('.') ? file.slice(0, file.indexOf('.')) : file;
       ev.dirs.add(dir);
+      if (this.vfs.kind(dir) === 'symlink' || this.belowSymlink(dir)) {
+        ev.note('symlinked directory');
+        ev.uncertain = true;
+        continue;
+      }
       for (const extension of ['', ...EXTENSIONS]) {
-        if (this.vfs.kind(`${dir}/${stem}${extension}`) === 'file') {
-          ev.targets.add(`${dir}/${stem}${extension}`);
-        }
+        this.probeIfPresent(`${dir}/${stem}${extension}`, ev);
       }
     }
   }
@@ -809,21 +996,84 @@ export class Resolver {
     for (const root of new Set(['', this.owner(from, ev)])) {
       const mocks = joinPath(root, '__mocks__')!;
       ev.dirs.add(mocks);
-      if (name.startsWith('@')) {
-        ev.dirs.add(`${mocks}/${name.slice(0, name.indexOf('/'))}`);
+      const scoped = name.startsWith('@') ? `${mocks}/${name.slice(0, name.indexOf('/'))}` : null;
+      if (scoped !== null) {
+        ev.dirs.add(scoped);
+      }
+      if (this.vfs.kind(mocks) === 'symlink' || (scoped !== null && this.vfs.kind(scoped) === 'symlink') || this.belowSymlink(mocks)) {
+        ev.note('symlinked directory');
+        ev.uncertain = true;
+        continue;
       }
       for (const extension of ['', ...EXTENSIONS]) {
-        if (this.vfs.kind(`${mocks}/${name}${extension}`) === 'file') {
-          ev.targets.add(`${mocks}/${name}${extension}`);
-        }
+        this.probeIfPresent(`${mocks}/${name}${extension}`, ev);
       }
     }
   }
 
+  private isFileOrSymlink(path: string): boolean {
+    const kind = this.vfs.kind(path);
+    return kind === 'file' || kind === 'symlink';
+  }
+
+  private probeIfPresent(path: string, ev: Evidence): void {
+    if (this.isFileOrSymlink(path)) {
+      this.probe(path, ev);
+    }
+  }
+
+  /**
+   * Follows relative in-repo symlinks up to depth 8, recording every symlink hop and the final
+   * regular file (or missing path when dangling). Stops with a reason when a link cannot be
+   * followed.
+   */
+  private followFile(path: string): { readonly target: string | null; readonly files: readonly string[]; readonly absent: readonly string[]; readonly reason: string | undefined } {
+    const files: string[] = [];
+    const absent: string[] = [];
+    const seen = new Set<string>();
+    let cur = path;
+    for (let depth = 0; ; depth++) {
+      if (this.belowSymlink(cur)) {
+        absent.push(cur);
+        return { target: null, files, absent, reason: 'symlinked directory' };
+      }
+      const kind = this.vfs.kind(cur);
+      if (kind === 'file') {
+        files.push(cur);
+        return { target: cur, files, absent, reason: undefined };
+      }
+      if (kind !== 'symlink') {
+        if (kind === 'dir') {
+          return { target: null, files, absent, reason: depth === 0 ? undefined : 'symlinked directory' };
+        }
+        if (kind === 'submodule') {
+          return { target: null, files, absent, reason: 'submodule' };
+        }
+        absent.push(cur);
+        return { target: null, files, absent, reason: undefined };
+      }
+      if (seen.has(cur)) {
+        return { target: null, files, absent, reason: 'resolution cycle' };
+      }
+      if (depth > 8) {
+        return { target: null, files, absent, reason: 'symlink outside repository' };
+      }
+      seen.add(cur);
+      files.push(cur);
+      const raw = this.vfs.read(cur) ?? '';
+      const next = raw.startsWith('/') ? null : joinPath(dirname(cur), raw);
+      if (next === null) {
+        return { target: null, files, absent, reason: 'symlink outside repository' };
+      }
+      cur = next;
+    }
+  }
+
   /** Records what is at `path`; follows symlinks; anything below a symlinked directory is unknowable. */
-  private probe(path: string, ev: Evidence, depth = 0): EntryKind | null {
+  private probe(path: string, ev: Evidence): EntryKind | null {
     if (this.belowSymlink(path)) {
       ev.note('symlinked directory');
+      ev.uncertain = true;
       ev.absent.add(path);
       return null;
     }
@@ -833,20 +1083,21 @@ export class Resolver {
     } else if (kind === 'dir') {
       ev.dirs.add(path);
     } else if (kind === 'symlink') {
-      ev.targets.add(path);
-      const target = this.vfs.read(path) ?? '';
-      const resolved = target.startsWith('/') ? null : joinPath(dirname(path), target);
-      if (resolved === null || depth > 8) {
-        ev.note('symlink outside repository');
+      const followed = this.followFile(path);
+      for (const miss of followed.absent) {
+        ev.absent.add(miss);
+      }
+      if (followed.reason !== undefined) {
+        ev.note(followed.reason);
+        ev.uncertain = true;
       } else {
-        const next = this.probe(resolved, ev, depth + 1);
-        if (next === 'dir') {
-          ev.note('symlinked directory');
-          ev.targets.delete(path);
+        for (const file of followed.files) {
+          ev.targets.add(file);
         }
       }
     } else if (kind === 'submodule') {
       ev.note('submodule');
+      ev.uncertain = true;
     } else {
       ev.absent.add(path);
     }
@@ -862,24 +1113,62 @@ export class Resolver {
     return false;
   }
 
-  /** The parsed package.json in `dir`, recorded as a config (or an absent probe). */
-  private packageJson(dir: string, ev: Evidence): Record<string, unknown> | null {
-    const path = joinPath(dir, 'package.json')!;
-    if (this.vfs.kind(path) !== 'file') {
-      ev.absent.add(path);
+  /** Silently reads and caches a `package.json` (following in-repo symlinks) without recording it in `Evidence`; `undefined` when missing. */
+  private readPackageJson(path: string): Record<string, unknown> | null | undefined {
+    if (!this.isFileOrSymlink(path)) {
+      return undefined;
+    }
+    const target = this.vfs.kind(path) === 'file' ? path : this.followFile(path).target;
+    if (target === null) {
       return null;
     }
-    ev.configs.add(path);
-    let json = this.packageJsonCache.get(path);
+    return this.parsePackageJsonTarget(target);
+  }
+
+  private parsePackageJsonTarget(target: string): Record<string, unknown> | null {
+    let json = this.packageJsonCache.get(target);
     if (json === undefined) {
       try {
-        const parsed: unknown = JSON.parse(this.vfs.read(path) ?? '');
+        const parsed: unknown = JSON.parse(this.vfs.read(target) ?? '');
         json = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
       } catch {
         json = null;
       }
-      this.packageJsonCache.set(path, json);
+      this.packageJsonCache.set(target, json);
     }
+    return json;
+  }
+
+  private followConfig(path: string, ev: Evidence): string | null {
+    const followed = this.followFile(path);
+    for (const file of followed.files) {
+      ev.configs.add(file);
+    }
+    for (const miss of followed.absent) {
+      ev.absent.add(miss);
+    }
+    if (followed.target === null) {
+      ev.uncertain = true;
+      if (followed.reason !== undefined) {
+        ev.note(followed.reason);
+      }
+    }
+    return followed.target;
+  }
+
+  /** The parsed package.json in `dir`, recorded as a config (or an absent probe). */
+  private packageJson(dir: string, ev: Evidence): Record<string, unknown> | null {
+    const path = joinPath(dir, 'package.json')!;
+    if (!this.isFileOrSymlink(path)) {
+      ev.absent.add(path);
+      return null;
+    }
+    const target = this.followConfig(path, ev);
+    if (target === null) {
+      ev.note('invalid package.json');
+      return null;
+    }
+    const json = this.parsePackageJsonTarget(target);
     if (json === null) {
       ev.uncertain = true;
       ev.note('invalid package.json');
@@ -964,7 +1253,17 @@ function finish(ev: Evidence, isGlob: boolean): Resolution {
   const absent = [...ev.absent].filter((path) => !ev.targets.has(path)).sort(compareStrings);
   const dirs = [...ev.dirs].sort(compareStrings);
   const configs = [...ev.configs].sort(compareStrings);
-  const kind: ResolutionKind = isGlob ? (ev.reason === undefined ? 'file' : 'unresolved') : targets.length > 0 ? 'file' : ev.packageName !== undefined ? 'external' : 'unresolved';
+  const packageNames = [...ev.packageNames].sort(compareStrings);
+  const packageName = packageNames[0];
+  const kind: ResolutionKind = isGlob
+    ? ev.reason === undefined
+      ? 'file'
+      : 'unresolved'
+    : targets.length > 0
+      ? 'file'
+      : packageName !== undefined && ev.reason === undefined
+        ? 'external'
+        : 'unresolved';
   return {
     kind,
     targets,
@@ -972,8 +1271,8 @@ function finish(ev: Evidence, isGlob: boolean): Resolution {
     dirs,
     configs,
     globs: [...ev.globs].sort(([a], [b]) => compareStrings(a, b)).map(([key, glob]) => ({ key, ...glob })),
-    ...(ev.packageName === undefined ? {} : { packageName: ev.packageName }),
-    ...(kind === 'unresolved' ? { reason: ev.reason ?? 'not found' } : {}),
+    ...(packageName === undefined ? {} : { packageName, packageNames }),
+    ...(kind === 'unresolved' ? { reason: ev.reason ?? 'not found' } : ev.uncertain && ev.reason !== undefined ? { reason: ev.reason } : {}),
     ...(ev.uncertain ? { uncertain: true as const } : {}),
     hubs: [...ev.hubs].sort(compareStrings),
     // What a hub recorded is covered by the importer's edge to that hub.
@@ -998,6 +1297,11 @@ function stripQuery(specifier: string): string {
 
 function trimSlashes(pattern: string): string {
   return pattern.replace(/^\.\//, '').replace(/\/+$/, '');
+}
+
+/** The digest key for a pattern-based glob node, avoiding collisions on `|` in patterns (L2). */
+export function globKey(patterns: readonly string[]): string {
+  return createHash('sha256').update(canonicalJson(patterns)).digest('hex');
 }
 
 export function dirname(path: string): string {
@@ -1026,4 +1330,150 @@ export function joinPath(dir: string, relative: string): string | null {
 
 function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+const MAX_GLOB_EXPANSIONS = 256;
+
+function parseBraceGroup(
+  pattern: string,
+  open: number,
+): { readonly close: number; readonly alts: readonly string[]; readonly hasNested: boolean; readonly hasMeta: boolean } | null {
+  const alts: string[] = [];
+  let depth = 1;
+  let start = open + 1;
+  let hasNested = false;
+  let hasMeta = false;
+  for (let j = open + 1; j < pattern.length; j++) {
+    const c = pattern[j]!;
+    if (c === '[') {
+      hasMeta = true;
+      const classClose = pattern.indexOf(']', j + 1);
+      if (classClose !== -1) {
+        j = classClose;
+      }
+      continue;
+    }
+    if (c === '{') {
+      depth++;
+      hasNested = true;
+    } else if (c === '}') {
+      depth--;
+      if (depth === 0) {
+        alts.push(pattern.slice(start, j));
+        return { close: j, alts, hasNested, hasMeta };
+      }
+    } else if (c === ',' && depth === 1) {
+      alts.push(pattern.slice(start, j));
+      start = j + 1;
+    } else if (c === '*' || c === '?') {
+      hasMeta = true;
+    }
+  }
+  return null;
+}
+
+function needsBraceExpansion(alts: readonly string[], hasNested: boolean, hasMeta: boolean, rest: string): boolean {
+  if (hasNested || hasMeta) {
+    return true;
+  }
+  const restHasParent = rest.includes('..');
+  return alts.some(
+    (alt) =>
+      alt === '.' ||
+      alt === '..' ||
+      alt.startsWith('/') ||
+      alt.startsWith('./') ||
+      alt.startsWith('../') ||
+      alt.includes('/./') ||
+      alt.includes('/../') ||
+      alt.endsWith('/.') ||
+      alt.endsWith('/..') ||
+      (restHasParent && alt.includes('/')),
+  );
+}
+
+/**
+ * Expands brace groups that the stored glob dialect cannot represent directly (nested `{...}`,
+ * glob meta-characters inside `{...}`, or path-navigation segments). Simple `{a,b}` stays intact
+ * so existing glob keys and hashes do not move. Returns null on unbalanced or oversized braces.
+ */
+function expandGlobBraces(pattern: string, force = false): string[] | null {
+  if (!pattern.includes('{')) {
+    return [pattern];
+  }
+  const parts: string[][] = [];
+  let literal = '';
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]!;
+    if (ch === '[') {
+      const close = pattern.indexOf(']', i + 1);
+      if (close === -1) {
+        literal += pattern.slice(i);
+        break;
+      }
+      literal += pattern.slice(i, close + 1);
+      i = close;
+      continue;
+    }
+    if (ch !== '{') {
+      literal += ch;
+      continue;
+    }
+    if (literal !== '') {
+      parts.push([literal]);
+      literal = '';
+    }
+    const group = parseBraceGroup(pattern, i);
+    if (group === null) {
+      return null;
+    }
+    if (force || needsBraceExpansion(group.alts, group.hasNested, group.hasMeta, pattern.slice(group.close + 1))) {
+      const expanded: string[] = [];
+      for (const alt of group.alts) {
+        const sub = expandGlobBraces(alt, true);
+        if (sub === null || expanded.length + sub.length > MAX_GLOB_EXPANSIONS) {
+          return null;
+        }
+        expanded.push(...sub);
+      }
+      parts.push(expanded);
+    } else {
+      parts.push([pattern.slice(i, group.close + 1)]);
+    }
+    i = group.close;
+  }
+  if (literal !== '') {
+    parts.push([literal]);
+  }
+  let acc = [''];
+  for (const choices of parts) {
+    if (acc.length * choices.length > MAX_GLOB_EXPANSIONS) {
+      return null;
+    }
+    acc = acc.flatMap((prefix) => choices.map((choice) => prefix + choice));
+  }
+  return acc;
+}
+
+/** Rewrites POSIX `[!...]` glob negation to JS RegExp `[^/...]`, preserving `[!]` as literal `!`. */
+function rewriteNegatedClasses(pattern: string): string {
+  if (!pattern.includes('[!')) {
+    return pattern;
+  }
+  let out = '';
+  for (let i = 0; i < pattern.length; i++) {
+    if (pattern[i] !== '[') {
+      out += pattern[i]!;
+      continue;
+    }
+    const close = pattern.indexOf(']', i + 1);
+    if (close === -1) {
+      out += pattern.slice(i);
+      break;
+    }
+    const content = pattern.slice(i + 1, close);
+    out += content.length > 1 && content.startsWith('!') ? `[^/${content.slice(1)}]` : pattern.slice(i, close + 1);
+    i = close;
+  }
+  return out;
 }

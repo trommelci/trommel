@@ -49,6 +49,7 @@ export type DiagnosticCode =
   | 'jsx-syntax'
   | 'unbalanced'
   | 'unrecognized-import'
+  | 'ambiguous-slash'
   | 'too-deep'
   | 'invalid-utf8';
 
@@ -129,6 +130,35 @@ const PUNCTUATORS_2: ReadonlySet<string> = new Set([
 const ID_START = /[\p{ID_Start}$_]/u;
 const ID_CONTINUE = /[\p{ID_Continue}$‌‍]/u;
 
+type StmtState =
+  | 'start'
+  | 'expr'
+  | 'type-head'
+  | 'type-name'
+  | 'import-head'
+  | 'export-head'
+  | 'export-default'
+  | 'declare-head'
+  | 'async-head'
+  | 'fn-head'
+  | 'var-no-init'
+  | 'var-typed'
+  | 'asi-decl';
+
+const AMBIGUOUS_SLASH_BODY = /['"`]|\b(?:import|require)\b/;
+const NO_ASI_END_WORDS: ReadonlySet<string> = new Set([
+  'const', 'let', 'var', 'using', 'type', 'interface', 'class', 'function', 'enum', 'import', 'export',
+  'extends', 'implements', 'typeof', 'keyof', 'readonly', 'infer', 'as', 'satisfies', 'is', 'in', 'of',
+  'new', 'delete', 'void', 'await', 'yield', 'case', 'async', 'static',
+]);
+const NO_ASI_START_WORDS: ReadonlySet<string> = new Set([
+  'extends', 'implements', 'as', 'satisfies', 'is', 'in', 'of', 'instanceof',
+]);
+const NO_ASI_START_PUNCTS: ReadonlySet<string> = new Set([
+  '.', '?.', '=', ':', '?', '|', '&', '&&', '||', '??', '+', '-', '*', '/', '%', '**',
+  '<<', '>>', '>>>', '<', '<=', '>', '>=', '==', '!=', '===', '!==', '=>', ',', ';', ')', ']', '}',
+]);
+
 class Scanner {
   readonly src: string;
   readonly jsx: boolean;
@@ -136,6 +166,7 @@ class Scanner {
   pos = 0;
   /** True where an expression may start: `/` then begins a regex and `<` may begin JSX. */
   regexOk = true;
+  newlineBeforeToken = false;
   depth = 0;
   aborted = false;
   controlPending = false;
@@ -199,6 +230,19 @@ class Scanner {
     const src = this.src;
     const open: number[] = [];
     const openAt: number[] = [];
+    const stmtStack: { stmt: StmtState; varAngle: number }[] = [];
+    let parenDepth = 0;
+    let stmt: StmtState = 'start';
+    let varAngle = 0;
+    let prevCanEndAsi = false;
+    const asiMayEnd = (): boolean => this.newlineBeforeToken && parenDepth === 0 && prevCanEndAsi;
+    const stmtAfterLiteral = (isString: boolean): StmtState => {
+      if (stmt === 'asi-decl' || stmt === 'var-typed') {
+        return stmt;
+      }
+      return isString && (stmt === 'import-head' || stmt === 'declare-head') ? 'asi-decl' : 'expr';
+    };
+
     for (;;) {
       this.skipTrivia();
       if (this.pos >= src.length) {
@@ -209,43 +253,133 @@ class Scanner {
       }
       const c = src.charCodeAt(this.pos);
       if (isIdentStartAt(src, this.pos)) {
-        this.scanIdentifier();
+        const prevLineBreak = asiMayEnd();
+        const afterDot = this.scanIdentifier();
+        const word = this.texts[this.texts.length - 1]!;
+        if (afterDot) {
+          if (
+            stmt === 'import-head' ||
+            stmt === 'type-head' ||
+            stmt === 'declare-head' ||
+            stmt === 'async-head' ||
+            stmt === 'export-default'
+          ) {
+            stmt = 'expr';
+          }
+          prevCanEndAsi = true;
+        } else {
+          if (
+            prevLineBreak &&
+            !NO_ASI_START_WORDS.has(word) &&
+            !(word === 'from' && (stmt === 'asi-decl' || stmt === 'export-head'))
+          ) {
+            stmt = 'start';
+            varAngle = 0;
+          }
+          stmt = nextStmtOnIdent(stmt, word);
+          prevCanEndAsi = !NO_ASI_END_WORDS.has(word);
+        }
         continue;
       }
       if (isDigit(c) || (c === 0x2e && isDigit(src.charCodeAt(this.pos + 1)))) {
+        if (asiMayEnd()) {
+          stmt = 'start';
+          varAngle = 0;
+        }
         this.scanNumber();
+        stmt = stmtAfterLiteral(false);
+        prevCanEndAsi = true;
         continue;
       }
       switch (c) {
         case 0x27: // '
         case 0x22: // "
+          if (asiMayEnd()) {
+            stmt = 'start';
+            varAngle = 0;
+          }
           this.scanString(c);
+          stmt = stmtAfterLiteral(true);
+          prevCanEndAsi = true;
           continue;
         case 0x60: // `
+          if (asiMayEnd()) {
+            stmt = 'start';
+            varAngle = 0;
+          }
           this.scanTemplate();
+          stmt = stmtAfterLiteral(false);
+          prevCanEndAsi = true;
           continue;
-        case 0x2f: // /
+        case 0x2f: {
+          // /
           if (this.regexOk) {
-            this.scanRegex();
+            const last = this.kinds.length - 1;
+            const afterBrace = last >= 0 && this.kinds[last] === T_PUNCT && this.texts[last] === '}';
+            const isRegex = this.scanRegexAndCheck(afterBrace);
+            stmt = stmt === 'start' || isRegex ? 'expr' : stmt;
+            prevCanEndAsi = isRegex;
+          } else if (
+            this.newlineBeforeToken &&
+            parenDepth === 0 &&
+            (stmt === 'asi-decl' || stmt === 'var-no-init' || stmt === 'var-typed' || stmt === 'fn-head')
+          ) {
+            const isRegex = this.scanRegexAndCheck(true);
+            stmt = 'expr';
+            varAngle = 0;
+            prevCanEndAsi = isRegex;
           } else {
             this.scanPunctuator();
+            if (
+              stmt === 'start' ||
+              stmt === 'type-head' ||
+              stmt === 'import-head' ||
+              stmt === 'declare-head' ||
+              stmt === 'async-head' ||
+              stmt === 'export-default'
+            ) {
+              stmt = 'expr';
+            }
+            prevCanEndAsi = false;
           }
           continue;
+        }
         case 0x3c: // <
           if (this.jsx && this.regexOk && this.looksLikeJsx()) {
+            if (asiMayEnd()) {
+              varAngle = 0;
+            }
             this.scanJsxElement();
             this.regexOk = false;
             this.controlPending = false;
+            stmt = 'expr';
+            prevCanEndAsi = true;
           } else {
-            this.scanPunctuator();
+            const text = this.scanPunctuator();
+            ({ stmt, varAngle } = nextStmtOnPunct(stmt, varAngle, text, parenDepth, asiMayEnd()));
+            prevCanEndAsi = false;
           }
           continue;
-        case 0x7b: // {
+        case 0x7b: {
+          // {
           open.push(OPEN_BRACE);
           openAt.push(this.pos);
+          const savedStmt: StmtState =
+            stmt === 'import-head'
+              ? 'asi-decl'
+              : stmt === 'type-head'
+                ? 'export-head'
+                : stmt === 'fn-head'
+                  ? 'expr'
+                  : stmt;
+          stmtStack.push({ stmt: savedStmt, varAngle });
+          stmt = 'start';
+          varAngle = 0;
+          prevCanEndAsi = false;
           this.emitPunct(1);
           this.regexOk = true;
           continue;
+        }
         case 0x7d: {
           // }
           if (open.length === 0) {
@@ -256,15 +390,33 @@ class Scanner {
             this.diag('unbalanced', this.pos);
           } else if (open.pop() !== OPEN_BRACE) {
             this.diag('unbalanced', this.pos);
+            parenDepth = Math.max(0, parenDepth - 1);
+          }
+          if (stmtStack.length > 0) {
+            const prev = stmtStack.pop()!;
+            stmt = prev.stmt;
+            varAngle = prev.varAngle;
+          } else {
+            stmt = 'start';
+            varAngle = 0;
           }
           openAt.pop();
           this.emitPunct(1);
           this.regexOk = true;
+          prevCanEndAsi = true;
           continue;
         }
         case 0x28: // (
           open.push(this.controlPending ? OPEN_CONTROL_PAREN : OPEN_PAREN);
           openAt.push(this.pos);
+          if (stmt === 'import-head' || stmt === 'type-head' || stmt === 'declare-head' || stmt === 'async-head' || stmt === 'export-default') {
+            stmt = 'expr';
+          }
+          stmtStack.push({ stmt, varAngle });
+          parenDepth++;
+          stmt = 'expr';
+          varAngle = 0;
+          prevCanEndAsi = false;
           this.emitPunct(1);
           this.regexOk = true;
           continue;
@@ -274,47 +426,102 @@ class Scanner {
           openAt.pop();
           if (top !== OPEN_PAREN && top !== OPEN_CONTROL_PAREN) {
             this.diag('unbalanced', this.pos);
+            if (top === OPEN_BRACKET) {
+              parenDepth = Math.max(0, parenDepth - 1);
+            }
+          } else {
+            parenDepth = Math.max(0, parenDepth - 1);
+          }
+          if (stmtStack.length > 0) {
+            const prev = stmtStack.pop()!;
+            stmt = top === OPEN_CONTROL_PAREN ? 'start' : prev.stmt;
+            varAngle = top === OPEN_CONTROL_PAREN ? 0 : prev.varAngle;
+          } else {
+            stmt = 'start';
+            varAngle = 0;
           }
           this.emitPunct(1);
           this.regexOk = top === OPEN_CONTROL_PAREN;
+          prevCanEndAsi = true;
           continue;
         }
         case 0x5b: // [
           open.push(OPEN_BRACKET);
           openAt.push(this.pos);
+          if (stmt === 'import-head' || stmt === 'type-head' || stmt === 'declare-head' || stmt === 'async-head' || stmt === 'export-default') {
+            stmt = 'expr';
+          }
+          stmtStack.push({ stmt, varAngle });
+          parenDepth++;
+          stmt = 'expr';
+          varAngle = 0;
+          prevCanEndAsi = false;
           this.emitPunct(1);
           this.regexOk = true;
           continue;
-        case 0x5d: // ]
-          if (open.pop() !== OPEN_BRACKET) {
-            this.diag('unbalanced', this.pos);
-          }
+        case 0x5d: {
+          // ]
+          const top = open.pop();
           openAt.pop();
+          if (top !== OPEN_BRACKET) {
+            this.diag('unbalanced', this.pos);
+            if (top === OPEN_PAREN || top === OPEN_CONTROL_PAREN) {
+              parenDepth = Math.max(0, parenDepth - 1);
+            }
+          } else {
+            parenDepth = Math.max(0, parenDepth - 1);
+          }
+          if (stmtStack.length > 0) {
+            const prev = stmtStack.pop()!;
+            stmt = prev.stmt;
+            varAngle = prev.varAngle;
+          } else {
+            stmt = 'start';
+            varAngle = 0;
+          }
           this.emitPunct(1);
           this.regexOk = false;
+          prevCanEndAsi = true;
           continue;
+        }
         case 0x23: // #
           if (isIdentStartAt(src, this.pos + 1)) {
+            if (asiMayEnd()) {
+              varAngle = 0;
+            }
             const start = this.pos++;
             this.consumeIdentifierChars();
             this.emit(T_PRIVATE, start, this.pos, src.slice(start, this.pos));
             this.regexOk = false;
             this.controlPending = false;
+            stmt = 'expr';
+            prevCanEndAsi = true;
             continue;
           }
-          this.scanPunctuator();
+          {
+            const text = this.scanPunctuator();
+            ({ stmt, varAngle } = nextStmtOnPunct(stmt, varAngle, text, parenDepth, asiMayEnd()));
+            prevCanEndAsi = false;
+          }
           continue;
-        default:
-          this.scanPunctuator();
+        default: {
+          const text = this.scanPunctuator();
+          ({ stmt, varAngle } = nextStmtOnPunct(stmt, varAngle, text, parenDepth, asiMayEnd()));
+          prevCanEndAsi = text === '++' || text === '--' || (text === '!' && !this.regexOk);
+        }
       }
     }
   }
 
   private skipTrivia(): void {
     const src = this.src;
+    let newline = false;
     while (this.pos < src.length) {
       const c = src.charCodeAt(this.pos);
       if (c === 0x20 || (c >= 0x09 && c <= 0x0d) || (c >= 0x80 && isUnicodeSpace(c))) {
+        if (isLineTerminator(c)) {
+          newline = true;
+        }
         this.pos++;
       } else if (c === 0x2f && src.charCodeAt(this.pos + 1) === 0x2f) {
         this.skipToLineEnd();
@@ -324,14 +531,24 @@ class Scanner {
           this.diag('unterminated-comment', this.pos);
           this.pos = src.length;
         } else {
+          if (!newline) {
+            for (let i = this.pos + 2; i < end; i++) {
+              if (isLineTerminator(src.charCodeAt(i))) {
+                newline = true;
+                break;
+              }
+            }
+          }
           this.pos = end + 2;
         }
       } else if (c === 0x23 && this.pos === 0 && src.charCodeAt(1) === 0x21) {
         this.skipToLineEnd(); // hashbang
       } else {
+        this.newlineBeforeToken = newline;
         return;
       }
     }
+    this.newlineBeforeToken = newline;
   }
 
   private skipToLineEnd(): void {
@@ -341,7 +558,7 @@ class Scanner {
     }
   }
 
-  private scanIdentifier(): void {
+  private scanIdentifier(): boolean {
     const start = this.pos;
     this.consumeIdentifierChars();
     const text = this.src.slice(start, this.pos);
@@ -351,6 +568,7 @@ class Scanner {
     this.regexOk = !afterDot && REGEX_AFTER_KEYWORDS.has(text);
     // `for await (` keeps the control flag alive across `await`.
     this.controlPending = !afterDot && (CONTROL_KEYWORDS.has(text) || (text === 'await' && this.controlPending));
+    return afterDot;
   }
 
   private consumeIdentifierChars(): void {
@@ -465,6 +683,26 @@ class Scanner {
     this.controlPending = false;
   }
 
+  private scanRegexAndCheck(ambiguous: boolean): boolean {
+    const prev = this.kinds.length;
+    this.scanRegex();
+    if (this.kinds.length > prev && this.kinds[prev] === T_REGEX) {
+      if (ambiguous) {
+        const start = this.starts[prev]!;
+        const closeSlash = this.src.lastIndexOf('/', this.ends[prev]! - 1);
+        if (closeSlash > start) {
+          const body = this.src.slice(start + 1, closeSlash);
+          const after = this.src.charCodeAt(closeSlash + 1);
+          if (AMBIGUOUS_SLASH_BODY.test(body) || after === 0x2a) {
+            this.diag('ambiguous-slash', start);
+          }
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
   /** A `/` where an expression may start. If no closing `/` comes before the line ends, it was division after all. */
   private scanRegex(): void {
     const src = this.src;
@@ -501,7 +739,7 @@ class Scanner {
     this.controlPending = false;
   }
 
-  private scanPunctuator(): void {
+  private scanPunctuator(): string {
     const src = this.src;
     const start = this.pos;
     let length = 1;
@@ -514,9 +752,19 @@ class Scanner {
       // `a?.5:1` is a conditional with `.5`, not optional chaining.
       length = four.startsWith('?.') && isDigit(src.charCodeAt(start + 2)) ? 1 : 2;
     }
+    const prevRegexOk = this.regexOk;
     this.emitPunct(length);
-    const text = this.texts[this.texts.length - 1];
-    this.regexOk = text !== '++' && text !== '--';
+    const text = this.texts[this.texts.length - 1]!;
+    if (text === '!') {
+      // In TS/TSX, postfix `!` follows an expression on the same line (`regexOk` was false)
+      // and keeps division or comparison (`a! / 2`, `a! < b`). Line-initial `!` remains prefix.
+      const isTs = !this.jsx || this.tsx;
+      this.regexOk = !isTs || prevRegexOk || this.newlineBeforeToken;
+    } else {
+      // `?.` cannot precede a regex or JSX; keeping regexOk true would mis-scan `?.<Foo>()` as JSX.
+      this.regexOk = text !== '++' && text !== '--' && text !== '?.';
+    }
+    return text;
   }
 
   private emitPunct(length: number): void {
@@ -683,6 +931,135 @@ class Scanner {
   }
 }
 
+function nextStmtOnIdent(stmt: StmtState, word: string): StmtState {
+  switch (stmt) {
+    case 'start':
+      switch (word) {
+        case 'type':
+          return 'type-head';
+        case 'import':
+          return 'import-head';
+        case 'export':
+          return 'export-head';
+        case 'declare':
+          return 'declare-head';
+        case 'let':
+        case 'var':
+        case 'const':
+          return 'var-no-init';
+        case 'async':
+          return 'async-head';
+        case 'function':
+          return 'fn-head';
+        case 'break':
+        case 'continue':
+        case 'debugger':
+          return 'asi-decl';
+        default:
+          return 'expr';
+      }
+    case 'type-head':
+      return 'type-name';
+    case 'type-name':
+      return 'expr';
+    case 'import-head':
+    case 'declare-head':
+      return 'asi-decl';
+    case 'export-head':
+      switch (word) {
+        case 'type':
+          return 'type-head';
+        case 'declare':
+          return 'declare-head';
+        case 'import':
+          return 'import-head';
+        case 'let':
+        case 'var':
+        case 'const':
+          return 'var-no-init';
+        case 'async':
+          return 'async-head';
+        case 'function':
+          return 'fn-head';
+        case 'default':
+          return 'export-default';
+        case 'as':
+        case 'from':
+          return 'asi-decl';
+        default:
+          return 'expr';
+      }
+    case 'export-default':
+      if (word === 'function') {
+        return 'fn-head';
+      }
+      return word === 'async' ? 'async-head' : 'expr';
+    case 'async-head':
+      return word === 'function' ? 'fn-head' : 'expr';
+    default:
+      return stmt;
+  }
+}
+
+function nextStmtOnPunct(
+  stmt: StmtState,
+  varAngle: number,
+  text: string,
+  parenDepth: number,
+  asiBreak: boolean,
+): { stmt: StmtState; varAngle: number } {
+  if (asiBreak && !NO_ASI_START_PUNCTS.has(text)) {
+    stmt = 'start';
+    varAngle = 0;
+  }
+  if (text === ';') {
+    return { stmt: 'start', varAngle: 0 };
+  }
+  if (text === ':' && (stmt === 'start' || stmt === 'expr') && parenDepth === 0) {
+    return { stmt: 'start', varAngle: 0 };
+  }
+  if (text === ':' && stmt === 'var-no-init') {
+    return { stmt: 'var-typed', varAngle: 0 };
+  }
+  if (stmt === 'var-no-init' && text === '=') {
+    return { stmt: 'expr', varAngle };
+  }
+  if (stmt === 'var-typed') {
+    if (text === '<') {
+      return { stmt, varAngle: varAngle + 1 };
+    }
+    if (text === '>') {
+      return { stmt, varAngle: Math.max(0, varAngle - 1) };
+    }
+    if (text === '>>') {
+      return { stmt, varAngle: Math.max(0, varAngle - 2) };
+    }
+    if (text === '>>>') {
+      return { stmt, varAngle: Math.max(0, varAngle - 3) };
+    }
+    if (text === '=' && varAngle === 0) {
+      return { stmt: 'expr', varAngle };
+    }
+    return { stmt, varAngle };
+  }
+  if (stmt === 'type-head') {
+    return { stmt: text === '*' ? 'export-head' : 'expr', varAngle };
+  }
+  if (stmt === 'type-name') {
+    return { stmt: text === '=' || text === '<' ? 'asi-decl' : 'expr', varAngle };
+  }
+  if (stmt === 'import-head' || stmt === 'declare-head' || stmt === 'async-head' || stmt === 'export-default') {
+    return { stmt: 'expr', varAngle };
+  }
+  if (stmt === 'export-head') {
+    return { stmt: text === '*' ? 'export-head' : 'expr', varAngle };
+  }
+  if (stmt === 'fn-head') {
+    return { stmt: text === '=' || text === ',' ? 'expr' : stmt, varAngle };
+  }
+  return { stmt: stmt === 'start' ? 'expr' : stmt, varAngle };
+}
+
 function isDigit(c: number): boolean {
   return c >= 0x30 && c <= 0x39;
 }
@@ -713,11 +1090,22 @@ function isIdentStartAt(src: string, pos: number): boolean {
 // Recognizer
 
 const MOCK_METHODS: ReadonlySet<string> = new Set([
-  'mock', 'doMock', 'unmock', 'doUnmock', 'importMock', 'requireMock', 'createMockFromModule', 'genMockFromModule', 'setMock',
+  'mock', 'doMock', 'unmock', 'doUnmock', 'dontMock', 'deepUnmock', 'unstable_mockModule',
+  'importMock', 'requireMock', 'createMockFromModule', 'genMockFromModule', 'setMock',
 ]);
 const ACTUAL_METHODS: ReadonlySet<string> = new Set(['importActual', 'requireActual']);
 /** After `import`, these mean the word is a property key, class field or binding, not an import. */
 const NOT_AN_IMPORT: ReadonlySet<string> = new Set([':', '=', ';', ')', ',', '}', ']', '?', '!', '<']);
+const SAFE_REQUIRE_PROPS: ReadonlySet<string> = new Set(['cache', 'extensions', 'main']);
+const REQUIRE_DECL_PREFIXES: ReadonlySet<string> = new Set([
+  'const', 'let', 'var', 'using', 'class', 'interface', 'enum', 'as', 'satisfies', 'is', 'break', 'continue',
+]);
+const OBJECT_PREFIX_WORDS: ReadonlySet<string> = new Set([
+  'return', 'throw', 'yield', 'await', 'default', 'typeof', 'void', 'delete', 'in', 'of', 'instanceof',
+]);
+const CLASS_MODIFIERS: ReadonlySet<string> = new Set([
+  'public', 'private', 'protected', 'readonly', 'static', 'abstract', 'override', 'declare', 'async', 'get', 'set', 'accessor',
+]);
 
 function recognize(s: Scanner): ImportRecord[] {
   const { kinds, starts, ends, texts, src } = s;
@@ -727,9 +1115,10 @@ function recognize(s: Scanner): ImportRecord[] {
   const consumed = new Set<number>();
 
   const isPunct = (i: number, text: string): boolean => i < n && kinds[i] === T_PUNCT && texts[i] === text;
+  const isDot = (i: number): boolean => i < n && kinds[i] === T_PUNCT && (texts[i] === '.' || texts[i] === '?.');
   const isIdent = (i: number, text?: string): boolean => i < n && kinds[i] === T_IDENT && (text === undefined || texts[i] === text);
   const isLiteral = (i: number): boolean => i < n && (kinds[i] === T_STRING || kinds[i] === T_TEMPLATE);
-  const afterDot = (i: number): boolean => i > 0 && kinds[i - 1] === T_PUNCT && (texts[i - 1] === '.' || texts[i - 1] === '?.');
+  const afterDot = (i: number): boolean => i > 0 && isDot(i - 1);
   const value = (i: number): string => decodeLiteral(src.slice(starts[i]! + 1, ends[i]! - 1));
   /** First token after token `i` ends (skips a template's interpolation tokens). */
   const after = (i: number): number => {
@@ -742,7 +1131,7 @@ function recognize(s: Scanner): ImportRecord[] {
   /** Index of the `)` matching the `(` at `open`, or -1. */
   const matchingParen = (open: number): number => {
     let depth = 0;
-    for (let k = open; k < n; k++) {
+    for (let k = open; k < n; k = after(k)) {
       if (kinds[k] === T_PUNCT) {
         const t = texts[k];
         if (t === '(' || t === '[' || t === '{') {
@@ -757,6 +1146,62 @@ function recognize(s: Scanner): ImportRecord[] {
     }
     return -1;
   };
+  /** If `k` is `<`, skips balanced type arguments (including `>>` / `>>>` closers) and returns the next token index, or -1. */
+  const skipTypeArgs = (k: number): number => {
+    if (!isPunct(k, '<')) {
+      return k;
+    }
+    let angle = 1;
+    let bracketDepth = 0;
+    for (let p = k + 1; p < n; p = after(p)) {
+      if (kinds[p] !== T_PUNCT) {
+        continue;
+      }
+      const t = texts[p]!;
+      if (t === '(' || t === '[' || t === '{') {
+        bracketDepth++;
+      } else if (t === ')' || t === ']' || t === '}') {
+        bracketDepth--;
+        if (bracketDepth < 0) {
+          return -1;
+        }
+      } else if (t === ';' && bracketDepth === 0) {
+        return -1;
+      } else if (bracketDepth === 0) {
+        if (t === '<') {
+          angle++;
+        } else if (t === '>') {
+          angle--;
+        } else if (t === '>>') {
+          angle -= 2;
+        } else if (t === '>>>') {
+          angle -= 3;
+        }
+        if (angle === 0) {
+          return p + 1;
+        }
+        if (angle < 0) {
+          return -1;
+        }
+      }
+    }
+    return -1;
+  };
+  /** Index of `(` after optional `?.` / `<...>` / `?.` starting at `k`, or -1. */
+  const callOpen = (k: number, allowTypeArgs = true): number => {
+    let p = isPunct(k, '?.') ? k + 1 : k;
+    if (allowTypeArgs && isPunct(p, '<')) {
+      p = skipTypeArgs(p);
+      if (p === -1) {
+        return -1;
+      }
+      if (isPunct(p, '?.')) {
+        p++;
+      }
+    }
+    return isPunct(p, '(') ? p : -1;
+  };
+  const resolveOpen = (k: number): number => (isDot(k) && isIdent(k + 1, 'resolve') ? callOpen(k + 2) : -1);
 
   const push = (kind: ImportKind, keyword: number, literal: number | null, extra: Partial<ImportRecord> = {}): void => {
     const at = literal ?? keyword;
@@ -777,13 +1222,19 @@ function recognize(s: Scanner): ImportRecord[] {
       return; // zero arguments: a method definition, or a call that loads nothing
     }
     const close = matchingParen(open);
-    if (close !== -1 && isPunct(close + 1, '{')) {
+    if (!isLiteral(arg) && kinds[arg] !== T_TEMPLATE_SUBST && close !== -1 && isPunct(close + 1, '{')) {
       return; // `require(x) { … }` defines a method
     }
     if (isIdent(arg) && (isPunct(arg + 1, ':') || (isPunct(arg + 1, '?') && isPunct(arg + 2, ':')))) {
       return; // `import(id: string): T` is a typed parameter list: a signature, not a call
     }
-    const literal = isLiteral(arg) && (isPunct(arg + 1, ')') || isPunct(arg + 1, ','));
+    let literal = isLiteral(arg) && (isPunct(arg + 1, ')') || isPunct(arg + 1, ','));
+    if (literal && kind === 'require-resolve' && isPunct(arg + 1, ',') && arg + 2 < n && !isPunct(arg + 2, ')')) {
+      const spec = value(arg);
+      if (spec === '.' || spec === '..' || spec.startsWith('./') || spec.startsWith('../') || spec.startsWith('/')) {
+        literal = false;
+      }
+    }
     push(kind, keyword, literal && literalOk ? arg : null);
   };
 
@@ -911,16 +1362,69 @@ function recognize(s: Scanner): ImportRecord[] {
       patterns = null;
     }
     const extra: { patterns: string[] | null; query?: string; base?: string } = { patterns };
+    let caseSensitive = true;
     if (patterns !== null && isPunct(k, ',') && isPunct(k + 1, '{')) {
       const close = matchingBrace(k + 1);
-      for (let o = k + 2; o < close; o++) {
-        const key = kinds[o] === T_IDENT ? texts[o] : kinds[o] === T_STRING ? value(o) : null;
-        if ((key === 'query' || key === 'base') && isPunct(o + 1, ':')) {
-          if (isLiteral(o + 2) && (isPunct(o + 3, ',') || o + 3 === close)) {
-            extra[key] = value(o + 2);
-          } else {
-            extra.patterns = null; // a base or query we cannot read changes what the patterns mean
+      if (close === n) {
+        extra.patterns = null;
+      } else {
+        let depth = 0;
+        let atKey = true;
+        for (let o = k + 2; o < close; o = after(o)) {
+          if (isPunct(o, '{') || isPunct(o, '[') || isPunct(o, '(')) {
+            depth++;
+            atKey = false;
+            continue;
           }
+          if (isPunct(o, '}') || isPunct(o, ']') || isPunct(o, ')')) {
+            depth--;
+            atKey = false;
+            continue;
+          }
+          if (depth !== 0) {
+            continue;
+          }
+          if (isPunct(o, ',')) {
+            atKey = true;
+            continue;
+          }
+          if (!atKey) {
+            continue;
+          }
+          atKey = false;
+          const key = kinds[o] === T_IDENT ? texts[o] : kinds[o] === T_STRING ? value(o) : null;
+          if ((key === 'query' || key === 'base') && isPunct(o + 1, ':')) {
+            if (isLiteral(o + 2) && (isPunct(o + 3, ',') || o + 3 === close)) {
+              extra[key] = value(o + 2);
+            } else {
+              extra.patterns = null; // a base or query we cannot read changes what the patterns mean
+            }
+          } else if (key === 'caseSensitive') {
+            caseSensitive = isPunct(o + 1, ':') && isIdent(o + 2, 'true') && (isPunct(o + 3, ',') || o + 3 === close);
+          }
+        }
+      }
+    }
+    if (!caseSensitive && extra.patterns !== null) {
+      if (extra.base !== undefined) {
+        if (/[*?[\]{}!]/.test(extra.base)) {
+          extra.patterns = null;
+        } else {
+          extra.base = foldAsciiLetters(extra.base);
+        }
+      }
+      if (extra.patterns !== null) {
+        const folded: string[] = [];
+        for (const pat of extra.patterns) {
+          const next = caseInsensitiveGlob(pat);
+          if (next === null) {
+            extra.patterns = null;
+            break;
+          }
+          folded.push(next);
+        }
+        if (extra.patterns !== null) {
+          extra.patterns = folded;
         }
       }
     }
@@ -933,7 +1437,7 @@ function recognize(s: Scanner): ImportRecord[] {
 
   const matchingBrace = (open: number): number => {
     let depth = 0;
-    for (let k = open; k < n; k++) {
+    for (let k = open; k < n; k = after(k)) {
       if (isPunct(k, '{')) {
         depth++;
       } else if (isPunct(k, '}') && --depth === 0) {
@@ -1020,20 +1524,575 @@ function recognize(s: Scanner): ImportRecord[] {
   const bindings = new Set<number>();
   let weakRequire = false;
   for (let i = 0; i < n; i++) {
-    if (isCreateRequire(i) && isPunct(i + 1, '(')) {
-      const close = matchingParen(i + 1);
-      const bound = boundNameOf(i);
-      if (bound !== -1 && !(close !== -1 && (isPunct(close + 1, '(') || (isPunct(close + 1, '.') && isIdent(close + 2, 'resolve') && isPunct(close + 3, '('))))) {
-        const weak = close === -1 || !isOwnBase(i + 1, close);
-        if (texts[bound] === 'require') {
-          weakRequire ||= weak;
-        } else {
-          aliases.set(texts[bound]!, (aliases.get(texts[bound]!) ?? false) || weak);
-          bindings.add(bound);
+    if (isCreateRequire(i)) {
+      const open = callOpen(i + 1);
+      if (open !== -1) {
+        const close = matchingParen(open);
+        const bound = boundNameOf(i);
+        const chained = close !== -1 && (callOpen(close + 1) !== -1 || resolveOpen(close + 1) !== -1);
+        if (bound !== -1 && !chained) {
+          const weak = close === -1 || !isOwnBase(open, close);
+          if (texts[bound] === 'require') {
+            weakRequire ||= weak;
+          } else {
+            aliases.set(texts[bound]!, (aliases.get(texts[bound]!) ?? false) || weak);
+            bindings.add(bound);
+          }
         }
       }
     }
   }
+
+  const isTypeofPrefix = (k: number): boolean => k > 0 && isIdent(k - 1, 'typeof') && !afterDot(k - 1);
+  const isFunctionDeclName = (k: number): boolean =>
+    k > 0 &&
+    ((isIdent(k - 1, 'function') && !afterDot(k - 1)) ||
+      (k > 1 && isPunct(k - 1, '*') && isIdent(k - 2, 'function') && !afterDot(k - 2)));
+
+  let nonValueRequires: Set<number> | null = null;
+  const getNonValueRequires = (): Set<number> => {
+    if (nonValueRequires !== null) {
+      return nonValueRequires;
+    }
+    const nonValues = new Set<number>();
+    nonValueRequires = nonValues;
+
+    const match = new Int32Array(n).fill(-1);
+    const bracketStack: number[] = [];
+    const tmplBrackets: { end: number; base: number }[] = [];
+    for (let k = 0; k < n; k++) {
+      while (tmplBrackets.length > 0 && starts[k]! >= tmplBrackets[tmplBrackets.length - 1]!.end) {
+        bracketStack.length = tmplBrackets.pop()!.base;
+      }
+      if (kinds[k] === T_TEMPLATE_SUBST) {
+        tmplBrackets.push({ end: ends[k]!, base: bracketStack.length });
+        continue;
+      }
+      if (kinds[k] === T_PUNCT) {
+        const t = texts[k]!;
+        if (t === '(' || t === '[' || t === '{') {
+          bracketStack.push(k);
+        } else if (t === ')' || t === ']' || t === '}') {
+          const want = t === ')' ? '(' : t === ']' ? '[' : '{';
+          if (bracketStack.length > 0 && texts[bracketStack[bracketStack.length - 1]!] === want) {
+            match[bracketStack.pop()!] = k;
+          }
+        }
+      }
+    }
+
+    type FrameKind =
+      | 'block'
+      | 'paren'
+      | 'params'
+      | 'catch-params'
+      | 'array'
+      | 'destructure'
+      | 'object'
+      | 'enum'
+      | 'type-obj'
+      | 'class'
+      | 'import'
+      | 'export-skip'
+      | 'export-val';
+    interface Frame {
+      kind: FrameKind;
+      ternary: number;
+      inCase: boolean;
+      declMode: 'var' | 'type-alias' | 'import' | 'export' | null;
+      phase: 'binding' | 'type' | 'init';
+      header: 'function' | 'class' | 'interface' | 'enum' | 'for' | 'catch' | 'declare' | null;
+      inReturnType: boolean;
+      forHeader: boolean;
+      ambient: boolean;
+    }
+    const makeFrame = (kind: FrameKind, forHeader = false, ambient = false): Frame => ({
+      kind,
+      ternary: 0,
+      inCase: false,
+      declMode: null,
+      phase: 'binding',
+      header: null,
+      inReturnType: false,
+      forHeader,
+      ambient,
+    });
+    const frames: Frame[] = [makeFrame('block')];
+    const tmplFrames: { end: number; base: number }[] = [];
+
+    const canEndAsi = (k: number): boolean => {
+      const kind = kinds[k]!;
+      if (kind === T_PUNCT) {
+        const t = texts[k]!;
+        return t === ')' || t === ']' || t === '}' || t === '++' || t === '--';
+      }
+      if (kind === T_IDENT) {
+        return !NO_ASI_END_WORDS.has(texts[k]!);
+      }
+      return true;
+    };
+    const canStartAsi = (k: number, typeAlias: boolean): boolean => {
+      const kind = kinds[k]!;
+      if (kind === T_PUNCT) {
+        const t = texts[k]!;
+        if (typeAlias && t === '(') {
+          return true;
+        }
+        return !NO_ASI_START_PUNCTS.has(t);
+      }
+      if (kind === T_IDENT) {
+        return !NO_ASI_START_WORDS.has(texts[k]!);
+      }
+      return true;
+    };
+    const isDestructureBracket = (open: number, close: number, f: Frame): boolean => {
+      if (f.kind === 'destructure' && f.phase === 'binding') {
+        return true;
+      }
+      if ((f.declMode === 'var' || f.kind === 'params') && f.phase === 'binding') {
+        return true;
+      }
+      if (f.kind === 'catch-params') {
+        return true;
+      }
+      if (close !== -1 && isPunct(close + 1, '=')) {
+        return true;
+      }
+      if (close !== -1 && (isIdent(close + 1, 'of') || (f.forHeader && isIdent(close + 1, 'in')))) {
+        return true;
+      }
+      return false;
+    };
+    const isObjectLiteralContext = (open: number, f: Frame): boolean => {
+      if (open === 0 || isPunct(open - 1, '=>')) {
+        return false;
+      }
+      if (f.kind === 'class' && f.phase !== 'init') {
+        return false;
+      }
+      if (f.kind === 'object' && isPunct(open - 1, ')')) {
+        return false;
+      }
+      if (f.kind === 'paren' || f.kind === 'array' || f.kind === 'object') {
+        return true;
+      }
+      if (kinds[open - 1] === T_PUNCT) {
+        const p = texts[open - 1]!;
+        if (p === ':' && f.ternary === 0) {
+          return false;
+        }
+        return p !== ';' && p !== '{' && p !== '}' && p !== ')' && p !== '++' && p !== '--';
+      }
+      return kinds[open - 1] === T_IDENT && !afterDot(open - 1) && OBJECT_PREFIX_WORDS.has(texts[open - 1]!);
+    };
+    const isArrowWithReturnType = (open: number, close: number, f: Frame): boolean => {
+      if (close === -1 || !isPunct(close + 1, ':') || f.ternary > 0) {
+        return false;
+      }
+      if (open > 0 && kinds[open - 1] === T_IDENT && texts[open - 1] !== 'async' && !afterDot(open - 1)) {
+        return false;
+      }
+      let depth = 0;
+      let angle = 0;
+      for (let p = close + 2; p < n; p = after(p)) {
+        if (kinds[p] !== T_PUNCT) {
+          continue;
+        }
+        const t = texts[p]!;
+        if (t === '=>' && depth === 0 && angle === 0) {
+          return true;
+        }
+        if (t === '(' || t === '[' || t === '{') {
+          depth++;
+        } else if (t === ')' || t === ']' || t === '}') {
+          if (depth === 0) {
+            return false;
+          }
+          depth--;
+        } else if (depth === 0) {
+          if (t === '<') {
+            angle++;
+          } else if (t === '>') {
+            angle = Math.max(0, angle - 1);
+          } else if (t === '>>') {
+            angle = Math.max(0, angle - 2);
+          } else if (t === '>>>') {
+            angle = Math.max(0, angle - 3);
+          } else if (angle === 0 && (t === ';' || t === ',' || t === '=')) {
+            return false;
+          }
+        }
+      }
+      return false;
+    };
+    const isMethodHeaderParen = (open: number, close: number, f: Frame): boolean => {
+      if (f.kind === 'type-obj') {
+        return true;
+      }
+      if (f.kind === 'class') {
+        return f.phase === 'binding' && close !== -1 && (isPunct(close + 1, '{') || isPunct(close + 1, ':'));
+      }
+      if (f.kind === 'object' && close !== -1 && isPunct(close + 1, '{')) {
+        let p = open - 1;
+        if (p >= 0 && isPunct(p, '>')) {
+          return true;
+        }
+        if (p >= 0 && kinds[p] === T_IDENT && !afterDot(p)) {
+          p--;
+          return (
+            p >= 0 &&
+            (isPunct(p, '{') ||
+              isPunct(p, ',') ||
+              isPunct(p, '*') ||
+              (kinds[p] === T_IDENT && (texts[p] === 'async' || texts[p] === 'get' || texts[p] === 'set')))
+          );
+        }
+      }
+      return false;
+    };
+
+    for (let k = 0; k < n; k++) {
+      while (tmplFrames.length > 0 && starts[k]! >= tmplFrames[tmplFrames.length - 1]!.end) {
+        frames.length = tmplFrames.pop()!.base;
+      }
+      if (kinds[k] === T_TEMPLATE_SUBST) {
+        tmplFrames.push({ end: ends[k]!, base: frames.length });
+        continue;
+      }
+      const f = frames[frames.length - 1]!;
+      if (
+        tmplFrames.length > 0 &&
+        frames.length === tmplFrames[tmplFrames.length - 1]!.base &&
+        k > 0 &&
+        starts[k - 1]! < tmplFrames[tmplFrames.length - 1]!.end &&
+        (f.ternary > 0 || f.header !== null || f.inCase) &&
+        src.slice(ends[k - 1], starts[k]).includes('}')
+      ) {
+        f.ternary = 0;
+        f.header = null;
+        f.inCase = false;
+      }
+
+      if (k > 0 && s.lineAt(starts[k]!) > s.lineAt(Math.max(0, ends[k - 1]! - 1))) {
+        if (f.declMode === 'var' && f.phase === 'binding' && kinds[k - 1] === T_IDENT && kinds[k] === T_IDENT && canEndAsi(k - 1) && canStartAsi(k, false)) {
+          f.declMode = null;
+        } else if (canEndAsi(k - 1) && canStartAsi(k, f.declMode === 'type-alias')) {
+          if (f.declMode === 'var' && f.phase !== 'binding') {
+            f.declMode = null;
+          } else if (f.declMode === 'type-alias' || f.declMode === 'import') {
+            f.declMode = null;
+          }
+          if (f.inReturnType) {
+            f.inReturnType = false;
+          }
+          if (f.kind === 'class' && f.phase !== 'binding') {
+            f.phase = 'binding';
+          }
+        }
+      }
+
+      if (kinds[k] === T_PUNCT) {
+        const t = texts[k]!;
+        if (t === '{') {
+          const close = match[k]!;
+          let newKind: FrameKind;
+          let childAmbient = f.ambient;
+          if (f.header === 'enum') {
+            newKind = 'enum';
+            f.header = null;
+          } else if (f.header === 'interface') {
+            newKind = 'type-obj';
+            f.header = null;
+          } else if (f.header === 'class') {
+            newKind = 'class';
+            f.header = null;
+          } else if (f.header === 'function') {
+            newKind = 'block';
+            f.header = null;
+          } else if (f.header === 'declare') {
+            newKind = 'block';
+            f.header = null;
+            childAmbient = true;
+          } else if (f.declMode === 'import') {
+            newKind = 'import';
+          } else if (f.declMode === 'export') {
+            const isSkip = (isIdent(k - 1, 'type') && isIdent(k - 2, 'export')) || (close !== -1 && isIdent(close + 1, 'from'));
+            newKind = isSkip ? 'export-skip' : 'export-val';
+            f.declMode = null;
+          } else if (f.declMode === 'type-alias') {
+            newKind = 'type-obj';
+          } else if ((f.declMode === 'var' || f.kind === 'params' || f.kind === 'class' || f.kind === 'catch-params') && f.phase === 'type') {
+            newKind = 'type-obj';
+          } else if (f.inReturnType) {
+            if (isPunct(k - 1, ':')) {
+              newKind = 'type-obj';
+            } else {
+              f.inReturnType = false;
+              newKind = 'block';
+            }
+          } else if (isDestructureBracket(k, close, f)) {
+            newKind = 'destructure';
+          } else if (isObjectLiteralContext(k, f)) {
+            newKind = 'object';
+          } else {
+            newKind = 'block';
+          }
+          frames.push(makeFrame(newKind, false, childAmbient));
+          continue;
+        }
+        if (t === '[') {
+          const close = match[k]!;
+          let newKind: FrameKind;
+          if (isDestructureBracket(k, close, f)) {
+            newKind = 'destructure';
+          } else if (
+            f.declMode === 'type-alias' ||
+            f.kind === 'type-obj' ||
+            f.inReturnType ||
+            ((f.declMode === 'var' || f.kind === 'params' || f.kind === 'class' || f.kind === 'catch-params') && f.phase === 'type')
+          ) {
+            newKind = 'type-obj';
+          } else {
+            newKind = 'array';
+          }
+          frames.push(makeFrame(newKind, false, f.ambient));
+          continue;
+        }
+        if (t === '(') {
+          const close = match[k]!;
+          const forHdr = f.header === 'for';
+          let newKind: FrameKind;
+          if (f.header === 'catch') {
+            newKind = 'catch-params';
+            f.header = null;
+          } else if (f.header === 'function') {
+            newKind = 'params';
+            f.header = null;
+          } else if (close !== -1 && isPunct(close + 1, '=>')) {
+            newKind = 'params';
+            f.header = null;
+          } else if (isArrowWithReturnType(k, close, f)) {
+            newKind = 'params';
+            f.header = null;
+          } else if (isMethodHeaderParen(k, close, f)) {
+            newKind = 'params';
+            f.header = null;
+          } else {
+            newKind = 'paren';
+            if (forHdr) {
+              f.header = null;
+            }
+          }
+          frames.push(makeFrame(newKind, forHdr, f.ambient));
+          continue;
+        }
+        if (t === ')' || t === ']' || t === '}') {
+          if (frames.length > 1) {
+            const closed = frames.pop()!;
+            const parent = frames[frames.length - 1]!;
+            if (t === ')' && closed.kind === 'params' && isPunct(k + 1, ':')) {
+              parent.inReturnType = true;
+            }
+          }
+          continue;
+        }
+        if (t === ';') {
+          f.ternary = 0;
+          f.inCase = false;
+          f.declMode = null;
+          f.header = null;
+          f.inReturnType = false;
+          if (f.kind === 'class') {
+            f.phase = 'binding';
+          }
+          continue;
+        }
+        if (t === '=>') {
+          f.inReturnType = false;
+          f.header = null;
+          continue;
+        }
+        if (t === '?') {
+          if (
+            !(
+              isPunct(k + 1, ':') ||
+              isPunct(k + 1, ',') ||
+              isPunct(k + 1, ')') ||
+              isPunct(k + 1, ']') ||
+              isPunct(k + 1, ';') ||
+              isPunct(k + 1, '=')
+            )
+          ) {
+            f.ternary++;
+          }
+          continue;
+        }
+        if (t === ':') {
+          if (f.ternary > 0) {
+            f.ternary--;
+          } else if (f.inCase) {
+            f.inCase = false;
+          } else if (
+            (f.declMode === 'var' || f.kind === 'params' || f.kind === 'class' || f.kind === 'catch-params') &&
+            f.phase === 'binding'
+          ) {
+            f.phase = 'type';
+          }
+          continue;
+        }
+        if (t === '=') {
+          if (f.declMode === 'var' || f.kind === 'params' || f.kind === 'destructure' || f.kind === 'class') {
+            f.phase = 'init';
+          }
+          continue;
+        }
+        if (t === ',') {
+          if (f.declMode === 'var' || f.kind === 'params' || f.kind === 'destructure') {
+            f.phase = 'binding';
+          }
+          continue;
+        }
+        continue;
+      }
+
+      if (kinds[k] === T_STRING && f.declMode === 'import' && isIdent(k - 1, 'from')) {
+        f.declMode = null;
+        continue;
+      }
+      if (kinds[k] !== T_IDENT) {
+        continue;
+      }
+
+      const word = texts[k]!;
+      if (word === 'require' && !afterDot(k)) {
+        const nonValue =
+          f.kind === 'import' ||
+          f.kind === 'export-skip' ||
+          f.kind === 'enum' ||
+          f.kind === 'type-obj' ||
+          f.ambient ||
+          f.inReturnType ||
+          f.declMode === 'import' ||
+          f.declMode === 'type-alias' ||
+          (f.kind === 'export-val' && (isIdent(k - 1, 'type') || isIdent(k - 1, 'as'))) ||
+          ((f.kind === 'destructure' || f.kind === 'catch-params') && f.phase !== 'init') ||
+          ((f.kind === 'params' || f.kind === 'class') && (f.phase === 'binding' || f.phase === 'type')) ||
+          (f.declMode === 'var' && (f.phase === 'binding' || f.phase === 'type')) ||
+          (isPunct(k + 1, ':') && f.ternary === 0 && !f.inCase);
+        if (nonValue) {
+          nonValues.add(k);
+        }
+        continue;
+      }
+
+      if (afterDot(k)) {
+        continue;
+      }
+
+      if (f.kind === 'block') {
+        if (word === 'import' && !isPunct(k + 1, '(') && !(isPunct(k + 1, '.') && isIdent(k + 2, 'meta')) && kinds[k + 1] !== T_STRING) {
+          f.declMode = 'import';
+          continue;
+        }
+        if (word === 'export' && (isPunct(k + 1, '{') || (isIdent(k + 1, 'type') && isPunct(k + 2, '{')))) {
+          f.declMode = 'export';
+          continue;
+        }
+        if (word === 'type' && f.declMode === null && isIdent(k + 1) && (isPunct(k + 2, '=') || isPunct(k + 2, '<'))) {
+          f.declMode = 'type-alias';
+          continue;
+        }
+        if (word === 'declare' && isIdent(k + 1)) {
+          f.header = 'declare';
+          continue;
+        }
+        if (word === 'interface' && isIdent(k + 1)) {
+          f.header = 'interface';
+          continue;
+        }
+        if (word === 'enum' && isIdent(k + 1)) {
+          f.header = 'enum';
+          continue;
+        }
+        if (word === 'for' && (isPunct(k + 1, '(') || (isIdent(k + 1, 'await') && isPunct(k + 2, '(')))) {
+          f.header = 'for';
+          continue;
+        }
+        if (word === 'catch' && isPunct(k + 1, '(')) {
+          f.header = 'catch';
+          continue;
+        }
+        if (word === 'case' && !isPunct(k + 1, ':')) {
+          f.inCase = true;
+          continue;
+        }
+      }
+
+      if ((f.kind === 'block' || (f.kind === 'paren' && f.forHeader)) && (word === 'const' || word === 'let' || word === 'var' || word === 'using')) {
+        if (isIdent(k + 1) || isPunct(k + 1, '{') || isPunct(k + 1, '[')) {
+          f.declMode = 'var';
+          f.phase = 'binding';
+        }
+        continue;
+      }
+
+      if (f.kind === 'class' && f.phase === 'binding' && !CLASS_MODIFIERS.has(word)) {
+        // Member name seen; wait for `:`, `=`, `(`, `;`, or newline.
+        continue;
+      }
+
+      if ((f.kind === 'block' || f.kind === 'paren' || f.kind === 'array' || f.kind === 'object') && !isPunct(k + 1, ':') && !(isPunct(k + 1, '?') && isPunct(k + 2, ':'))) {
+        if (word === 'function') {
+          f.header = 'function';
+        } else if (word === 'class') {
+          f.header = 'class';
+        }
+      }
+
+      if (f.declMode === 'var' && (word === 'of' || word === 'in')) {
+        f.declMode = null;
+      }
+    }
+
+    return nonValues;
+  };
+
+  const isBareRequireValue = (i: number): boolean => {
+    if (isTypeofPrefix(i)) {
+      return false;
+    }
+    if (isDot(i + 1) && isIdent(i + 2)) {
+      const prop = texts[i + 2]!;
+      if (SAFE_REQUIRE_PROPS.has(prop)) {
+        return false;
+      }
+      if (prop === 'resolve' && isDot(i + 3) && isIdent(i + 4, 'paths')) {
+        return false;
+      }
+    }
+    if (i > 0 && kinds[i - 1] === T_IDENT && !afterDot(i - 1)) {
+      const prev = texts[i - 1]!;
+      if (REQUIRE_DECL_PREFIXES.has(prev)) {
+        return false;
+      }
+      if (prev === 'type' && (isPunct(i + 1, '=') || isPunct(i + 1, '<'))) {
+        return false;
+      }
+      if ((prev === 'module' || prev === 'namespace') && (isPunct(i + 1, '{') || (prev === 'module' && i >= 2 && isIdent(i - 2, 'declare')))) {
+        return false;
+      }
+    }
+    if (isPunct(i + 1, '=') || isPunct(i + 1, '=>')) {
+      return false;
+    }
+    if (isPunct(i + 1, '?') && (isPunct(i + 2, ':') || isPunct(i + 2, ')') || isPunct(i + 2, ',') || isPunct(i + 2, '='))) {
+      return false;
+    }
+    if (isPunct(i - 1, ':') && (isPunct(i - 2, ')') || isPunct(i + 1, '='))) {
+      return false;
+    }
+    return !getNonValueRequires().has(i);
+  };
 
   for (let i = 0; i < n; i++) {
     if (kinds[i] !== T_IDENT || specifiers.has(i)) {
@@ -1041,13 +2100,16 @@ function recognize(s: Scanner): ImportRecord[] {
     }
     const word = texts[i];
     if (isCreateRequire(i)) {
-      if (isPunct(i + 1, '(')) {
-        const close = matchingParen(i + 1);
-        const literal = close !== -1 && isOwnBase(i + 1, close);
-        if (close !== -1 && isPunct(close + 1, '(')) {
-          call('require', i, close + 1, literal);
-        } else if (close !== -1 && isPunct(close + 1, '.') && isIdent(close + 2, 'resolve') && isPunct(close + 3, '(')) {
-          call('require-resolve', i, close + 3, literal);
+      const open = callOpen(i + 1);
+      if (open !== -1) {
+        const close = matchingParen(open);
+        const literal = close !== -1 && isOwnBase(open, close);
+        const directOpen = close === -1 ? -1 : callOpen(close + 1);
+        const resOpen = close === -1 ? -1 : resolveOpen(close + 1);
+        if (directOpen !== -1) {
+          call('require', i, directOpen, literal);
+        } else if (resOpen !== -1) {
+          call('require-resolve', i, resOpen, literal);
         } else if (boundNameOf(i) === -1 || isExportedBinding(i)) {
           push('require', i, null); // the function escapes: `module.exports = createRequire(…)`, `export const load = …`
         }
@@ -1058,24 +2120,51 @@ function recognize(s: Scanner): ImportRecord[] {
     }
     if (aliases.has(word!) && !afterDot(i) && !bindings.has(i)) {
       const literal = !aliases.get(word!);
-      if (isPunct(i + 1, '(')) {
-        call('require', i, i + 1, literal);
-      } else if (isPunct(i + 1, '.') && isIdent(i + 2, 'resolve') && isPunct(i + 3, '(')) {
-        call('require-resolve', i, i + 3, literal);
+      const directOpen = callOpen(i + 1);
+      const resOpen = resolveOpen(i + 1);
+      if (directOpen !== -1) {
+        call('require', i, directOpen, literal);
+      } else if (resOpen !== -1) {
+        call('require-resolve', i, resOpen, literal);
       } else {
         push('require', i, null); // the function escapes: it may load anything
       }
       continue;
     }
     if (word === 'require') {
-      // `module.require(…)` loads a module; `obj.require(…)` is just a method.
-      if (consumed.has(i) || (afterDot(i) && !(isIdent(i - 2, 'module') && !afterDot(i - 2)))) {
+      if (consumed.has(i)) {
         continue;
       }
-      if (isPunct(i + 1, '(')) {
-        call('require', i, i + 1, !weakRequire);
-      } else if (isPunct(i + 1, '.') && isIdent(i + 2, 'resolve') && isPunct(i + 3, '(')) {
-        call('require-resolve', i, i + 3, !weakRequire);
+      if (afterDot(i)) {
+        const isModuleRequire = isIdent(i - 2, 'module') && !afterDot(i - 2);
+        const isMainRequire =
+          i >= 4 && isIdent(i - 2, 'main') && isDot(i - 3) && isIdent(i - 4, 'require') && !afterDot(i - 4);
+        if (!isModuleRequire && !isMainRequire) {
+          continue; // `obj.require(…)` is just a method or property
+        }
+        const directOpen = callOpen(i + 1);
+        const resOpen = resolveOpen(i + 1);
+        const literalOk = isModuleRequire ? !weakRequire : false;
+        if (directOpen !== -1) {
+          call('require', i, directOpen, literalOk);
+        } else if (resOpen !== -1) {
+          call('require-resolve', i, resOpen, literalOk);
+        } else if (!isTypeofPrefix(isModuleRequire ? i - 2 : i - 4)) {
+          push('require', i, null);
+        }
+        continue;
+      }
+      if (isFunctionDeclName(i)) {
+        continue;
+      }
+      const directOpen = callOpen(i + 1);
+      const resOpen = resolveOpen(i + 1);
+      if (directOpen !== -1) {
+        call('require', i, directOpen, !weakRequire);
+      } else if (resOpen !== -1) {
+        call('require-resolve', i, resOpen, !weakRequire);
+      } else if (isBareRequireValue(i)) {
+        push('require', i, null);
       }
       continue;
     }
@@ -1087,12 +2176,15 @@ function recognize(s: Scanner): ImportRecord[] {
         if (isPunct(i + 1, '(')) {
           call('dynamic', i, i + 1);
         } else if (isPunct(i + 1, '.') && isIdent(i + 2, 'meta')) {
-          if (isPunct(i + 3, '.') && isPunct(i + 5, '(')) {
-            const prop = texts[i + 4];
-            if (prop === 'glob' || prop === 'globEager') {
-              glob(i, i + 5);
-            } else if (prop === 'resolve') {
-              call('meta-resolve', i, i + 5);
+          if (isDot(i + 3) && isIdent(i + 4)) {
+            const open = callOpen(i + 5);
+            if (open !== -1) {
+              const prop = texts[i + 4];
+              if (prop === 'glob' || prop === 'globEager') {
+                glob(i, open);
+              } else if (prop === 'resolve') {
+                call('meta-resolve', i, open);
+              }
             }
           }
         } else if (kinds[i + 1] === T_STRING) {
@@ -1105,20 +2197,24 @@ function recognize(s: Scanner): ImportRecord[] {
         exportStatement(i);
         break;
       case 'vi':
+      case 'vitest':
       case 'jest':
-        if (isPunct(i + 1, '.') && isIdent(i + 2) && isPunct(i + 3, '(')) {
-          const method = texts[i + 2]!;
-          const kind = ACTUAL_METHODS.has(method) ? 'actual' : MOCK_METHODS.has(method) ? 'mock' : null;
-          const arg = i + 4;
-          if (kind === null || isPunct(arg, ')')) {
-            break;
-          }
-          if (isLiteral(arg) && (isPunct(arg + 1, ')') || isPunct(arg + 1, ','))) {
-            push(kind, i, arg);
-          } else if (isIdent(arg, 'import') && isPunct(arg + 1, '(') && isLiteral(arg + 2) && isPunct(arg + 3, ')')) {
-            push(kind, i, arg + 2); // vi.mock(import('./x'), …)
-          } else {
-            push(kind, i, null);
+        if (isDot(i + 1) && isIdent(i + 2)) {
+          const open = callOpen(i + 3);
+          if (open !== -1) {
+            const method = texts[i + 2]!;
+            const kind = ACTUAL_METHODS.has(method) ? 'actual' : MOCK_METHODS.has(method) ? 'mock' : null;
+            const arg = open + 1;
+            if (kind === null || isPunct(arg, ')')) {
+              break;
+            }
+            if (isLiteral(arg) && (isPunct(arg + 1, ')') || isPunct(arg + 1, ','))) {
+              push(kind, i, arg);
+            } else if (isIdent(arg, 'import') && isPunct(arg + 1, '(') && isLiteral(arg + 2) && isPunct(arg + 3, ')')) {
+              push(kind, i, arg + 2); // vi.mock(import('./x'), …)
+            } else {
+              push(kind, i, null);
+            }
           }
         }
         break;
@@ -1137,6 +2233,146 @@ function recognize(s: Scanner): ImportRecord[] {
     }
   }
   return records;
+}
+
+/** Rewrites a glob pattern into case-insensitive form compatible with `globToRegExp`, or null when unsafe. */
+function caseInsensitiveGlob(pattern: string): string | null {
+  let out = '';
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]!;
+    if (ch === '[') {
+      const close = pattern.indexOf(']', i + 1);
+      if (close === -1) {
+        return null;
+      }
+      const cls = expandCaseClass(pattern.slice(i + 1, close));
+      if (cls === null) {
+        return null;
+      }
+      out += cls;
+      i = close;
+    } else if (ch === '{') {
+      const close = pattern.indexOf('}', i + 1);
+      if (close === -1) {
+        return null;
+      }
+      const brace = expandCaseBrace(pattern.slice(i + 1, close));
+      if (brace === null) {
+        return null;
+      }
+      out += brace;
+      i = close;
+    } else {
+      out += foldChar(ch, pattern.charCodeAt(i));
+    }
+  }
+  return out;
+}
+
+function isAsciiLower(c: number): boolean {
+  return c >= 0x61 && c <= 0x7a;
+}
+
+function isAsciiUpper(c: number): boolean {
+  return c >= 0x41 && c <= 0x5a;
+}
+
+function isAsciiLetter(c: number): boolean {
+  return isAsciiLower(c) || isAsciiUpper(c);
+}
+
+function foldChar(ch: string, code: number): string {
+  return isAsciiLetter(code) ? `[${ch.toLowerCase()}${ch.toUpperCase()}]` : ch;
+}
+
+function foldAsciiLetters(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    out += foldChar(text[i]!, text.charCodeAt(i));
+  }
+  return out;
+}
+
+function expandCaseClass(body: string): string | null {
+  if (body.length === 0) {
+    return null;
+  }
+  let out = '[';
+  let j = 0;
+  if (body.startsWith('!') || body.startsWith('^')) {
+    out += body[0]!;
+    j = 1;
+    if (j >= body.length) {
+      return null;
+    }
+  }
+  while (j < body.length) {
+    const c1 = body[j]!;
+    const code1 = body.charCodeAt(j);
+    if (j + 2 < body.length && body[j + 1] === '-') {
+      const c2 = body[j + 2]!;
+      const code2 = body.charCodeAt(j + 2);
+      if (isAsciiLower(code1) && isAsciiLower(code2)) {
+        if (code1 > code2) {
+          return null;
+        }
+        out += `${c1}-${c2}${c1.toUpperCase()}-${c2.toUpperCase()}`;
+      } else if (isAsciiUpper(code1) && isAsciiUpper(code2)) {
+        if (code1 > code2) {
+          return null;
+        }
+        out += `${c1.toLowerCase()}-${c2.toLowerCase()}${c1}-${c2}`;
+      } else if (isAsciiLetter(code1) || isAsciiLetter(code2)) {
+        return null;
+      } else {
+        out += `${c1}-${c2}`;
+      }
+      j += 3;
+      continue;
+    }
+    out += isAsciiLetter(code1) ? `${c1.toLowerCase()}${c1.toUpperCase()}` : c1;
+    j++;
+  }
+  return `${out}]`;
+}
+
+function expandCaseBrace(inner: string): string | null {
+  if (/[{[*?]/.test(inner)) {
+    return null;
+  }
+  const alternatives = inner.split(',');
+  let total = 0;
+  for (const alt of alternatives) {
+    let letters = 0;
+    for (let j = 0; j < alt.length; j++) {
+      if (isAsciiLetter(alt.charCodeAt(j))) {
+        letters++;
+      }
+    }
+    if (letters > 6) {
+      return null;
+    }
+    total += 1 << letters;
+    if (total > 64) {
+      return null;
+    }
+  }
+  const expanded: string[] = [];
+  for (const alt of alternatives) {
+    let acc = [''];
+    for (let j = alt.length - 1; j >= 0; j--) {
+      const ch = alt[j]!;
+      if (isAsciiLetter(alt.charCodeAt(j))) {
+        const lo = ch.toLowerCase();
+        const hi = ch.toUpperCase();
+        acc = [...acc.map((s) => lo + s), ...acc.map((s) => hi + s)];
+      } else {
+        acc = acc.map((s) => ch + s);
+      }
+    }
+    expanded.push(...acc);
+  }
+  return `{${expanded.join(',')}}`;
 }
 
 /** Cooks a string or template body: escapes and line continuations, as the runtime would. */
