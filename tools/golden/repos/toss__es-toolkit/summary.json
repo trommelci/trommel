@@ -3,13 +3,13 @@
     "<name> is not in yarn.lock": 2,
     "<name> is unresolved (not found)": 12,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 5,
-    "a require import with a non-literal specifier is unresolved (non-literal)": 29,
+    "a require import with a non-literal specifier is unresolved (non-literal)": 32,
     "a require-resolve import with a non-literal specifier is unresolved (non-literal)": 1
   },
   "check": {
     "accepted": 0,
     "disagreements": 0,
-    "files": 2009,
+    "files": 2008,
     "open": 0,
     "resolutions": 25732,
     "sites": 5662,
@@ -21,7 +21,7 @@
     "edges": {
       "declared": 718,
       "dynamic": 0,
-      "static": 20788
+      "static": 20789
     },
     "files": 4880,
     "lexed": 2027,
@@ -32,18 +32,18 @@
       "g": 4,
       "p": 1808,
       "r": 570,
-      "u": 18
+      "u": 19
     },
     "tests": 712,
     "testsReachingUncertain": 0,
-    "uncertainFiles": 18
+    "uncertainFiles": 19
   },
   "engine": "trommel-static-5",
   "goldenTree": "9986b3e040bf25475a1d0b2fbd5c92418c54c698",
   "map": {
-    "jsonSha256": "412f6d988dbf34db7ec9ca1230340740c2452f1a1e33b9ade4475e76a8e2a827",
-    "smapLength": 405032,
-    "smapSha256": "23ce2cfd9648370e12b35d5892c96b8e69e7f54a426d319c613f49c34ab4cb2b"
+    "jsonSha256": "8ebabb71d9271c47862ed8f24914ca59fb1efcac72d6526b9a476d1291c8916e",
+    "smapLength": 405309,
+    "smapSha256": "e638c9a0d1148652008b5d19b92676125731135d4f2e38374b3e0dfc0ab7efa9"
   },
   "patterns": {
     "createRequireSites": 27,
@@ -130,8 +130,8 @@
       1
     ],
     [
-      "f:.scripts/generate-bundle-size.mjs",
-      "u:.scripts/generate-bundle-size.mjs",
+      "f:.yarn/releases/yarn-4.12.0.cjs",
+      "u:.yarn/releases/yarn-4.12.0.cjs",
       1
     ],
     [
@@ -572,6 +572,11 @@
     "u:.scripts/generate-bundle-size.mjs": [
       "line 10: a require import with a non-literal specifier is unresolved (non-literal)",
       "line 49: a require-resolve import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:.yarn/releases/yarn-4.12.0.cjs": [
+      "line 4: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 4: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 4: a require import with a non-literal specifier is unresolved (non-literal)"
     ],
     "u:.yarn/sdks/typescript/lib/tsc.js": [
       "line 4: a require import with a non-literal specifier is unresolved (non-literal)",
