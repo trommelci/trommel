@@ -24,7 +24,7 @@ const HEADER = [
   '00 00', // format 0
   '01', // sha1
   '00', // reserved
-  `10 ${ascii('trommel-static-4')}`, // engine
+  `10 ${ascii('trommel-static-5')}`, // engine
   '08 00', // eight sections
 ].join(' ');
 
@@ -270,8 +270,8 @@ describe('round trips', () => {
 describe('decodeSmap', () => {
   it("refuses another engine's map, and says which", () => {
     expect(() => decodeSmap(VECTOR.bytes, 'trommel-static-9')).toThrow(MapError);
-    expect(() => decodeSmap(VECTOR.bytes, 'trommel-static-9')).toThrow(/built by engine "trommel-static-4", expected trommel-static-9/);
-    expect(ENGINE).toBe('trommel-static-4');
+    expect(() => decodeSmap(VECTOR.bytes, 'trommel-static-9')).toThrow(/built by engine "trommel-static-5", expected trommel-static-9/);
+    expect(ENGINE).toBe('trommel-static-5');
   });
 
   it('skips an optional section it does not know', () => {

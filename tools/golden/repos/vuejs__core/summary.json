@@ -2,7 +2,7 @@
   "causes": {
     "<name> is unresolved (not found)": 48,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 1,
-    "a require import with a non-literal specifier is unresolved (non-literal)": 4,
+    "a require import with a non-literal specifier is unresolved (non-literal)": 7,
     "a url import with a non-literal specifier is unresolved (non-literal)": 2,
     "lexer jsx-syntax": 13,
     "lexer unbalanced": 1,
@@ -11,10 +11,10 @@
   "check": {
     "accepted": 0,
     "disagreements": 0,
-    "files": 473,
+    "files": 472,
     "open": 0,
-    "resolutions": 9095,
-    "sites": 1727,
+    "resolutions": 9090,
+    "sites": 1725,
     "unparsed": 0
   },
   "commit": "7de9e41b61b2d890fd4be408068da75cbeb05709",
@@ -23,7 +23,7 @@
     "edges": {
       "declared": 204,
       "dynamic": 0,
-      "static": 8290
+      "static": 8291
     },
     "files": 705,
     "lexed": 517,
@@ -34,18 +34,18 @@
       "g": 4,
       "p": 753,
       "r": 274,
-      "u": 44
+      "u": 45
     },
     "tests": 198,
     "testsReachingUncertain": 198,
-    "uncertainFiles": 44
+    "uncertainFiles": 45
   },
-  "engine": "trommel-static-4",
+  "engine": "trommel-static-5",
   "goldenTree": "413e47a9138fe26968bbc5e1f57b213e164d02f6",
   "map": {
-    "jsonSha256": "24f5779cdbf3ed8143604ee4ca80a0be981041ba7cfc9487b90601ad054e8b31",
-    "smapLength": 123790,
-    "smapSha256": "6c31c0f677d98453b861992f951fadcde22b444af629a6f78c1ffde6af8689ab"
+    "jsonSha256": "59fdafeffe53c65c04f93ed8d377c7fe8522402828b2a706b83f8f834e6196ed",
+    "smapLength": 124191,
+    "smapSha256": "2683f05a7f4e45eea77a01fbd6ef4f72f2f59bf4a3ed9c2992b8e9e3ab3bd9ab"
   },
   "patterns": {
     "createRequireSites": 8,
@@ -663,6 +663,11 @@
     "u:packages/compiler-dom/index.js": [
       "line 4: ./dist/compiler-dom.cjs.prod.js is unresolved (not found)",
       "line 6: ./dist/compiler-dom.cjs.js is unresolved (not found)"
+    ],
+    "u:packages/compiler-sfc/src/style/preprocessors.ts": [
+      "line 25: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 85: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 118: a require import with a non-literal specifier is unresolved (non-literal)"
     ],
     "u:packages/reactivity/__benchmarks__/computed.bench.ts": [
       "line 3: ../dist/reactivity.esm-browser.prod is unresolved (not found)"

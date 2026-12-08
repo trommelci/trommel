@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { canonicalJson } from '../../src/canonical-json.ts';
 import { DECLARED, STATIC } from '../../src/graph/graph.ts';
-import { buildStaticMap, isLexed, isModule, listingHash, type TrommelMap, type StaticInput } from '../../src/graph/static.ts';
+import { buildStaticMap, globHash, isLexed, isModule, listingHash, sha256, type TrommelMap, type StaticInput } from '../../src/graph/static.ts';
 import { fakeRepo, type FakeRepo } from './fake-repo.ts';
+
+const globNode = (patterns: readonly string[]) => `g:glob:${sha256(canonicalJson(patterns))}`;
 
 const LOCK = JSON.stringify({
   lockfileVersion: 3,
@@ -445,10 +447,72 @@ describe('uncertainty', () => {
 describe('globs and declared inputs', () => {
   it('records import.meta.glob as a g: node with its patterns', () => {
     const map = build(fakeRepo({ 'src/r.ts': "import.meta.glob(['./pages/*.ts', '!./pages/_*.ts']);\n", 'src/pages/a.ts': '', 'src/pages/_b.ts': '' }));
-    const key = 'g:glob:src/pages/*.ts|!src/pages/_*.ts';
+    const key = globNode(['src/pages/*.ts', '!src/pages/_*.ts']);
     expect(edgesFrom(map, 'f:src/r.ts')[key]).toBe(STATIC);
     expect(edgesFrom(map, 'f:src/r.ts')['f:src/pages/a.ts']).toBe(STATIC);
     expect(map.globs[key]).toEqual(['src/pages/*.ts', '!src/pages/_*.ts']);
+  });
+
+  it('gives distinct g: nodes when one pattern holds a vertical bar (L2 probe 9)', () => {
+    const map = build(
+      fakeRepo({
+        'a.ts': "import.meta.glob(['./p/*.ts', './q/*.ts']);\n",
+        'b.ts': "import.meta.glob('./p/*.ts|q/*.ts');\n",
+        'c.ts': "import.meta.glob('./p/*.ts|./q/*.ts');\n",
+        'p/one.ts': '',
+      }),
+    );
+    const multiKey = globNode(['p/*.ts', 'q/*.ts']);
+    const barKey = globNode(['p/*.ts|q/*.ts']);
+    const barSlashKey = globNode(['p/*.ts|./q/*.ts']);
+    expect(new Set([multiKey, barKey, barSlashKey]).size).toBe(3);
+    expect(edgesFrom(map, 'f:a.ts')[multiKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:b.ts')[barKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:c.ts')[barSlashKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:b.ts')[multiKey]).toBeUndefined();
+    expect(map.nodes[multiKey]).toBe(globHash(['p/one.ts']));
+    expect(map.nodes[barKey]).toBe(globHash([]));
+    expect(map.nodes[barSlashKey]).toBe(globHash([]));
+    expect(map.globs[multiKey]).toEqual(['p/*.ts', 'q/*.ts']);
+    expect(map.globs[barKey]).toEqual(['p/*.ts|q/*.ts']);
+    expect(map.globs[barSlashKey]).toEqual(['p/*.ts|./q/*.ts']);
+  });
+
+  it('shares one g: node between identical normalized pattern lists and directory URLs', () => {
+    const map = build(
+      fakeRepo({
+        'src/a.ts': "import.meta.glob('./pages/*.ts');\n",
+        'src/sub/b.ts': "import.meta.glob('../pages/*.ts');\n",
+        'src/c.ts': "export const d = new URL('./data/', import.meta.url);\n",
+        'src/d.ts': "import.meta.glob('./data/**');\n",
+        'src/pages/home.ts': '',
+        'src/data/x.json': '1',
+      }),
+    );
+    const pagesKey = globNode(['src/pages/*.ts']);
+    const dataKey = globNode(['src/data/**']);
+    expect(edgesFrom(map, 'f:src/a.ts')[pagesKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/sub/b.ts')[pagesKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/c.ts')[dataKey]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/d.ts')[dataKey]).toBe(STATIC);
+    expect(Object.keys(map.globs).sort()).toEqual([dataKey, pagesKey].sort());
+  });
+
+  it('keeps directory URLs with vertical bars distinct from multi-pattern globs', () => {
+    const map = build(
+      fakeRepo({
+        'a.ts': "export const d = new URL('./p|q/', import.meta.url);\n",
+        'b.ts': "import.meta.glob(['./p', './q/**']);\n",
+        'p|q/x.json': '1',
+      }),
+    );
+    const urlKey = globNode(['p|q/**']);
+    const globKey = globNode(['p', 'q/**']);
+    expect(urlKey).not.toBe(globKey);
+    expect(map.nodes[urlKey]).toBe(globHash(['p|q/x.json']));
+    expect(map.nodes[globKey]).toBe(globHash([]));
+    expect(map.globs[urlKey]).toEqual(['p|q/**']);
+    expect(map.globs[globKey]).toEqual(['p', 'q/**']);
   });
 
   it('makes a bare import depend on the workspaces node', () => {
@@ -504,5 +568,404 @@ describe('module-relative URL', () => {
   it('a file with new URL(x, import.meta.url) is uncertain', () => {
     const map = build(fakeRepo({ 'package-lock.json': LOCK, 'src/a.ts': 'const u = new URL(x, import.meta.url);\n' }));
     expect(map.uncertain['u:src/a.ts']).toBeDefined();
+  });
+});
+
+describe('triage B1 + F3c + X2 call forms end-to-end', () => {
+  it('links generic import.meta.glob<T>, vi.importActual<T>, jest.requireActual<T>, and vitest.mock (F1, X2)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"app","type":"module"}',
+        'src/plugins/a.ts': 'export const name = "a";\n',
+        'src/real.ts': 'export const r = 1;\n',
+        'src/dep.ts': 'export const d = 1;\n',
+        'src/__mocks__/dep.ts': 'export const d = 99;\n',
+        'src/loader.ts': "export const mods = import.meta.glob<{ default: { name: string } }>('./plugins/*.ts', { eager: true });\n",
+        'test/vi-actual.test.ts': "const actual = await vi.importActual<typeof import('../src/real.ts')>('../src/real.ts');\n",
+        'test/jest-actual.test.ts': "const actual = jest.requireActual<typeof import('../src/real.ts')>('../src/real.ts');\n",
+        'test/vitest-mock.test.ts': "vitest.mock('../src/dep.ts');\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:src/loader.ts')['f:src/plugins/a.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/vi-actual.test.ts')['f:src/real.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/jest-actual.test.ts')['f:src/real.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/vitest-mock.test.ts')['f:src/__mocks__/dep.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/vitest-mock.test.ts')['d:src/__mocks__']).toBe(STATIC);
+  });
+
+  it('links case-insensitive import.meta.glob including base and braces (F3c)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"app","type":"module"}',
+        'src/plugins/Alpha.ts': 'export const a = 1;\n',
+        'src/plugins/Beta.MTS': 'export const b = 2;\n',
+        'src/loader.ts': "export const mods = import.meta.glob('./plugins/a*.ts', { eager: true, caseSensitive: false });\n",
+        'src/based.ts': "export const mods = import.meta.glob('./*.{ts,mts}', { base: './Plugins', caseSensitive: false });\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:src/loader.ts')['f:src/plugins/Alpha.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/based.ts')['f:src/plugins/Alpha.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/based.ts')['f:src/plugins/Beta.MTS']).toBe(STATIC);
+  });
+
+  it('handles ASI blocks, optional calls, and require.resolve second argument end-to-end (F10, F11, F12)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"app"}',
+        'package-lock.json': LOCK,
+        'src/setup.ts': 'export const d = 1;\n',
+        'src/opt.js': 'export const d = 1;\n',
+        'src/optres.js': 'export const d = 1;\n',
+        'src/rel.ts': 'export const d = 1;\n',
+        'test/asi.test.js': "require('../src/setup.ts')\n{\n  const x = 1\n}\n",
+        'test/opt.test.js': "const m = require?.('../src/opt.js');\nconst p = require.resolve?.('../src/optres.js');\n",
+        'test/rel-paths.test.js': "require.resolve('../src/rel.ts', { paths: ['sub'] });\n",
+        'test/pkg-paths.test.js': "require.resolve('lodash', { paths: ['node_modules'] });\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:test/asi.test.js')['f:src/setup.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/opt.test.js')['f:src/opt.js']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/opt.test.js')['f:src/optres.js']).toBe(STATIC);
+    expect(map.uncertain['u:test/rel-paths.test.js']).toBeDefined();
+    expect(edgesFrom(map, 'f:test/pkg-paths.test.js')['p:npm:node_modules/lodash']).toBe(STATIC);
+    expect(map.uncertain['u:test/pkg-paths.test.js']).toBeUndefined();
+  });
+});
+
+describe('require used as a value end-to-end (HANDOFF §8 item 6)', () => {
+  it('marks files with require value uses uncertain and keeps non-value uses certain', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"app"}',
+        'src/yarn-shim.cjs':
+          'var Ie=(t=>typeof require<"u"?require:t)(function(t){if(typeof require<"u")return require.apply(this,arguments);});\nconst x = eval("require");\n',
+        'src/preprocessors.ts': 'export const scss = (source: string, load = require) => load("sass");\n',
+        'src/value-calls.js': 'const r = require;\nfoo(require);\nrequire.call(null, "./x");\n',
+        'src/safe.ts':
+          'const o = { require: 1 };\nif (typeof require < "u") {}\nconst { require: r } = o;\nenum E { allow, require }\ntype require = number;\nvar a: require = 42;\nif (require.main === module) {}\n',
+      }),
+    );
+    expect(map.uncertain['u:src/yarn-shim.cjs']).toBeDefined();
+    expect(map.uncertain['u:src/preprocessors.ts']).toEqual([
+      'line 1: a require import with a non-literal specifier is unresolved (non-literal)',
+    ]);
+    expect(map.uncertain['u:src/value-calls.js']).toHaveLength(3);
+    expect(map.uncertain['u:src/safe.ts']).toBeUndefined();
+  });
+});
+
+describe('regex state after postfix !, }, and ASI end-to-end (F8, D8)', () => {
+  it('links dependencies across postfix ! and marks ambiguous } / ASI slashes uncertain', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'packages/secret/package.json': '{"name":"secret-pkg","main":"./index.ts"}',
+        'packages/secret/index.ts': 'export const s = 1;\n',
+        'src/secret.ts': 'export const s = 1;\n',
+        'src/brace.ts': 'export const s = 1;\n',
+        'src/asi.ts': 'export const s = 1;\n',
+        'src/tick.ts': 'export const s = 1;\n',
+        'test/bang.test.ts':
+          'const a: number | null = 10;\nconst ratio = a! / 2; const mod = require("../src/secret.ts"); // ok\nconst p = a! / 2; const pkg = require("secret-pkg"); // ok\nconsole.log(ratio, mod, p, pkg);\n',
+        'test/brace-bare.test.js': 'const c = {} / 2; const mod = require("secret-pkg"); // ok\nconsole.log(c, mod);\n',
+        'test/asi.test.ts':
+          'type Str = string\n/"/.test("x"); const mod = require("../src/asi.ts"); /"/.test("y")\nconsole.log(mod);\n',
+        'test/tick.test.ts':
+          "type T = string\n/`/.test('a')\nimport { s } from '../src/tick.ts'\nconst t = /`/\nconsole.log(s, t);\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:test/bang.test.ts')['f:src/secret.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/bang.test.ts')['f:packages/secret/index.ts']).toBe(STATIC);
+    expect(map.uncertain['u:test/bang.test.ts']).toBeUndefined();
+    expect(map.uncertain['u:test/brace-bare.test.js']).toEqual(['line 1: lexer ambiguous-slash']);
+    expect(edgesFrom(map, 'f:test/asi.test.ts')['f:src/asi.ts']).toBe(STATIC);
+    expect(map.uncertain['u:test/asi.test.ts']).toEqual(['line 2: lexer ambiguous-slash']);
+    expect(edgesFrom(map, 'f:test/tick.test.ts')['f:src/tick.ts']).toBe(STATIC);
+    expect(map.uncertain['u:test/tick.test.ts']).toEqual(['line 2: lexer ambiguous-slash']);
+  });
+});
+
+describe('package scope fixes (X1, F4, F5, F9)', () => {
+  it('X1: links root __mocks__ for vi.mock of a workspace package', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'packages/lib/package.json': '{"name":"@acme/lib","main":"./src/index.ts"}',
+        'packages/lib/src/index.ts': "export const v = 'real';\n",
+        '__mocks__/@acme/lib.ts': "export const v = 'mock';\n",
+        'test/mocked.test.ts': "vi.mock('@acme/lib');\nimport { v } from '@acme/lib';\nconsole.log(v);\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:test/mocked.test.ts')['f:__mocks__/@acme/lib.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/mocked.test.ts')['d:__mocks__']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/mocked.test.ts')['d:__mocks__/@acme']).toBe(STATIC);
+  });
+
+  it('F4: links browser field targets for workspace entry and internal relative imports', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'packages/lib/package.json':
+          '{"name":"@acme/lib","main":"./src/node.ts","browser":{"./src/node.ts":"./src/browser.ts","./src/util.ts":"./src/util-browser.ts"}}',
+        'packages/lib/src/node.ts': "import { u } from './util.ts';\nexport const env = 'node' + u;\n",
+        'packages/lib/src/browser.ts': "import { u } from './util.ts';\nexport const env = 'browser' + u;\n",
+        'packages/lib/src/util.ts': "export const u = 'n';\n",
+        'packages/lib/src/util-browser.ts': "export const u = 'b';\n",
+        'packages/app/package.json': '{"name":"@acme/app"}',
+        'packages/app/test/app.test.ts': "import { env } from '@acme/lib';\nconsole.log(env);\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['r:packages/lib/src/node.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/lib/src/node.ts')['f:packages/lib/src/browser.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/lib/src/node.ts')['r:packages/lib/src/util.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/lib/src/util.ts')['f:packages/lib/src/util-browser.ts']).toBe(STATIC);
+  });
+
+  it('F5: links ${configDir} tsconfig paths targets even when shadowed by a workspace package', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'tsconfig.base.json': '{"compilerOptions":{"paths":{"@acme/lib":["${configDir}/src/mock.ts"],"~/*":["${configDir}/src/*"]}}}',
+        'packages/lib/package.json': '{"name":"@acme/lib","main":"./src/index.ts"}',
+        'packages/lib/src/index.ts': "export const v = 'ws';\n",
+        'packages/app/package.json': '{"name":"@acme/app"}',
+        'packages/app/tsconfig.json': '{"extends":"../../tsconfig.base.json"}',
+        'packages/app/src/mock.ts': "export const v = 'mock';\n",
+        'packages/app/src/util.ts': 'export const u = 1;\n',
+        'packages/app/test/app.test.ts': "import { v } from '@acme/lib';\nconsole.log(v);\n",
+        'packages/app/test/tilde.test.ts': "import { u } from '~/util.ts';\nconsole.log(u);\n",
+      }),
+    );
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['f:packages/app/src/mock.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/tilde.test.ts')['f:packages/app/src/util.ts']).toBe(STATIC);
+    expect(map.uncertain).toEqual({});
+  });
+
+  it('F9: links every package named by a package.json imports key and flags missing ones', () => {
+    const lock = JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'app' },
+        'node_modules/pkg-a': { version: '1.0.0', integrity: 'sha512-A' },
+        'node_modules/pkg-b': { version: '1.0.0', integrity: 'sha512-B' },
+      },
+    });
+    const bothInstalled = build(
+      fakeRepo({
+        'package.json': '{"name":"app","imports":{"#dep":{"node":"pkg-a","default":"pkg-b"}}}',
+        'package-lock.json': lock,
+        'test/a.test.ts': "import { a } from '#dep';\nconsole.log(a);\n",
+      }),
+    );
+    expect(edgesFrom(bothInstalled, 'f:test/a.test.ts')['p:npm:node_modules/pkg-a']).toBe(STATIC);
+    expect(edgesFrom(bothInstalled, 'f:test/a.test.ts')['p:npm:node_modules/pkg-b']).toBe(STATIC);
+    expect(bothInstalled.uncertain).toEqual({});
+
+    const missingSecond = build(
+      fakeRepo({
+        'package.json': '{"name":"app","imports":{"#dep":{"node":"pkg-a","default":"pkg-missing"}}}',
+        'package-lock.json': lock,
+        'test/a.test.ts': "import '#dep';\n",
+      }),
+    );
+    expect(edgesFrom(missingSecond, 'f:test/a.test.ts')['p:npm:node_modules/pkg-a']).toBe(STATIC);
+    expect(edgesFrom(missingSecond, 'f:test/a.test.ts')['p:npm:node_modules/pkg-missing']).toBe(STATIC);
+    expect(missingSecond.nodes['p:npm:node_modules/pkg-missing']).toBeNull();
+    expect(missingSecond.uncertain['u:test/a.test.ts']).toEqual(['line 1: pkg-missing is not in package-lock.json']);
+
+    const missingFirst = build(
+      fakeRepo({
+        'package.json': '{"name":"app","imports":{"#dep":{"node":"pkg-missing","default":"pkg-b"}}}',
+        'package-lock.json': lock,
+        'test/a.test.ts': "import '#dep';\n",
+      }),
+    );
+    expect(edgesFrom(missingFirst, 'f:test/a.test.ts')['p:npm:node_modules/pkg-missing']).toBe(STATIC);
+    expect(edgesFrom(missingFirst, 'f:test/a.test.ts')['p:npm:node_modules/pkg-b']).toBe(STATIC);
+    expect(missingFirst.uncertain['u:test/a.test.ts']).toEqual(['line 1: pkg-missing is not in package-lock.json']);
+
+    const mixed = build(
+      fakeRepo({
+        'package.json': '{"name":"app","imports":{"#mix":{"node":"./src/local.ts","default":"pkg-a"}}}',
+        'package-lock.json': lock,
+        'src/local.ts': 'export const x = 1;\n',
+        'test/a.test.ts': "import '#mix';\n",
+      }),
+    );
+    expect(edgesFrom(mixed, 'f:test/a.test.ts')['f:src/local.ts']).toBe(STATIC);
+    expect(edgesFrom(mixed, 'f:test/a.test.ts')['p:npm:node_modules/pkg-a']).toBe(STATIC);
+    expect(mixed.uncertain).toEqual({});
+  });
+});
+
+describe('symlinks and root index in buildStaticMap (F6, F7, F13)', () => {
+  it('links symlinked __mocks__ file and target (F6 variant A)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{ "name": "app" }\n',
+        'src/dep.ts': 'export const x = 1;\n',
+        'shared/mock-dep.ts': 'export const x = 99;\n',
+        'src/__mocks__/dep.ts': { mode: '120000', content: '../../shared/mock-dep.ts' },
+        'test/mocked.test.ts': "vi.mock('../src/dep.ts');\nimport { x } from '../src/dep.ts';\n",
+      }),
+    );
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:test/mocked.test.ts')['f:src/__mocks__/dep.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:test/mocked.test.ts')['f:shared/mock-dep.ts']).toBe(STATIC);
+  });
+
+  it('follows symlinked tsconfig.json relative to the symlink dir (F6 variant B)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{ "name": "root", "private": true, "workspaces": ["packages/*"] }\n',
+        'tsconfig.base.json': '{ "compilerOptions": { "paths": { "@acme/lib": ["./src/local-lib.ts"] } } }\n',
+        'packages/lib/package.json': '{ "name": "@acme/lib", "main": "./src/index.ts" }\n',
+        'packages/lib/src/index.ts': "export const v = 'ws';\n",
+        'packages/app/package.json': '{ "name": "@acme/app" }\n',
+        'packages/app/tsconfig.json': { mode: '120000', content: '../../tsconfig.base.json' },
+        'packages/app/src/local-lib.ts': "export const v = 'local';\n",
+        'packages/app/test/app.test.ts': "import { v } from '@acme/lib';\n",
+      }),
+    );
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'c:packages/app/test')['f:tsconfig.base.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'c:packages/app/test')['f:packages/app/tsconfig.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['f:packages/app/src/local-lib.ts']).toBe(STATIC);
+  });
+
+  it('marks unfollowable symlinks uncertain in the map, even when a sibling candidate exists (F7)', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{ "name": "app", "type": "module" }\n',
+        'real/target.ts': 'export const x = 1;\n',
+        alias: { mode: '120000', content: 'real' },
+        'src/entry.ts': { mode: '120000', content: '../alias/target.ts' },
+        'src/outside.ts': { mode: '120000', content: '/etc/hosts' },
+        'src/sib.ts': { mode: '120000', content: '../alias/target.ts' },
+        'src/sib.js': 'export const z = 1;\n',
+        'test/via-link.test.ts': "import { x } from '../src/entry.ts';\n",
+        'test/outside.test.ts': "import { y } from '../src/outside.ts';\n",
+        'test/sibling.test.ts': "import { z } from '../src/sib';\n",
+      }),
+    );
+    expect(map.uncertain['u:test/via-link.test.ts']).toBeDefined();
+    expect(map.uncertain['u:test/outside.test.ts']).toBeDefined();
+    expect(map.uncertain['u:test/sibling.test.ts']).toBeDefined();
+  });
+
+  it("links root index.ts without emitting 'f:/index.ts' for '..' (F13)", () => {
+    const noPkg = build(
+      fakeRepo({
+        'index.ts': 'export const rootVal = 1;\n',
+        'test/dotdot.test.ts': "import { rootVal } from '..';\n",
+      }),
+    );
+    expect('f:/index.ts' in noPkg.nodes).toBe(false);
+    expect(edgesFrom(noPkg, 'r:')['f:index.ts']).toBe(STATIC);
+
+    const withPkg = build(
+      fakeRepo({
+        'package.json': '{ "name": "root" }\n',
+        'index.ts': 'export const rootVal = 1;\n',
+        'test/dotdot.test.ts': "import { rootVal } from '..';\n",
+      }),
+    );
+    expect('f:/index.ts' in withPkg.nodes).toBe(false);
+    expect(edgesFrom(withPkg, 'r:')['r:index']).toBe(STATIC);
+    expect(edgesFrom(withPkg, 'r:index')['f:index.ts']).toBe(STATIC);
+  });
+
+  it('keeps an ordinary in-repo dangling symlink non-uncertain', () => {
+    const dangling = build(fakeRepo({ 'src/a.ts': "import './link.ts';\n", 'src/link.ts': { mode: '120000', content: 'real.ts' } }));
+    expect(dangling.uncertain).toEqual({});
+    expect(edgesFrom(dangling, 'r:src/link.ts')).toEqual({ 'f:src/link.ts': STATIC });
+  });
+});
+
+describe('import.meta.glob dialect in static maps', () => {
+  it('links leading-slash base, nested braces, [!...] and negated excludes without uncertainty, and leaves extglobs empty', () => {
+    const repo = fakeRepo({
+      'package.json': '{"name":"app","type":"module"}\n',
+      'src/plugins/a.ts': "export const name = 'a';\n",
+      'src/plugins/b.mts': "export const name = 'b';\n",
+      'src/plugins/c.ts': "export const name = 'c';\n",
+      'src/plugins/d.ts': "export const name = 'd';\n",
+      'src/pages/base.ts': "export const mods = import.meta.glob('./*.ts', { base: '/src/plugins', eager: true });\n",
+      'src/pages/extglob.ts': "export const mods = import.meta.glob('../plugins/*.?(c|m)ts', { eager: true });\n",
+      'src/pages/nested.ts': "export const mods = import.meta.glob('../plugins/{a,{c,x}}.ts', { eager: true });\n",
+      'src/pages/negclass.ts': "export const mods = import.meta.glob('../plugins/[!a-c].ts', { eager: true });\n",
+      'src/pages/negexclude.ts': "export const mods = import.meta.glob(['../plugins/*.ts', '!../plugins/{a,{b,c}}.ts'], { eager: true });\n",
+    });
+    const map = build(repo);
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:src/pages/base.ts')['f:src/plugins/a.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/base.ts')['f:src/plugins/d.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/nested.ts')['f:src/plugins/a.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/nested.ts')['f:src/plugins/c.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/negclass.ts')['f:src/plugins/d.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/negclass.ts')['f:src/plugins/a.ts']).toBeUndefined();
+    expect(edgesFrom(map, 'f:src/pages/negclass.ts')['f:src/plugins/c.ts']).toBeUndefined();
+    expect(edgesFrom(map, 'f:src/pages/negexclude.ts')['f:src/plugins/d.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/pages/negexclude.ts')['f:src/plugins/a.ts']).toBeUndefined();
+    expect(edgesFrom(map, 'f:src/pages/extglob.ts')['f:src/plugins/a.ts']).toBeUndefined();
+    expect(edgesFrom(map, 'f:src/pages/extglob.ts')['f:src/plugins/b.mts']).toBeUndefined();
+  });
+
+  it('marks unclosed nested brace globs uncertain', () => {
+    const map = build(fakeRepo({ 'src/a.ts': "import.meta.glob('./{a,{b,c}.ts');\n" }));
+    expect(map.uncertain['u:src/a.ts']).toBeDefined();
+  });
+});
+
+describe('cross-lane integrations (A1 + A4 + A5 + A6 + A7)', () => {
+  it('A4+A5: follows symlinked package.json object browser overrides and symlinked tsconfig ${configDir}', () => {
+    const map = build(
+      fakeRepo({
+        'shared/browser-pkg.json': '{"name":"@acme/app","browser":{"./src/util.ts":"./src/util-browser.ts","ext-mod":"./src/ext-shim.ts"}}\n',
+        'tsconfig.base.json': '{"compilerOptions":{"paths":{"@local/*":["${configDir}/src/*"]}}}\n',
+        'packages/app/package.json': { mode: '120000', content: '../../shared/browser-pkg.json' },
+        'packages/app/tsconfig.json': { mode: '120000', content: '../../tsconfig.base.json' },
+        'packages/app/src/util.ts': 'export const side = "node";\n',
+        'packages/app/src/util-browser.ts': 'export const side = "browser";\n',
+        'packages/app/src/ext-shim.ts': 'export const ext = 1;\n',
+        'packages/app/src/local.ts': 'export const local = 2;\n',
+        'packages/app/test/app.test.ts': "import '../src/util.ts';\nimport 'ext-mod';\nimport '@local/local';\n",
+      }),
+    );
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['r:packages/app/src/util.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/util.ts')['f:packages/app/src/util-browser.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/util.ts')['f:packages/app/package.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/util.ts')['f:shared/browser-pkg.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['r:packages/app/src/ext-shim.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/ext-shim.ts')['f:packages/app/src/ext-shim.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/ext-shim.ts')['f:shared/browser-pkg.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/app.test.ts')['r:packages/app/src/local']).toBe(STATIC);
+    expect(edgesFrom(map, 'r:packages/app/src/local')['f:packages/app/src/local.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'c:packages/app/test')['f:packages/app/package.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'c:packages/app/test')['f:shared/browser-pkg.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'c:packages/app/test')['f:packages/app/tsconfig.json']).toBe(STATIC);
+    expect(edgesFrom(map, 'c:packages/app/test')['f:tsconfig.base.json']).toBe(STATIC);
+  });
+
+  it('A1+A6+A7: combines caseSensitive: false with leading-slash base, [!...] negation, and collision-free glob keys', () => {
+    const map = build(
+      fakeRepo({
+        'packages/app/package.json': '{"name":"@acme/app","type":"module"}\n',
+        'packages/app/src/Plugins/A.TS': 'export const x = 1;\n',
+        'packages/app/src/Plugins/C.ts': 'export const x = 2;\n',
+        'packages/app/src/Plugins/D.TS': 'export const x = 3;\n',
+        'packages/app/src/Plugins/e.ts': 'export const x = 4;\n',
+        'packages/app/test/glob.test.ts':
+          "export const mods = import.meta.glob('./[!a-c].ts', { base: '/SRC/Plugins', caseSensitive: false, eager: true });\n",
+      }),
+    );
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/D.TS']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/e.ts']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/A.TS']).toBeUndefined();
+    expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/C.ts']).toBeUndefined();
+    const expectedKey = globNode(['packages/app/[sS][rR][cC]/[pP][lL][uU][gG][iI][nN][sS]/[^/a-cA-C].[tT][sS]']);
+    expect(map.globs[expectedKey]).toBeDefined();
   });
 });

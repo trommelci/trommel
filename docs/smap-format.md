@@ -56,7 +56,7 @@ header
   format    u16       0
   hash      u8        1 = sha1, 2 = sha256
   reserved  u8        0
-  engine    str       the static engine id, such as "trommel-static-4"
+  engine    str       the static engine id, such as "trommel-static-5"
   count     u16       number of sections
 section table, 16 bytes per section
   tag       4 bytes   ASCII, each A-Z or 0-9
@@ -247,7 +247,7 @@ Each failure makes the file invalid.
 The map, as the canonical JSON model has it:
 
 ```
-objectFormat  sha1          engine   trommel-static-4
+objectFormat  sha1          engine   trommel-static-5
 rootTree      aa × 20       config   none        undecodable  0
 lockfile      npm, package-lock.json
 snapshot      100644  11 × 20  a.test.ts
@@ -264,7 +264,7 @@ tests         a.test.ts
 uncertain     u:a.ts: "line 1: lexer E"
 ```
 
-The file is 460 bytes. Its SHA-256 is `649fe9a2c389b077a7448c8df4e1649e28216a5849b3d7ba0a7a7772825647f8`.
+The file is 460 bytes. Its SHA-256 is `3373998fda8b7fa4f5dd2c8dfc5fa864cf63e9ce053ee65b2b1fc8e9d75ec4d4`.
 
 ```
 offset  bytes                                              meaning
@@ -274,7 +274,7 @@ header
      8  00 00                                              format 0
     10  01                                                 sha1
     11  00                                                 reserved
-    12  10 "trommel-static-4"                              engine: 16 bytes of text
+    12  10 "trommel-static-5"                              engine: 16 bytes of text
     29  08 00                                              8 sections
 
 section table            tag     layer flags version  offset       length
@@ -334,11 +334,11 @@ UNCT
    411  01  0f "line 1: lexer E"                           node 5: 1 cause, 15 bytes
 
 trailer
-   428  64 9d f8 77 d2 b5 c0 b5 e2 5d 47 cc 79 3b f2 9e
-        08 55 df c3 ba 19 90 f1 c5 a1 fc 77 9e dc a6 f3    SHA-256 of bytes 0 to 427
+   428  5c 10 35 28 d8 1b 71 54 58 1a 36 ad f5 3d 30 61
+        c2 8d a8 a5 ae 7c 9a 53 84 a8 13 f6 07 c0 5e 25    SHA-256 of bytes 0 to 427
 ```
 
-Its layer addresses are `38f18a7d6a2595be651d1daf28fea5272f2bf23028500a371f5d8132b7c33672` (snapshot) and `a652ef6f72ef0e5b4fb81c194a250688943332c1eb6455f96e90bcdf06168956` (static).
+Its layer addresses are `38f18a7d6a2595be651d1daf28fea5272f2bf23028500a371f5d8132b7c33672` (snapshot) and `53ec635a3705a63f10ab8c00fa8d39d8faea93e9ca23fa882db9b949d91d0066` (static).
 
 `packages/core/test/smap/smap.test.ts` holds these bytes as hex, field by field, and compares the encoder's output with them.
 
@@ -348,13 +348,13 @@ The repository of `packages/core/test/graph/golden-fixture.ts`: 68 nodes of ever
 
 | | |
 |---|---|
-| Length | 3,779 bytes. The canonical JSON of the same map is 10,559 |
-| SHA-256 of the file | `6f34de93c59906e017ea97dcb86487cd1c65140f77ba77acb9b9998452cf96c1` |
+| Length | 3,886 bytes. The canonical JSON of the same map is 10,868 |
+| SHA-256 of the file | `eb55520449cf09edf56ff53126548348d54aed9c5b962564d136919f1cd7a40f` |
 | Snapshot layer | `363d585752cce5e318523488e4434ae399c9cbdee216a39349b6e78e89e8f9e8` |
-| Static layer | `49bef58675646f283c38057c0395baa36639a90e2184d170f4d4721b6993ed37` |
-| SHA-256 of the map as canonical JSON | `e66292fe24cfeb58cc433ff95fa2bf5ab4133d99cc5b310dcc710dc3ba03739d` |
+| Static layer | `4c31a326da5185b9a7475dd170474a7d1bac385882d1db3c8db0c7d75d007417` |
+| SHA-256 of the map as canonical JSON | `5fc1dc2cd44d57d0c437106b49336a18dd01c61efbd96356e3f75ac42fe666ba` |
 
-Its sections are `SNAP` 1,276 bytes, `META` 60, `KEYS` 762, `EDGE` 257, `HASH` 999, `GLOB` 95, `TEST` 5 and `UNCT` 134.
+Its sections are `SNAP` 1,276 bytes, `META` 60, `KEYS` 869, `EDGE` 257, `HASH` 999, `GLOB` 95, `TEST` 5 and `UNCT` 134.
 
 ### 6.3 Vector 3: a SHA-256 repository
 
@@ -363,9 +363,9 @@ Five files with 32-byte object ids, built in `packages/core/test/smap/golden.tes
 | | |
 |---|---|
 | Length | 1,045 bytes |
-| SHA-256 of the file | `59b135a40122ae07ee9975b39e3948145018c894a400c7484f9e2bc7ad6468fa` |
+| SHA-256 of the file | `8244b9ed62890979950829c21bda492d0f3fa88d8203612d57a79b1c1e9ab1d1` |
 | Snapshot layer | `4e9391e83c4e4ba4d151a800b46f43cc6989320fa83444abbff0ac3ea1219c34` |
-| Static layer | `49a67692864ca575de0e83916c09480f44c94423e4f9e9b848d325714722f930` |
+| Static layer | `b1e120a55f2542ea7fb224a9e5dc57e0c134df3455de7350de21764888b166de` |
 
 CI asserts vectors 2 and 3 on Ubuntu and on Windows.
 

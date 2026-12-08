@@ -68,7 +68,7 @@
       ],
       "globs": [
         {
-          "key": "src/pages/*.ts|!src/pages/_*.ts",
+          "key": "d0dccc475b8f0b9a0700035cf1ec06d8c4161751dcfa9bda2bcf91952bc22e5e",
           "matches": [
             "src/pages/about.ts",
             "src/pages/home.ts"
