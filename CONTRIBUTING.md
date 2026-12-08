@@ -28,7 +28,7 @@ Trommel is pre-release. The architecture is in [docs/architecture.md](docs/archi
 - Write small [conventional commits](https://www.conventionalcommits.org/): `feat`, `fix`, `test`, `docs`, `chore`, `ci`.
 - Record non-obvious decisions in [DECISIONS.md](DECISIONS.md) as numbered entries with context, decision and evidence. A changed architecture decision gets a new ADR in [docs/adr/](docs/adr/README.md).
 - When code forces a documentation change, update the document in the same pull request.
-- **A pull request that changes the engine** (lexing, resolution or the map) runs the golden graphs of [tools/golden](tools/golden/README.md): `node tools/golden/src/main.ts fetch --from ~/Projects/trommel-clones`, then `update`, then `check`. `update` rewrites each `summary.json`, never `accepted.json`. The description explains every summary diff: whether it is the change's intended effect, and whether the engine id moves. No CI job checks the summaries yet, so a stale one is caught only this way.
+- **A pull request that changes the engine** (lexing, resolution or the map) runs the golden graphs of [tools/golden](tools/golden/README.md): `node tools/golden/src/main.ts fetch --from ~/Projects/trommel-clones`, then `update`, then `check`. `update` rewrites each `summary.json`, never `accepted.json`. The description explains every summary diff: whether it is the change's intended effect, and whether the engine id moves. [`.github/workflows/golden.yml`](.github/workflows/golden.yml) runs `fetch` and `check` in CI on Ubuntu and Windows to catch stale summaries or unaccepted disagreements.
 
 ## Developer Certificate of Origin
 
