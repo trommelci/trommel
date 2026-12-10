@@ -1796,3 +1796,49 @@ describe('runner aliases that trommel.config.json declares (DECISIONS 49)', () =
     expect(JSON.stringify(map.uncertain)).not.toContain('packages/');
   });
 });
+
+// DECISIONS 47 with entries 44, 48 and 49: an import that the engine adds or follows below a nested
+// project, which is no record of the file's own, loads from that project's install as well.
+describe('nested project lockfiles and the imports the engine adds', () => {
+  const ROOT_LOCK = JSON.stringify({
+    lockfileVersion: 3,
+    packages: {
+      '': { name: 'app' },
+      'node_modules/react': { version: '19.0.0', integrity: 'sha512-R' },
+      'node_modules/bootstrap': { version: '5.3.0', integrity: 'sha512-B' },
+    },
+  });
+  const FILES: Record<string, string> = {
+    'package.json': '{"name":"app"}',
+    'package-lock.json': ROOT_LOCK,
+    'docs/package.json': '{"private":true}',
+    'docs/yarn.lock': '# yarn lockfile v1\n',
+    'docs/src/view.jsx': 'export const v = <div />;\n',
+    'docs/src/main.js': "import './theme.scss';\nimport { v } from './view.jsx';\n",
+    'docs/src/theme.scss': "@import 'bootstrap/scss/functions';\n",
+    'src/app.jsx': 'export const a = <div />;\n',
+    'test/docs.test.js': "import '../docs/src/main.js';\n",
+  };
+  const map = build(fakeRepo(FILES));
+
+  it("makes a file uncertain when the JSX runtime's import below a nested project takes the root lockfile's copy", () => {
+    expect(map.uncertain['u:docs/src/view.jsx']).toEqual(['p:npm:node_modules/react: docs has its own lockfile']);
+    expect(edgesFrom(map, 'f:docs/src/view.jsx')['f:docs/yarn.lock']).toBe(STATIC);
+  });
+
+  it("makes a loaded stylesheet uncertain when its bare @import below a nested project takes the root lockfile's copy", () => {
+    expect(map.uncertain['u:docs/src/theme.scss']).toEqual(['p:npm:node_modules/bootstrap: docs has its own lockfile']);
+    expect(edgesFrom(map, 'f:docs/src/theme.scss')['f:docs/yarn.lock']).toBe(STATIC);
+  });
+
+  it('leaves alone a file below it that loads nothing from node_modules, and a file outside it', () => {
+    expect(map.uncertain['u:docs/src/main.js']).toBeUndefined();
+    expect(map.uncertain['u:src/app.jsx']).toBeUndefined();
+    expect(edgesFrom(map, 'f:src/app.jsx')['p:npm:node_modules/react']).toBe(STATIC);
+  });
+
+  it("makes a runner alias's package below a nested project uncertain too", () => {
+    const aliased = build(fakeRepo({ ...FILES, 'docs/src/alias.js': "import 'ui';\n" }), { aliases: [{ find: 'ui', replacement: 'react' }] });
+    expect(aliased.uncertain['u:docs/src/alias.js']).toContain('line 1: ui: docs has its own lockfile');
+  });
+});
