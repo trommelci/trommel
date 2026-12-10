@@ -66,8 +66,29 @@ describe('parseConfig', () => {
     ['zero shards', { version: 1, sharding: { max: 0 } }, 'sharding.max: must be an integer from 1 to 256'],
     ['p0 not below p1', { version: 1, quarantine: { sprt: { p0: 0.1, p1: 0.05, alpha: 0.01, beta: 0.05 } } }, 'quarantine.sprt: p0 must be below p1'],
     ['a server that is not a URL', { version: 1, server: 'trommel.internal' }, 'server: must be an http(s) URL'],
+    ['aliases that are not an array', { version: 1, aliases: { vue: './src' } }, 'aliases: must be an array'],
+    ['an alias without a replacement', { version: 1, aliases: [{ find: 'vue' }] }, 'aliases[0].replacement: required'],
+    ['an alias with an empty find', { version: 1, aliases: [{ find: '', replacement: './src' }] }, 'aliases[0].find: must be a non-empty string'],
+    ['an alias to an absolute path', { version: 1, aliases: [{ find: '@', replacement: '/abs/src' }] }, 'aliases[0].replacement: must be ./ and a path inside the repository, or a package specifier'],
+    ['an alias that leaves the repository', { version: 1, aliases: [{ find: '@', replacement: './../src' }] }, 'aliases[0].replacement: must be ./ and a path inside the repository, or a package specifier'],
+    ['an alias with a backslash', { version: 1, aliases: [{ find: '@', replacement: '.\\src' }] }, 'aliases[0].replacement: must be ./ and a path inside the repository, or a package specifier'],
+    ['an alias whose regex does not compile', { version: 1, aliases: [{ find: '^@/(.*', replacement: './src/$1', regex: true }] }, 'aliases[0].find: must be a valid regular expression'],
+    ['an alias with an unknown key', { version: 1, aliases: [{ find: '@', replacement: './src', customResolver: 'x' }] }, 'aliases[0].customResolver: unknown key'],
   ])('rejects %s', (_name, value, problem) => {
     expect(errorsOf(value)).toContain(problem);
+  });
+
+  it('accepts runner aliases: a prefix or a regex, to a repository path or a package (DECISIONS 49)', () => {
+    const config = {
+      version: 1,
+      aliases: [
+        { find: 'vue', replacement: './packages/vue/src/index.ts' },
+        { find: 'react', replacement: 'preact/compat' },
+        { find: '^@/(.*)$', replacement: './src/$1', regex: true },
+      ],
+    };
+    expect(parseConfig(JSON.stringify(config))).toEqual(config);
+    expect(rulesOf(parseConfig(JSON.stringify(config))).aliases).toEqual(config.aliases);
   });
 
   it('reports every problem at once', () => {
@@ -108,7 +129,7 @@ describe('discoverTests', () => {
 
 describe('rulesOf', () => {
   it('applies the defaults', () => {
-    expect(rulesOf({ version: 1 })).toEqual({ global: DEFAULT_GLOBAL, declared: [], ignore: DEFAULT_IGNORE, alwaysRun: [], shards: 1, mode: 'shadow' });
+    expect(rulesOf({ version: 1 })).toEqual({ global: DEFAULT_GLOBAL, declared: [], ignore: DEFAULT_IGNORE, alwaysRun: [], shards: 1, mode: 'shadow', aliases: [] });
   });
 
   it('gives env.track no effect until records exist: it is validated only', () => {

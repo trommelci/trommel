@@ -1,8 +1,8 @@
 # typescript-eslint/typescript-eslint: review (first pass)
 
 - **Pin:** commit `c4bddb15e6c019470db5ac00eed6a0a5bcff7996`, tree `95d36bfde42f7697becb15916d44426c7267263f`. The golden commit `676c693af45f0a08cefe551539cf09ac01134ba1` (tree `5952ac0b200c74bfc9c99be5b1dd6958f6ed765d`) adds only `trommel.config.json`.
-- **Engine:** `trommel-static-4`.
-- **The map:** 7,400 files, 2,814 lexed, 332 tests, 12,829 nodes, 28,246 edges (27,886 static, 360 declared), 550 uncertain files, 332 tests that reach one.
+- **Engine:** `trommel-static-5`.
+- **The map:** 7,400 files, 2,814 lexed, 332 tests, 12,834 nodes, 28,261 edges (27,901 static, 360 declared), 550 uncertain files, 332 tests that reach one.
 - **The check:** 2,213 files, 51 unparsed, 2,067 sites, 9,952 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-12-05. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:**
@@ -13,6 +13,7 @@
 - **Corrected on 2026-12-07:** `causeClass` was fixed, so `summary.json`'s `causes` has 11 keys, not 13. Uncertain causes, its table and two class headings use the new keys. The counts were computed again from the map.
 - **Corrected on 2026-12-07:** the lockfile node of DECISIONS 45 moved the engine to `trommel-static-6`. `summary.json` now has 14,654 nodes (4,236 `p:`), 34,203 edges (33,843 static) and a SMAP file of 1,061,662 bytes; apart from the map's hashes and the sample, nothing else in it moved. 4 of the 100 sampled edges are new, each right by construction: 3 from an entry to the lockfile node, 1 from a name node, now in the map, to an entry of that name. The sample numbers below are those of the `trommel-static-5` summary, at `e0afef9`.
 - **Corrected on 2026-12-07:** Finding 1 is fixed (DECISIONS 46, engine `trommel-static-6`): each of the 285 runtime sites also has an edge to its package's link lookup, and the three name nodes of workspace names that some importer does not declare are new. The engine and map counts in this header are still the first pass's: with the fix the map has 12,832 nodes and 28,708 edges (28,348 static).
+- **Corrected on 2026-12-07:** Finding 2 is fixed (DECISIONS 48): each stylesheet that an import loads is scanned and what it loads is followed, which adds one static edge, from `packages/website/src/css/custom.css` to `prism.css`. No uncertain file is added, and the sample did not move. The map and engine lines now give `summary.json` at `trommel-static-5`, which also counts DECISIONS 51 to 57 (#42); the rest of this review does not show those yet.
 - **How:** every source was read at the pin with `git -c core.longpaths=true -C .trommel/golden/typescript-eslint__typescript-eslint show c4bddb1:<path>` (some fixture paths are too long for Windows without `core.longpaths`). A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. It also ran the check's own TypeScript scan over every picked file, for the unparsed files, the unlexed imports and the `createRequire` sites, and walked TypeScript's syntax tree of every picked file for each use of the identifier `require`. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global` ("by own imports"). Escalations were sized as `packages/core/src/select/plan.ts` computes them. Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config
@@ -277,7 +278,7 @@ The five counts of spec §6, from `summary.json`'s `patterns`:
 
 | Pattern | Count | Where it falls |
 |---|---|---|
-| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 42 | All in `packages/website`: 41 static imports of `./*.module.css` in 40 files under `src/` (`src/theme/CodeBlock/Layout/index.tsx` has two), and `require.resolve('./src/css/custom.css')` at `docusaurus.config.mts:50`. All 42 name existing files. They sit in 41 importer files (40 with `.module.css` imports, plus `docusaurus.config.mts`): 19 of the 40 are uncertain already, and `forwardReach` from the 332 tests over the map reaches none of the 41. Finding 2. |
+| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 42 | All in `packages/website`: 41 static imports of `./*.module.css` in 40 files under `src/` (`src/theme/CodeBlock/Layout/index.tsx` has two), and `require.resolve('./src/css/custom.css')` at `docusaurus.config.mts:50`. All 42 name existing files. They sit in 41 importer files (40 with `.module.css` imports, plus `docusaurus.config.mts`): 19 of the 40 are uncertain already, and `forwardReach` from the 332 tests over the map reaches none of the 41. Finding 2 (fixed, DECISIONS 48). |
 | `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: `git grep -n '"file:' c4bddb1 -- '*package.json'` finds nothing. |
 | `createRequireSites` | 1 | `packages/website-eslint/build.mts:12`, `createRequire(__filename).resolve(targetPath)`. Since DECISIONS 41 it is a `require-resolve` record with a non-literal specifier, so the file is uncertain. No test reaches it. Finding 3. |
 | `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: `git grep -n import.meta.glob c4bddb1` finds nothing. |
@@ -378,7 +379,8 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** in the website only. The 42 imports sit in 41 importer files (40 with `.module.css` imports, plus `docusaurus.config.mts`). 19 of the 40 are uncertain already, and `forwardReach` from the 332 tests over the map reaches none of the 41. No Vitest project compiles a stylesheet, an `.mdx` or a `.vue` file: the docs test reads the `.mdx` files as text, and the `.vue` fixtures go to ESLint and TypeScript at run time (Finding 5).
 - **Why unsafe in general:** a file kind that can import, whose imports are never followed and never flagged. A runner that compiles such files loads files that the graph does not link.
 - **The planned fix:** §8.1, "File kinds that can import but are not lexed" (M6, probe 3). The review recommends making the importer uncertain; for stylesheets the fix may instead follow `@import`. Here neither forces a test: making the importers uncertain adds 22 uncertain files, and following `@import` adds one edge, from `custom.css` to `prism.css`.
-- **Status:** `open`. The status follows M1's fix list, not a live risk on this suite: the foundation review's known gaps are fixed in M1 whether or not the six exercise them (spec §2 and §8.1, Ojas, 2026-11-21).
+- **Now:** each stylesheet that an import or `require.resolve` names is scanned, and what it loads is followed (DECISIONS 48): one edge, from `custom.css` to `prism.css`, as the review predicted. No import loads an `.mdx` or `.vue` file, so none is uncertain, and no test is forced.
+- **Status:** `fixed in d6e55d8 and e152c77` (DECISIONS 48).
 
 ### 3. `createRequire` not bound to `require` (M6, probe 7)
 
