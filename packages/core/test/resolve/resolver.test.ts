@@ -1213,3 +1213,64 @@ describe('import.meta.glob dialect normalization', () => {
     expect(globKey(['p/*.ts', 'q/*.ts'])).toBe(globDigest(['p/*.ts', 'q/*.ts']));
   });
 });
+
+describe('jsxImportSource (DECISIONS 44)', () => {
+  const sourceOf = (files: Record<string, string>, dir: string) => new Resolver(new MemoryVfs(files)).jsxImportSource(dir);
+
+  it("reads the nearest tsconfig.json's own option", () => {
+    expect(sourceOf({ 'tsconfig.json': '{"compilerOptions":{"jsx":"react-jsx","jsxImportSource":"preact"}}' }, 'src/a')).toEqual({ source: 'preact', uncertain: false });
+  });
+
+  it('inherits it through extends, where the extending config and a later base win', () => {
+    const base = { 'tsconfig.base.json': '{"compilerOptions":{"jsxImportSource":"preact"}}', 'other.json': '{"compilerOptions":{"jsxImportSource":"solid-js"}}' };
+    expect(sourceOf({ ...base, 'a/tsconfig.json': '{"extends":"../tsconfig.base"}' }, 'a')).toEqual({ source: 'preact', uncertain: false });
+    expect(sourceOf({ ...base, 'a/tsconfig.json': '{"extends":["../tsconfig.base.json","../other.json"]}' }, 'a')).toEqual({ source: 'solid-js', uncertain: false });
+    expect(sourceOf({ ...base, 'a/tsconfig.json': '{"extends":"../tsconfig.base.json","compilerOptions":{"jsxImportSource":"vue"}}' }, 'a')).toEqual({ source: 'vue', uncertain: false });
+  });
+
+  it('is null when no config sets it, since the nearest tsconfig.json alone governs', () => {
+    expect(sourceOf({}, 'src')).toEqual({ source: null, uncertain: false });
+    expect(sourceOf({ 'tsconfig.json': '{"compilerOptions":{"jsxImportSource":"preact"}}', 'a/tsconfig.json': '{}' }, 'a/b')).toEqual({ source: null, uncertain: false });
+  });
+
+  it('is uncertain when the chain cannot be read', () => {
+    expect(sourceOf({ 'tsconfig.json': '{' }, '')).toEqual({ source: null, uncertain: true });
+    expect(sourceOf({ 'tsconfig.json': '{"extends":"some-preset/tsconfig.json"}' }, '')).toEqual({ source: null, uncertain: true });
+  });
+
+  // Soundness, as for fileConfigs: the option may only depend on the configs the c: hub records.
+  it('depends only on what the c: hub records (property)', () => {
+    const DIRS = ['', 'a', 'a/b'];
+    const NAMES = ['tsconfig.json', 'tsconfig.base.json', 'base.json', 'x.ts'];
+    const UNIVERSE = DIRS.flatMap((dir) => NAMES.map((name) => (dir === '' ? name : `${dir}/${name}`)));
+    const CONTENTS = [
+      '{}',
+      '{"compilerOptions":{"jsxImportSource":"preact"}}',
+      '{"extends":"./tsconfig.base.json"}',
+      '{"extends":"../tsconfig.json","compilerOptions":{"jsxImportSource":"vue"}}',
+      '{"extends":["./base.json","../tsconfig.base.json"]}',
+      '{"extends":"@tsconfig/node22"}',
+      'not json',
+    ];
+    const of = (files: Record<string, string>) => {
+      const resolver = new Resolver(new MemoryVfs(files));
+      return { option: resolver.jsxImportSource('a/b'), configs: resolver.hub('c:a/b') };
+    };
+    fc.assert(
+      fc.property(fc.dictionary(fc.constantFrom(...UNIVERSE), fc.constantFrom(...CONTENTS), { maxKeys: 10 }), fc.constantFrom(...CONTENTS), (files, other) => {
+        const before = of(files);
+        const recorded = new Set([...before.configs.configs, ...before.configs.absent]);
+        for (const path of UNIVERSE) {
+          if (!recorded.has(path)) {
+            const changed = path in files ? Object.fromEntries(Object.entries(files).filter(([p]) => p !== path)) : { ...files, [path]: other };
+            expect(of(changed).option, `toggling ${path}`).toEqual(before.option);
+          }
+          if (path in files && !before.configs.configs.includes(path)) {
+            expect(of({ ...files, [path]: other }).option, `editing ${path}`).toEqual(before.option);
+          }
+        }
+      }),
+      { numRuns: 400 },
+    );
+  });
+});

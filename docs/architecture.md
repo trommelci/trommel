@@ -418,6 +418,7 @@ Each spec covers input, output, algorithm, complexity, the safety or correctness
 - **Output.** G_S = (V, E) in CSR form with forward and reverse adjacency. Each edge carries a provenance bitmask: static, dynamic, declared.
 - **Static edges (CLI, zero-dep lexers).**
   - Import extraction covers `import`/`export … from`, `import()`, `require`, side-effect imports, `import.meta.glob` (→ `g:` node) and `?raw`/`?url` assets. It uses a hand-written state-machine lexer that tracks strings, template literals (with an interpolation stack), regex vs division, and comments.
+  - Implicit imports: the JSX automatic runtime's `<source>/jsx-runtime` and `<source>/jsx-dev-runtime`, for every `.tsx` and `.jsx` file and every `.js`, `.mjs` or `.cjs` file where the lexer saw JSX. The sources are each `@jsxImportSource` pragma in the file and, unless a leading pragma is certain, the governing tsconfig's `jsxImportSource`, else `react`. Each is resolved as if the file had imported it, so one that resolves to nothing makes the file uncertain (DECISIONS 44).
   - *Optional head start.* TokenDamper's `src/core/validation/ast/ts-validator.ts` and `python-validator.ts` implement this kind of state machine, and `src/core/elision/regions.ts` finds function-body spans (§3.11). Porting them is optional and saves an estimated 3–5 days in M1. Every TokenDamper commit is Ojas's, so the code can be relicensed to Apache-2.0.
   - Resolver:
     - relative imports, extension order, index files;

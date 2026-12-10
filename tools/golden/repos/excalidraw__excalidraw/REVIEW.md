@@ -6,6 +6,7 @@
 - **The check:** 702 files, 0 unparsed, 4,176 sites, 12,433 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-11-24. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:** Finding 4 added, with a pointer to it under Uncertain causes. An outside review of the six first passes found it, and it was checked again at the pin. This pass was written before prettier's review ruled that a nested project's lockfile is unsafe to ignore. Each claim that something is absent now names the command that found nothing. This review was written before that rule bound the six; every claim held when re-run.
+- **Corrected on 2026-12-07:** Finding 1 is fixed (DECISIONS 44). The map gains 501 static edges (13,375) and 4 `r:` hubs, and nothing else moves: the same 20 uncertain files, and all 154 tests reach one. The first-pass numbers above and below are left as they were.
 - **How:** every source was read at the pin with `git -C .trommel/golden/excalidraw__excalidraw show 2c3dcc0:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. For the runner aliases it took every import site that the check's own TypeScript scan finds, applied each alias as Vite does, and looked for the alias's file among what the importer reaches in the map. Lockfile edges were read in `yarn.lock`.
 
 ## Config
@@ -326,7 +327,8 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Why unsafe in general:** a runtime import that the lexer misses without marking the file uncertain (spec §2). The oracle does not see it either, so the check reports nothing, and there is no `accepted.json` entry.
 - **The planned fix:** HANDOFF §8, the JSX automatic-runtime entry of M1's fix list, with a design of its own: tsconfig `jsx`/`jsxImportSource` and the `@jsxImportSource` pragma become implicit imports of `<source>/jsx-runtime` and `<source>/jsx-dev-runtime`.
   - On excalidraw the tsconfig does all the work, and the source is the package `react`, so the fix adds `p:` edges.
-- **Status:** `open`.
+- **The fix (2026-12-07, DECISIONS 44).** Every lexed `.tsx` and `.jsx` file, and every `.js` file where the lexer saw JSX, now links `react/jsx-runtime` and `react/jsx-dev-runtime` to react's package node, with no new uncertainty.
+- **Status:** `fixed in 043e9f0` (DECISIONS 44).
 
 ### 2. Stylesheets' own imports are not followed (M6, probe 3)
 

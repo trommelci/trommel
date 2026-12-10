@@ -1,6 +1,7 @@
 {
   "causes": {
     "<name> is unresolved (not found)": 48,
+    "JSX automatic runtime: <name> is not in pnpm-lock.yaml": 5,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 1,
     "a require import with a non-literal specifier is unresolved (non-literal)": 7,
     "a url import with a non-literal specifier is unresolved (non-literal)": 2,
@@ -23,16 +24,16 @@
     "edges": {
       "declared": 204,
       "dynamic": 0,
-      "static": 8291
+      "static": 8306
     },
     "files": 705,
     "lexed": 517,
     "nodes": {
       "c": 72,
-      "d": 28,
+      "d": 29,
       "f": 736,
       "g": 4,
-      "p": 753,
+      "p": 754,
       "r": 274,
       "u": 45
     },
@@ -43,9 +44,9 @@
   "engine": "trommel-static-5",
   "goldenTree": "413e47a9138fe26968bbc5e1f57b213e164d02f6",
   "map": {
-    "jsonSha256": "59fdafeffe53c65c04f93ed8d377c7fe8522402828b2a706b83f8f834e6196ed",
-    "smapLength": 124191,
-    "smapSha256": "2683f05a7f4e45eea77a01fbd6ef4f72f2f59bf4a3ed9c2992b8e9e3ab3bd9ab"
+    "jsonSha256": "91d013811bfecc9d57d490e92e0bb8083239dd23a9df698b304da28e121df0b8",
+    "smapLength": 124573,
+    "smapSha256": "b6507b25065a0fa16fa35e1a054d5baaa2866d9a3aca2bab69d37ae5befd8018"
   },
   "patterns": {
     "createRequireSites": 8,
@@ -112,8 +113,18 @@
       1
     ],
     [
+      "f:packages-private/dts-test/defineComponent.test-d.tsx",
+      "p:npm:node_modules/react",
+      1
+    ],
+    [
       "f:packages-private/dts-test/extractProps.test-d.ts",
       "u:packages-private/dts-test/extractProps.test-d.ts",
+      1
+    ],
+    [
+      "f:packages-private/dts-test/functionalComponent.test-d.tsx",
+      "d:packages-private/dts-test/__mocks__",
       1
     ],
     [
@@ -144,11 +155,6 @@
     [
       "f:packages/compiler-core/__tests__/testUtils.ts",
       "c:packages/compiler-core/__tests__",
-      1
-    ],
-    [
-      "f:packages/compiler-core/src/codegen.ts",
-      "p:npm:packages/compiler-core/node_modules/source-map-js",
       1
     ],
     [
@@ -417,11 +423,6 @@
       1
     ],
     [
-      "f:scripts/inline-enums.js",
-      "d:__mocks__",
-      1
-    ],
-    [
       "f:scripts/size-report.js",
       "d:__mocks__",
       1
@@ -573,10 +574,12 @@
       "line 14: ./utils is unresolved (not found)"
     ],
     "u:packages-private/dts-test/componentInstance.test-d.tsx": [
-      "line 8: ./utils is unresolved (not found)"
+      "line 8: ./utils is unresolved (not found)",
+      "line 128: JSX automatic runtime: react is not in pnpm-lock.yaml"
     ],
     "u:packages-private/dts-test/componentTypeExtensions.test-d.tsx": [
-      "line 2: ./utils is unresolved (not found)"
+      "line 2: ./utils is unresolved (not found)",
+      "line 59: JSX automatic runtime: react is not in pnpm-lock.yaml"
     ],
     "u:packages-private/dts-test/defineComponent.test-d.tsx": [
       "line 1493: lexer jsx-syntax",
@@ -612,7 +615,8 @@
       "line 1495: lexer unterminated-jsx",
       "line 1493: lexer unterminated-jsx",
       "line 1425: lexer unbalanced",
-      "line 18: ./utils is unresolved (not found)"
+      "line 18: ./utils is unresolved (not found)",
+      "line 297: JSX automatic runtime: react is not in pnpm-lock.yaml"
     ],
     "u:packages-private/dts-test/defineCustomElement.test-d.ts": [
       "line 6: ./utils is unresolved (not found)"
@@ -624,7 +628,8 @@
       "line 2: ./utils is unresolved (not found)"
     ],
     "u:packages-private/dts-test/functionalComponent.test-d.tsx": [
-      "line 8: ./utils is unresolved (not found)"
+      "line 8: ./utils is unresolved (not found)",
+      "line 14: JSX automatic runtime: react is not in pnpm-lock.yaml"
     ],
     "u:packages-private/dts-test/h.test-d.ts": [
       "line 14: ./utils is unresolved (not found)"
@@ -645,7 +650,8 @@
       "line 18: ./utils is unresolved (not found)"
     ],
     "u:packages-private/dts-test/tsx.test-d.tsx": [
-      "line 10: ./utils is unresolved (not found)"
+      "line 10: ./utils is unresolved (not found)",
+      "line 12: JSX automatic runtime: react is not in pnpm-lock.yaml"
     ],
     "u:packages-private/dts-test/watch.test-d.ts": [
       "line 13: ./utils is unresolved (not found)"

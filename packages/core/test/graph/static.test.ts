@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { canonicalJson } from '../../src/canonical-json.ts';
 import { DECLARED, STATIC } from '../../src/graph/graph.ts';
 import { buildStaticMap, globHash, isLexed, isModule, listingHash, sha256, type TrommelMap, type StaticInput } from '../../src/graph/static.ts';
+import { selectStatic } from '../../src/select/plan.ts';
+import { headOf, mapOf } from '../select/repos.ts';
 import { fakeRepo, type FakeRepo } from './fake-repo.ts';
 
 const globNode = (patterns: readonly string[]) => `g:glob:${sha256(canonicalJson(patterns))}`;
@@ -967,5 +969,148 @@ describe('cross-lane integrations (A1 + A4 + A5 + A6 + A7)', () => {
     expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/C.ts']).toBeUndefined();
     const expectedKey = globNode(['packages/app/[sS][rR][cC]/[pP][lL][uU][gG][iI][nN][sS]/[^/a-cA-C].[tT][sS]']);
     expect(map.globs[expectedKey]).toBeDefined();
+  });
+});
+
+describe('the JSX automatic runtime (DECISIONS 44)', () => {
+  const lock = (...names: string[]) =>
+    JSON.stringify({
+      lockfileVersion: 3,
+      packages: { '': { name: 'app' }, ...Object.fromEntries(names.map((name) => [`node_modules/${name}`, { version: '1.0.0', integrity: `sha512-${name}` }])) },
+    });
+  const reaches = (map: TrommelMap, from: string, to: string): boolean => {
+    const seen = new Set([from]);
+    const queue = [from];
+    for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
+      if (key === to) {
+        return true;
+      }
+      for (const next of Object.keys(edgesFrom(map, key))) {
+        if (!seen.has(next)) {
+          seen.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    return false;
+  };
+  const view = (head: string) => `${head}export const v = <div />;\n`;
+  const runtimes = ['src/jsx/jsx-runtime.ts', 'src/jsx/jsx-dev-runtime.ts'];
+  // hono's shape (finding 1): a solution tsconfig with no jsx, and a pragma relative to each test.
+  const HONO = {
+    'package.json': '{"name":"app"}',
+    'package-lock.json': lock(),
+    'tsconfig.json': '{"files":[],"references":[{"path":"./tsconfig.build.json"}]}',
+    'src/jsx/jsx-runtime.ts': "export { jsxDEV as jsx } from './jsx-dev-runtime';\n",
+    'src/jsx/jsx-dev-runtime.ts': 'export const jsxDEV = 1;\n',
+    'src/jsx/dom/index.test.tsx': view('/** @jsxImportSource ../ */\n'),
+    'src/helper/css/index.test.tsx': view('/** @jsxImportSource ../../jsx */\n'),
+  };
+  const HONO_TESTS = ['src/helper/css/index.test.tsx', 'src/jsx/dom/index.test.tsx'];
+
+  it("links a pragma's source to both runtime modules, resolved from the file, as hono writes it", () => {
+    const map = build(fakeRepo(HONO), { tests: HONO_TESTS });
+    for (const test of HONO_TESTS) {
+      for (const runtime of runtimes) {
+        expect(reaches(map, `f:${test}`, `f:${runtime}`), `${test} → ${runtime}`).toBe(true);
+      }
+      expect(edgesFrom(map, `f:${test}`)['p:npm:node_modules/react']).toBeUndefined();
+    }
+    expect(map.uncertain).toEqual({});
+  });
+
+  it('selects every test that loads the runtime when the runtime changes (hono finding 1)', () => {
+    const head = { ...HONO, 'src/jsx/jsx-dev-runtime.ts': 'export const jsxDEV = 2;\n' };
+    const selection = selectStatic(mapOf(fakeRepo(HONO), { tests: HONO_TESTS }), headOf(fakeRepo(head), { tests: HONO_TESTS }), {});
+    expect(selection.affected.map((a) => a.test).sort()).toEqual(HONO_TESTS);
+    expect(selection.wouldSkip).toEqual([]);
+  });
+
+  it('takes the source from the governing tsconfig and its extends chain, and an edit to it reaches the file', () => {
+    const files = {
+      'package-lock.json': lock('preact', 'react'),
+      'tsconfig.base.json': '{"compilerOptions":{"jsx":"react-jsx","jsxImportSource":"preact"}}',
+      'tsconfig.json': '{"extends":"./tsconfig.base.json"}',
+      'src/view.tsx': view(''),
+      'test/view.test.ts': "import '../src/view';\n",
+    };
+    const map = build(fakeRepo(files));
+    expect(edgesFrom(map, 'f:src/view.tsx')['p:npm:node_modules/preact']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/view.tsx')['p:npm:node_modules/react']).toBeUndefined();
+    expect(reaches(map, 'f:src/view.tsx', 'f:tsconfig.base.json')).toBe(true);
+    expect(map.uncertain).toEqual({});
+    const head = { ...files, 'tsconfig.base.json': '{"compilerOptions":{"jsx":"react-jsx","jsxImportSource":"react"}}' };
+    expect(selectStatic(mapOf(fakeRepo(files)), headOf(fakeRepo(head)), {}).affected.map((a) => a.test)).toEqual(['test/view.test.ts']);
+  });
+
+  it('defaults to react, linked through the lockfile', () => {
+    const map = build(fakeRepo({ 'package-lock.json': lock('react'), 'src/view.tsx': view('') }));
+    expect(edgesFrom(map, 'f:src/view.tsx')['p:npm:node_modules/react']).toBe(STATIC);
+    expect(map.uncertain).toEqual({});
+  });
+
+  it('makes a file uncertain when the default react is not installed: the source may come from a runner config', () => {
+    const map = build(fakeRepo({ 'package-lock.json': lock(), 'src/view.tsx': view('// a view\n') }));
+    expect(edgesFrom(map, 'f:src/view.tsx')['p:npm:node_modules/react']).toBe(STATIC);
+    expect(map.nodes['p:npm:node_modules/react']).toBeNull();
+    expect(map.uncertain['u:src/view.tsx']).toEqual(['line 2: JSX automatic runtime: react is not in package-lock.json']);
+  });
+
+  it('makes a file uncertain when a relative source resolves to nothing', () => {
+    const map = build(fakeRepo({ 'package-lock.json': lock(), 'src/view.tsx': view('/** @jsxImportSource ./nowhere */\n') }));
+    expect(map.uncertain['u:src/view.tsx']).toEqual([
+      'line 1: JSX automatic runtime: ./nowhere/jsx-runtime is unresolved (not found)',
+      'line 1: JSX automatic runtime: ./nowhere/jsx-dev-runtime is unresolved (not found)',
+    ]);
+  });
+
+  it('adds nothing to a .ts file, which cannot hold JSX, even with a pragma', () => {
+    const map = build(fakeRepo({ ...HONO, 'src/jsx/a.ts': '/** @jsxImportSource ./ */\nexport const a = 1;\n' }), { tests: HONO_TESTS });
+    expect(Object.keys(edgesFrom(map, 'f:src/jsx/a.ts'))).toEqual(['c:src/jsx']);
+  });
+
+  it('adds them to every .tsx and .jsx file, and to a .js, .mjs or .cjs file where the lexer saw JSX', () => {
+    const map = build(
+      fakeRepo({
+        'package-lock.json': lock('react'),
+        'src/a.js': view(''),
+        'src/b.js': 'export const b = 1 < 2;\n',
+        'src/c.mjs': view(''),
+        'src/d.cjs': view(''),
+        'src/e.jsx': 'export const e = 1;\n',
+        'src/f.tsx': 'export const f = 1;\n',
+      }),
+    );
+    const linked = (path: string) => edgesFrom(map, `f:${path}`)['p:npm:node_modules/react'] === STATIC;
+    expect(['src/a.js', 'src/b.js', 'src/c.mjs', 'src/d.cjs', 'src/e.jsx', 'src/f.tsx'].filter(linked)).toEqual(['src/a.js', 'src/c.mjs', 'src/d.cjs', 'src/e.jsx', 'src/f.tsx']);
+  });
+
+  it('adds the configured source too unless a leading pragma is certain', () => {
+    const map = build(
+      fakeRepo({
+        'package-lock.json': lock('react', 'preact'),
+        'src/a.tsx': view('const s = "/** @jsxImportSource preact */";\n'),
+        'src/b.tsx': view('/** @jsxImportSource preact */\n'),
+      }),
+    );
+    expect(edgesFrom(map, 'f:src/a.tsx')).toMatchObject({ 'p:npm:node_modules/react': STATIC, 'p:npm:node_modules/preact': STATIC });
+    expect(edgesFrom(map, 'f:src/b.tsx')['p:npm:node_modules/preact']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/b.tsx')['p:npm:node_modules/react']).toBeUndefined();
+  });
+
+  it('adds them whatever tsconfig jsx and an @jsxRuntime pragma say', () => {
+    const map = build(
+      fakeRepo({
+        'package-lock.json': lock('react'),
+        'tsconfig.json': '{"compilerOptions":{"jsx":"preserve"}}',
+        'src/a.tsx': view('/** @jsxRuntime classic */\n'),
+      }),
+    );
+    expect(edgesFrom(map, 'f:src/a.tsx')['p:npm:node_modules/react']).toBe(STATIC);
+  });
+
+  it('makes a file uncertain when the tsconfig that may name its source cannot be read', () => {
+    const map = build(fakeRepo({ 'package-lock.json': lock('react'), 'tsconfig.json': '{', 'src/a.tsx': view('') }));
+    expect(map.uncertain['u:src/a.tsx']).toContain('line 1: JSX automatic runtime: the import source depends on a tsconfig that cannot be read');
   });
 });

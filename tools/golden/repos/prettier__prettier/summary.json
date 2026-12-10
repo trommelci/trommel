@@ -4,6 +4,7 @@
     "<name> is unresolved (invalid package name)": 4,
     "<name> is unresolved (not found)": 216,
     "<name> is unresolved (remote module)": 1,
+    "JSX automatic runtime: <name> is not in yarn.lock": 282,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 48,
     "a meta-resolve import with a non-literal specifier is unresolved (non-literal)": 1,
     "a require import with a non-literal specifier is unresolved (non-literal)": 17,
@@ -17,11 +18,11 @@
   "check": {
     "accepted": 0,
     "disagreements": 1,
-    "files": 4920,
+    "files": 4797,
     "open": 1,
-    "resolutions": 42863,
-    "sites": 2575,
-    "unparsed": 623
+    "resolutions": 42845,
+    "sites": 2571,
+    "unparsed": 613
   },
   "commit": "ed0887e1b7dc9be28195e792c51a4be3f8bc9cd9",
   "config": "c53f337ca29a7bb1034f114e09776d27700a5a16",
@@ -29,7 +30,7 @@
     "edges": {
       "declared": 1615,
       "dynamic": 0,
-      "static": 77395
+      "static": 78424
     },
     "files": 9806,
     "lexed": 6057,
@@ -40,18 +41,18 @@
       "g": 19,
       "p": 1388,
       "r": 259,
-      "u": 514
+      "u": 647
     },
     "tests": 1610,
     "testsReachingUncertain": 1610,
-    "uncertainFiles": 514
+    "uncertainFiles": 647
   },
   "engine": "trommel-static-5",
   "goldenTree": "b4e3e899a545da18e377b59241fa4fdbb3bef947",
   "map": {
-    "jsonSha256": "f399c525fd5ad4f05b6e3f61ed1f4dc2f937b19ef5643916ae0d2cf40c61875a",
-    "smapLength": 1137018,
-    "smapSha256": "3b44db0c3db36c54e7345c86c7e9fc7e0a7c74d2c2a1294238ac4ccd1ebcff74"
+    "jsonSha256": "529de2af6dce0eee31830c157dee14ef9859a1fad75958630876ffae800c72d4",
+    "smapLength": 1159285,
+    "smapSha256": "c2640a1d54a68888b38144cff4d7d019731499e7ba1e4b59bfba8926afffa07a"
   },
   "patterns": {
     "createRequireSites": 22,
@@ -115,11 +116,6 @@
     [
       "f:scripts/build/builders/javascript-module.js",
       "p:npm:node_modules/esbuild",
-      1
-    ],
-    [
-      "f:scripts/build/transform/transforms/get-public-doc-functionality.js",
-      "p:npm:node_modules/make-synchronized",
       1
     ],
     [
@@ -228,11 +224,6 @@
       1
     ],
     [
-      "f:tests/format/flow/flow-repo/haste_name_reducers_defaults/Module1.js",
-      "u:tests/format/flow/flow-repo/haste_name_reducers_defaults/Module1.js",
-      1
-    ],
-    [
       "f:tests/format/flow/flow-repo/incremental_mixed_naming_cycle/a.js",
       "d:__mocks__",
       1
@@ -293,8 +284,18 @@
       1
     ],
     [
+      "f:tests/format/flow/range/type-parameter-declaration.js",
+      "g:workspaces",
+      1
+    ],
+    [
       "f:tests/format/js/binary-expression/long-chain/format.test.js",
       "g:workspaces",
+      1
+    ],
+    [
+      "f:tests/format/js/comments/flow-types/inline.js",
+      "u:tests/format/js/comments/flow-types/inline.js",
       1
     ],
     [
@@ -305,6 +306,11 @@
     [
       "f:tests/format/js/directives/newline.js",
       "p:npm:node_modules/a",
+      1
+    ],
+    [
+      "f:tests/format/js/eol/range-1.js",
+      "p:npm:node_modules/react",
       1
     ],
     [
@@ -363,6 +369,21 @@
       1
     ],
     [
+      "f:tests/format/jsx/escape/nbsp.js",
+      "g:workspaces",
+      1
+    ],
+    [
+      "f:tests/format/jsx/significant-space/test.js",
+      "u:tests/format/jsx/significant-space/test.js",
+      1
+    ],
+    [
+      "f:tests/format/jsx/template/styled-components.js",
+      "p:npm:node_modules/react",
+      1
+    ],
+    [
       "f:tests/format/less/function-call/format.test.js",
       "g:inputs.global",
       4
@@ -370,16 +391,6 @@
     [
       "f:tests/format/markdown/commonmark-test-suite/format.test.js",
       "d:__mocks__",
-      1
-    ],
-    [
-      "f:tests/format/misc/check-ignore-pragma/disabled/js/format.test.js",
-      "g:inputs.global",
-      4
-    ],
-    [
-      "f:tests/format/typescript/_errors_/modifiers/format.test.js",
-      "p:npm:node_modules/outdent",
       1
     ],
     [
@@ -408,19 +419,9 @@
       1
     ],
     [
-      "f:tests/format/typescript/import-type/long-module-name/long-module-name4.ts",
-      "u:tests/format/typescript/import-type/long-module-name/long-module-name4.ts",
-      1
-    ],
-    [
       "f:tests/format/typescript/method/format.test.js",
       "c:tests/format/typescript/method",
       1
-    ],
-    [
-      "f:tests/format/typescript/method/format.test.js",
-      "g:inputs.global",
-      4
     ],
     [
       "f:tests/integration/__tests__/with-parser-inference.js",
@@ -694,13 +695,16 @@
       "line 16: ../../../../dist/prettier/plugins/yaml.js is unresolved (not found)"
     ],
     "u:tests/format/flow/_errors_/async-arrow-invalid.js": [
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/_errors_/babel-flow/async-arrow-invalid.js": [
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/_errors_/babel-flow/wrong-arrow-no-parens-jsx.js": [
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/_errors_/import-reflection/valid-flow-default-import.js": [
       "line 1: ./module.wasm is unresolved (not found)",
@@ -713,13 +717,17 @@
     "u:tests/format/flow/_errors_/module-attributes-static.js": [
       "line 1: foo.json is not in yarn.lock"
     ],
+    "u:tests/format/flow/component/component-declaration.js": [
+      "line 8: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/flow/constructor-types/constructor-types.js": [
       "line 15: lexer unterminated-jsx",
       "line 13: lexer unterminated-jsx",
       "line 11: lexer unterminated-jsx",
       "line 6: lexer unterminated-jsx",
       "line 6: lexer unterminated-jsx",
-      "line 6: lexer unterminated-jsx"
+      "line 6: lexer unterminated-jsx",
+      "line 6: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/decorator/mobx.js": [
       "line 1: mobx is not in yarn.lock"
@@ -741,20 +749,24 @@
       "line 1: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/ambient_declarations/regular_component.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 6: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/ambient_declarations/use_component_namespace.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 8: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/ambient_declarations/use_components.js": [
       "line 3: react is not in yarn.lock",
-      "line 5: ./components.js is unresolved (not found)"
+      "line 5: ./components.js is unresolved (not found)",
+      "line 8: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/ambient_declarations/use_flow_typed.js": [
       "line 4: test-module is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/ambient_declarations/use_flow_typed_components.js": [
-      "line 4: component-library is not in yarn.lock"
+      "line 4: component-library is not in yarn.lock",
+      "line 6: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/ambient_declarations/use_variables.js": [
       "line 6: ./variables.js is unresolved (not found)"
@@ -763,7 +775,8 @@
       "line 5: A is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/arrows/advanced_arrows.js": [
-      "line 9: lexer unterminated-jsx"
+      "line 9: lexer unterminated-jsx",
+      "line 9: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/call_caching1/test.js": [
       "line 3: immutable is not in yarn.lock"
@@ -1024,7 +1037,11 @@
       "line 1: ./bar is unresolved (not found)"
     ],
     "u:tests/format/flow/flow-repo/facebook_fbt_none/main.js": [
-      "line 2: react is not in yarn.lock"
+      "line 2: react is not in yarn.lock",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/facebook_fbt_some/main.js": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/facebookisms/copyProperties.js": [
       "line 22: copyProperties is not in yarn.lock"
@@ -1034,6 +1051,9 @@
     ],
     "u:tests/format/flow/flow-repo/facebookisms/test.js": [
       "line 2: mixin is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/function/function.js": [
+      "line 21: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/function/rest_type.js": [
       "line 11: lexer jsx-syntax",
@@ -1049,16 +1069,19 @@
       "line 7: lexer unterminated-jsx",
       "line 5: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/get-def2/react.js": [
-      "line 1: react is not in yarn.lock"
+      "line 1: react is not in yarn.lock",
+      "line 9: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/get-imports/c.js": [
       "line 3: b is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/getters_and_setters_enabled/react.js": [
-      "line 5: react is not in yarn.lock"
+      "line 5: react is not in yarn.lock",
+      "line 15: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/haste_dupe/requires_dupe.js": [
       "line 5: Dupe is not in yarn.lock"
@@ -1145,16 +1168,20 @@
       "line 2: b is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/jsx_intrinsics.builtin/main.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 11: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/jsx_intrinsics.builtin/strings.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 11: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/jsx_intrinsics.custom/main.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 11: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/jsx_intrinsics.custom/strings.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 9: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/libdef_ignored_module/test.js": [
       "line 3: foo is not in yarn.lock"
@@ -1198,65 +1225,82 @@
       "line 2: JSX is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/more_react/App.react.js": [
-      "line 7: react is not in yarn.lock"
+      "line 7: react is not in yarn.lock",
+      "line 34: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/more_react/InitializedFields.js": [
       "line 5: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/more_react/JSX.js": [
       "line 4: react is not in yarn.lock",
-      "line 5: App.react is not in yarn.lock"
+      "line 5: App.react is not in yarn.lock",
+      "line 8: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/more_react/checkPropTypes.js": [
       "line 3: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/more_react/propTypes.js": [
-      "line 1: React is not in yarn.lock"
+      "line 1: React is not in yarn.lock",
+      "line 15: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/multiflow/apply.js": [
       "line 24: lexer jsx-syntax",
-      "line 24: lexer unterminated-jsx"
+      "line 24: lexer unterminated-jsx",
+      "line 24: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/flow-repo/multiflow/jsx.js": [
+      "line 30: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/FeedUFI.react.js": [
       "line 10: UFILikeCount.react is not in yarn.lock",
-      "line 11: react is not in yarn.lock"
+      "line 11: react is not in yarn.lock",
+      "line 23: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/UFILikeCount.react.js": [
-      "line 10: react is not in yarn.lock"
+      "line 10: react is not in yarn.lock",
+      "line 19: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/bad_default_props.js": [
       "line 1: React is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/classes.js": [
-      "line 1: React is not in yarn.lock"
+      "line 1: React is not in yarn.lock",
+      "line 41: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/import-react.js": [
-      "line 9: react is not in yarn.lock"
+      "line 9: react is not in yarn.lock",
+      "line 18: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/new_react.js": [
       "line 1: react is not in yarn.lock",
-      "line 2: Mixin is not in yarn.lock"
+      "line 2: Mixin is not in yarn.lock",
+      "line 24: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/propTypes.js": [
-      "line 1: react is not in yarn.lock"
+      "line 1: react is not in yarn.lock",
+      "line 13: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/props.js": [
-      "line 1: react is not in yarn.lock"
+      "line 1: react is not in yarn.lock",
+      "line 20: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/props2.js": [
-      "line 1: react is not in yarn.lock"
+      "line 1: react is not in yarn.lock",
+      "line 15: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/props3.js": [
       "line 1: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/props4.js": [
-      "line 3: React is not in yarn.lock"
+      "line 3: React is not in yarn.lock",
+      "line 13: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/props5.js": [
       "line 1: React is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/state.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 18: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/state2.js": [
       "line 3: react is not in yarn.lock"
@@ -1265,7 +1309,8 @@
       "line 1: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/state4.js": [
-      "line 1: React is not in yarn.lock"
+      "line 1: React is not in yarn.lock",
+      "line 10: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/new_react/state5.js": [
       "line 1: React is not in yarn.lock"
@@ -1319,10 +1364,12 @@
       "line 1: bar_lib is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/object_assign/undefined.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 19: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/objmap/objmap.js": [
-      "line 2: lexer unterminated-jsx"
+      "line 2: lexer unterminated-jsx",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/parse_error_haste/Client.js": [
       "line 8: Foo is not in yarn.lock",
@@ -1334,16 +1381,20 @@
       "line 10: ./ParseError is unresolved (not found)"
     ],
     "u:tests/format/flow/flow-repo/pure_component/test.js": [
-      "line 1: react is not in yarn.lock"
+      "line 1: react is not in yarn.lock",
+      "line 6: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/ArityError.react.js": [
-      "line 4: react is not in yarn.lock"
+      "line 4: react is not in yarn.lock",
+      "line 7: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/createElementRequiredProp_string.js": [
-      "line 2: react is not in yarn.lock"
+      "line 2: react is not in yarn.lock",
+      "line 10: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/createElement_string.js": [
-      "line 2: react is not in yarn.lock"
+      "line 2: react is not in yarn.lock",
+      "line 9: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/create_class.js": [
       "line 1: react is not in yarn.lock"
@@ -1359,40 +1410,52 @@
       "line 4: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/jsx_spread.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 11: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_any.js": [
-      "line 1: react is not in yarn.lock"
+      "line 1: react is not in yarn.lock",
+      "line 9: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_arrayOf.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 10: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_custom_validator.js": [
-      "line 1: react is not in yarn.lock"
+      "line 1: react is not in yarn.lock",
+      "line 17: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_func.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 10: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_incompatible.js": [
-      "line 1: react is not in yarn.lock"
+      "line 1: react is not in yarn.lock",
+      "line 9: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_instanceOf.js": [
-      "line 7: react is not in yarn.lock"
+      "line 7: react is not in yarn.lock",
+      "line 14: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_missing.js": [
-      "line 16: react is not in yarn.lock"
+      "line 16: react is not in yarn.lock",
+      "line 29: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_object.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 10: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_objectOf.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 10: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_oneOf.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 13: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_oneOfType.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 13: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react/proptype_shape.js": [
       "line 10: react is not in yarn.lock"
@@ -1404,25 +1467,32 @@
       "line 10: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react_functional/test.js": [
-      "line 1: react is not in yarn.lock"
+      "line 1: react is not in yarn.lock",
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react_modules/createclass-callsite.js": [
-      "line 2: react is not in yarn.lock"
+      "line 2: react is not in yarn.lock",
+      "line 11: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react_modules/createclass-module.js": [
-      "line 2: react is not in yarn.lock"
+      "line 2: react is not in yarn.lock",
+      "line 10: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react_modules/es6class-proptypes-callsite.js": [
-      "line 2: react is not in yarn.lock"
+      "line 2: react is not in yarn.lock",
+      "line 11: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react_modules/es6class-proptypes-module.js": [
-      "line 2: react is not in yarn.lock"
+      "line 2: react is not in yarn.lock",
+      "line 11: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react_modules/es6class-types-callsite.js": [
-      "line 2: react is not in yarn.lock"
+      "line 2: react is not in yarn.lock",
+      "line 11: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/react_modules/es6class-types-module.js": [
-      "line 2: react is not in yarn.lock"
+      "line 2: react is not in yarn.lock",
+      "line 11: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/recheck-haste/A3.js": [
       "line 3: A is not in yarn.lock"
@@ -1467,7 +1537,8 @@
       "line 4: mini-immutable is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/traces/Traces2.js": [
-      "line 3: react is not in yarn.lock"
+      "line 3: react is not in yarn.lock",
+      "line 15: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/flow-repo/type-at-pos/react.js": [
       "line 1: react is not in yarn.lock"
@@ -1481,23 +1552,31 @@
     ],
     "u:tests/format/flow/function-parentheses/test.js": [
       "line 45: lexer unterminated-jsx",
-      "line 45: lexer unterminated-jsx"
+      "line 45: lexer unterminated-jsx",
+      "line 45: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/function-single-destructuring/object.js": [
+      "line 11: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/function-type-param/extends-bound.js": [
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/function-type-param/issue-5283.js": [
       "line 7: lexer jsx-syntax",
       "line 7: lexer unterminated-jsx",
-      "line 2: lexer unterminated-jsx"
+      "line 2: lexer unterminated-jsx",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/generic/generic.js": [
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/generic/type.js": [
       "line 2: lexer jsx-syntax",
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/import-require/import-require.js": [
       "line 3: value-module is not in yarn.lock",
@@ -1528,26 +1607,38 @@
     "u:tests/format/flow/import/type-import-as-as.js": [
       "line 1: foo is not in yarn.lock"
     ],
+    "u:tests/format/flow/jsx/func_inside_attr.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/flow/jsx/generic-component.js": [
       "line 1: lexer jsx-syntax",
       "line 3: lexer jsx-syntax",
       "line 5: lexer jsx-syntax",
       "line 5: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/jsx/return_type.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/last-argument-expansion/decorated-function.js": [
+      "line 12: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/range/declare-export-declaration.js": [
       "line 4: lexer jsx-syntax",
       "line 4: lexer jsx-syntax",
       "line 4: lexer unterminated-jsx",
       "line 4: lexer unterminated-jsx",
-      "line 3: lexer unbalanced"
+      "line 3: lexer unbalanced",
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/range/export-assignment.js": [
       "line 3: lexer jsx-syntax",
       "line 3: lexer jsx-syntax",
       "line 3: lexer unterminated-jsx",
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/range/type-parameter-declaration.js": [
       "line 1: lexer jsx-syntax",
@@ -1560,7 +1651,8 @@
       "line 2: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/type-alias/conditional.js": [
       "line 17: lexer jsx-syntax",
@@ -1589,7 +1681,8 @@
       "line 17: lexer unterminated-jsx",
       "line 13: lexer unterminated-jsx",
       "line 12: lexer unterminated-jsx",
-      "line 12: lexer unbalanced"
+      "line 12: lexer unbalanced",
+      "line 12: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/flow/type-parameters/flow-only/const-type-params.js": [
       "line 8: lexer jsx-syntax",
@@ -1601,7 +1694,11 @@
       "line 9: lexer unterminated-jsx",
       "line 8: lexer unterminated-jsx",
       "line 5: lexer unterminated-jsx",
-      "line 4: lexer unterminated-jsx"
+      "line 4: lexer unterminated-jsx",
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/flow/typeapp-call/typeapp_call.js": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/_errors_/deferred-import-evaluation/no-default.js": [
       "line 1: x is not in yarn.lock"
@@ -1619,7 +1716,11 @@
       "line 4: lexer unrecognized-import"
     ],
     "u:tests/format/js/arrow-function/call.js": [
-      "line 69: ../SearchSource is unresolved (not found)"
+      "line 69: ../SearchSource is unresolved (not found)",
+      "line 31: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/arrow-function/comment.js": [
+      "line 25: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/arrow-function/curried.js": [
       "line 194: a dynamic import with a non-literal specifier is unresolved (non-literal)"
@@ -1633,11 +1734,20 @@
     "u:tests/format/js/babel-plugins/import-sync.js": [
       "line 5: lexer unrecognized-import"
     ],
+    "u:tests/format/js/babel-plugins/jsx.js": [
+      "line 5: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/js/babel-plugins/namespace-import-filter.js": [
       "line 5: dep is not in yarn.lock"
     ],
     "u:tests/format/js/babel-plugins/source-phase-imports.js": [
       "line 5: ./x is unresolved (not found)"
+    ],
+    "u:tests/format/js/binary-expression/inline-jsx.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/binary-expression/jsx_parent.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/bind-expression/bind_parens.js": [
       "line 36: foo is not in yarn.lock",
@@ -1651,6 +1761,18 @@
       "line 4: rxjs is not in yarn.lock",
       "line 5: rxjs is not in yarn.lock",
       "line 6: rxjs is not in yarn.lock"
+    ],
+    "u:tests/format/js/call-expression/first-argument-expansion/jsx.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/call-expression/first-argument-expansion/test.js": [
+      "line 96: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/class-comment/superclass-2.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/comments/call_comment.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/comments/dynamic_imports.js": [
       "line 1: something is not in yarn.lock",
@@ -1675,15 +1797,40 @@
       "line 57: a dynamic import with a non-literal specifier is unresolved (non-literal)",
       "line 59: a dynamic import with a non-literal specifier is unresolved (non-literal)"
     ],
+    "u:tests/format/js/comments/flow-types/inline.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/comments/function-declaration.js": [
+      "line 6: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/js/comments/issue-3532.js": [
-      "line 1: react is not in yarn.lock"
+      "line 1: react is not in yarn.lock",
+      "line 30: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/comments/issues.js": [
+      "line 43: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/comments/jsdoc.js": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/comments/jsx.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/comments/multi-comments.js": [
       "line 3: react-native-maps is not in yarn.lock"
     ],
+    "u:tests/format/js/comments/return-statement.js": [
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/js/conditional-expression/comments.js": [
       "line 36: ./configureProdStore is unresolved (not found)",
       "line 37: ./configureDevStore is unresolved (not found)"
+    ],
+    "u:tests/format/js/conditional-expression/new-ternary-examples.js": [
+      "line 58: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/conditional-expression/new-ternary-spec.js": [
+      "line 145: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/cursor/cursor-13.js": [
       "line 1: ./lib.js is unresolved (not found)"
@@ -1697,7 +1844,8 @@
       "line 5: lexer jsx-syntax",
       "line 5: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/cursor/range-1.js": [
       "line 3: lexer jsx-syntax",
@@ -1705,7 +1853,8 @@
       "line 5: lexer jsx-syntax",
       "line 5: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/cursor/range-2.js": [
       "line 3: lexer jsx-syntax",
@@ -1713,13 +1862,15 @@
       "line 5: lexer jsx-syntax",
       "line 5: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/cursor/range-3.js": [
       "line 5: lexer jsx-syntax",
       "line 5: lexer jsx-syntax",
       "line 5: lexer unterminated-jsx",
-      "line 2: lexer unterminated-jsx"
+      "line 2: lexer unterminated-jsx",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/cursor/range-4.js": [
       "line 5: lexer jsx-syntax",
@@ -1727,7 +1878,8 @@
       "line 5: lexer jsx-syntax",
       "line 5: lexer unterminated-jsx",
       "line 5: lexer unterminated-jsx",
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/cursor/range-5.js": [
       "line 1: lexer jsx-syntax",
@@ -1735,7 +1887,8 @@
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/cursor/range-6.js": [
       "line 1: lexer jsx-syntax",
@@ -1743,7 +1896,8 @@
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/cursor/range-7.js": [
       "line 1: lexer jsx-syntax",
@@ -1751,7 +1905,8 @@
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/cursor/range-8.js": [
       "line 3: lexer jsx-syntax",
@@ -1759,7 +1914,8 @@
       "line 5: lexer jsx-syntax",
       "line 5: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
-      "line 2: lexer unterminated-jsx"
+      "line 2: lexer unterminated-jsx",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/decorators/mobx.js": [
       "line 1: mobx is not in yarn.lock"
@@ -1779,20 +1935,26 @@
     "u:tests/format/js/directives/newline.js": [
       "line 5: a is not in yarn.lock"
     ],
+    "u:tests/format/js/do-expression/do-expression.js": [
+      "line 22: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/js/empty-paren-comment/empty_paren_comment.js": [
       "line 17: a dynamic import with a non-literal specifier is unresolved (non-literal)"
     ],
     "u:tests/format/js/eol/cursor-and-range.js": [
       "line 4: lexer unterminated-jsx",
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/eol/range-1.js": [
       "line 4: lexer unterminated-jsx",
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/eol/range-and-cursor-1.js": [
       "line 5: lexer unterminated-jsx",
-      "line 4: lexer unterminated-jsx"
+      "line 4: lexer unterminated-jsx",
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/export-default/escaped/import.js": [
       "line 1: async is not in yarn.lock"
@@ -1918,6 +2080,9 @@
     "u:tests/format/js/filtered-namespaces/trailing-comma/comma.js": [
       "line 1: foo is not in yarn.lock"
     ],
+    "u:tests/format/js/function-single-destructuring/object.js": [
+      "line 11: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/js/functional-composition/redux_compose.js": [
       "line 1: redux is not in yarn.lock",
       "line 2: redux-thunk is not in yarn.lock",
@@ -1930,6 +2095,9 @@
     "u:tests/format/js/functional-composition/rxjs_pipe.js": [
       "line 1: rxjs is not in yarn.lock",
       "line 2: rxjs is not in yarn.lock"
+    ],
+    "u:tests/format/js/ignore/semi/asi.js": [
+      "line 28: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/ignore/semi/statements-without-semicolon.js": [
       "line 33: foo is not in yarn.lock",
@@ -2179,14 +2347,31 @@
     ],
     "u:tests/format/js/last-argument-expansion/break-parent.js": [
       "line 3: autoprefixer is not in yarn.lock",
-      "line 6: postcss-url is not in yarn.lock"
+      "line 6: postcss-url is not in yarn.lock",
+      "line 17: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/last-argument-expansion/edge_case.js": [
+      "line 18: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/last-argument-expansion/issue-7518.js": [
+      "line 9: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/last-argument-expansion/jsx.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/line-suffix-boundary/boundary.js": [
+      "line 21: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/line/windows.js": [
       "line 1: vscode is not in yarn.lock",
       "line 2: ./utils is unresolved (not found)"
     ],
     "u:tests/format/js/method-chain/issue-4125.js": [
-      "line 12: 2 is not in yarn.lock"
+      "line 12: 2 is not in yarn.lock",
+      "line 124: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/method-chain/pr-7889.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/module-block/quote-props/worker.js": [
       "line 3: a dynamic import with a non-literal specifier is unresolved (non-literal)",
@@ -2200,7 +2385,8 @@
       "line 4: lexer jsx-syntax",
       "line 4: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/module-string-names/module-string-names-export.js": [
       "line 1: ./emojis.js is unresolved (not found)",
@@ -2234,104 +2420,128 @@
       "line 4: lexer jsx-syntax",
       "line 4: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/no-semi/imports.js": [
       "line 2: foo is not in yarn.lock",
       "line 17: foo is not in yarn.lock"
     ],
+    "u:tests/format/js/no-semi/no-semi.js": [
+      "line 14: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/js/non-strict/keywords.js": [
       "line 1: ../package is unresolved (not found)"
+    ],
+    "u:tests/format/js/nullish-coalescing/comments.js": [
+      "line 16: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/objects/expand.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/array.js": [
       "line 6: lexer jsx-syntax",
       "line 6: lexer jsx-syntax",
       "line 6: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/boundary-2.js": [
       "line 6: lexer jsx-syntax",
       "line 6: lexer jsx-syntax",
       "line 6: lexer unterminated-jsx",
       "line 6: lexer unterminated-jsx",
-      "line 2: lexer unbalanced"
+      "line 2: lexer unbalanced",
+      "line 6: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/boundary-3.js": [
       "line 4: lexer jsx-syntax",
       "line 4: lexer jsx-syntax",
       "line 4: lexer unterminated-jsx",
-      "line 4: lexer unterminated-jsx"
+      "line 4: lexer unterminated-jsx",
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/boundary.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/class-declaration.js": [
       "line 4: lexer unterminated-jsx",
-      "line 3: lexer unterminated-jsx"
+      "line 3: lexer unterminated-jsx",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/different-levels.js": [
       "line 4: lexer unterminated-jsx",
       "line 4: lexer unbalanced",
       "line 2: lexer unterminated-jsx",
-      "line 2: lexer unbalanced"
+      "line 2: lexer unbalanced",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/directive.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/function-body.js": [
       "line 2: lexer jsx-syntax",
       "line 2: lexer jsx-syntax",
       "line 2: lexer unterminated-jsx",
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/function-declaration.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-12540.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-19795-2.js": [
       "line 4: lexer jsx-syntax",
       "line 4: lexer jsx-syntax",
       "line 4: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-19795-3.js": [
       "line 4: lexer jsx-syntax",
       "line 4: lexer jsx-syntax",
       "line 4: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-19795.js": [
       "line 3: lexer jsx-syntax",
       "line 3: lexer jsx-syntax",
       "line 3: lexer unterminated-jsx",
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-20163-2.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-20163-3.js": [
       "line 1: lexer jsx-syntax",
@@ -2343,62 +2553,72 @@
       "line 1: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-20163.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-3789-1.js": [
       "line 2: lexer jsx-syntax",
       "line 2: lexer jsx-syntax",
       "line 2: lexer unterminated-jsx",
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-3789-2.js": [
       "line 2: lexer jsx-syntax",
       "line 2: lexer jsx-syntax",
       "line 2: lexer unterminated-jsx",
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-4206-1.js": [
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-4206-2.js": [
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-4206-3.js": [
       "line 3: lexer jsx-syntax",
       "line 3: lexer jsx-syntax",
       "line 3: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-4206-4.js": [
       "line 3: lexer jsx-syntax",
       "line 3: lexer jsx-syntax",
       "line 3: lexer unterminated-jsx",
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/issue-7082.js": [
       "line 2: lexer jsx-syntax",
       "line 2: lexer jsx-syntax",
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/large-dict.js": [
       "line 6: lexer jsx-syntax",
       "line 6: lexer jsx-syntax",
       "line 6: lexer unterminated-jsx",
       "line 4: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/module-export1.js": [
       "line 3: lexer jsx-syntax",
@@ -2406,7 +2626,8 @@
       "line 3: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
       "line 3: lexer unrecognized-import",
-      "line 1: x is not in yarn.lock"
+      "line 1: x is not in yarn.lock",
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/module-export2.js": [
       "line 6: lexer jsx-syntax",
@@ -2414,7 +2635,8 @@
       "line 6: lexer unterminated-jsx",
       "line 4: lexer unterminated-jsx",
       "line 1: x is not in yarn.lock",
-      "line 3: d is not in yarn.lock"
+      "line 3: d is not in yarn.lock",
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/module-export3.js": [
       "line 8: lexer jsx-syntax",
@@ -2422,102 +2644,118 @@
       "line 8: lexer unterminated-jsx",
       "line 8: lexer unterminated-jsx",
       "line 1: x is not in yarn.lock",
-      "line 3: d is not in yarn.lock"
+      "line 3: d is not in yarn.lock",
+      "line 8: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/module-import.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unrecognized-import"
+      "line 1: lexer unrecognized-import",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/multiple-statements.js": [
       "line 10: lexer jsx-syntax",
       "line 10: lexer jsx-syntax",
       "line 10: lexer unterminated-jsx",
       "line 6: lexer unterminated-jsx",
-      "line 5: lexer unbalanced"
+      "line 5: lexer unbalanced",
+      "line 6: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/multiple-statements2.js": [
       "line 12: lexer jsx-syntax",
       "line 12: lexer jsx-syntax",
       "line 12: lexer unterminated-jsx",
-      "line 4: lexer unterminated-jsx"
+      "line 4: lexer unterminated-jsx",
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/nested-print-width.js": [
       "line 4: lexer jsx-syntax",
       "line 4: lexer jsx-syntax",
       "line 4: lexer unterminated-jsx",
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/nested.js": [
       "line 4: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/nested2.js": [
       "line 4: lexer jsx-syntax",
       "line 4: lexer jsx-syntax",
       "line 4: lexer unterminated-jsx",
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/nested3.js": [
       "line 4: lexer jsx-syntax",
       "line 4: lexer jsx-syntax",
       "line 4: lexer unterminated-jsx",
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/object-expression.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/object-expression2.js": [
       "line 9: lexer jsx-syntax",
       "line 9: lexer jsx-syntax",
       "line 9: lexer unterminated-jsx",
       "line 5: lexer unterminated-jsx",
-      "line 2: lexer unbalanced"
+      "line 2: lexer unbalanced",
+      "line 5: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/range-end.js": [
       "line 9: lexer jsx-syntax",
       "line 9: lexer jsx-syntax",
       "line 9: lexer unterminated-jsx",
-      "line 6: lexer unterminated-jsx"
+      "line 6: lexer unterminated-jsx",
+      "line 6: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/range-start.js": [
       "line 4: lexer jsx-syntax",
       "line 4: lexer jsx-syntax",
       "line 4: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/reversed-range.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/start-equals-end.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/try-catch.js": [
       "line 2: lexer jsx-syntax",
       "line 2: lexer jsx-syntax",
       "line 2: lexer unterminated-jsx",
-      "line 2: lexer unterminated-jsx"
+      "line 2: lexer unterminated-jsx",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/range/whitespace.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/require-amd/require.js": [
       "line 1: a require import with a non-literal specifier is unresolved (non-literal)"
@@ -2565,14 +2803,44 @@
     "u:tests/format/js/source-phase-imports/no-namespace.js": [
       "line 1: x is not in yarn.lock"
     ],
+    "u:tests/format/js/string-literal/template-literals.js": [
+      "line 37: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/js/structs/parse/invalid-struct-declaration-left-brace.js": [
       "line 1: lexer unbalanced"
     ],
     "u:tests/format/js/structs/parse/invalid-struct-declaration-right-brace.js": [
       "line 1: lexer unbalanced"
     ],
+    "u:tests/format/js/template-literals/css-prop.js": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/template-literals/styled-jsx-with-expressions.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/template-literals/styled-jsx.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/ternaries/binary.js": [
+      "line 5: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/ternaries/nested-in-condition.js": [
+      "line 22: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/ternaries/nested.js": [
+      "line 16: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/throw-statement/jsx.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/js/trailing-comma/dynamic-import.js": [
       "line 1: myreallylongdynamicallyloadedmodulenamemyreallylongdynamicallyloadedmodulename is not in yarn.lock"
+    ],
+    "u:tests/format/js/trailing-comma/jsx.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/unicode/nbsp-jsx.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/js/variable-declarator/multiple.js": [
       "line 2: ../lookup is unresolved (not found)",
@@ -2580,32 +2848,231 @@
       "line 5: foo is not in yarn.lock",
       "line 6: other-thing is not in yarn.lock"
     ],
+    "u:tests/format/js/yield-exprsssion/jsx-without-parenthesis.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/js/yield-exprsssion/jsx.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/attributes/blank-lines/attribute-blank-lines.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/attributes/jsx-element-as-value/attr-element.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/binary-expressions/relational-operators.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/comments/eslint-disable.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/comments/in-attributes.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/comments/in-end-tag.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/comments/in-tags.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/comments/jsx-tag-comment-after-prop.js": [
+      "line 5: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/comments/like-a-comment-in-jsx-text.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/jsx/cursor/after-last-jsx-text.js": [
       "line 6: lexer jsx-syntax",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/jsx/cursor/after-tag.js": [
       "line 2: lexer jsx-syntax",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/jsx/cursor/before-first-jsx-text.js": [
       "line 1: lexer jsx-syntax",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/jsx/cursor/before-tag.js": [
       "line 5: lexer jsx-syntax",
-      "line 4: lexer unterminated-jsx"
+      "line 4: lexer unterminated-jsx",
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/jsx/cursor/in-jsx-text.js": [
       "line 3: lexer jsx-syntax",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/jsx/cursor/in-tag.js": [
       "line 2: lexer jsx-syntax",
-      "line 2: lexer jsx-syntax"
+      "line 2: lexer jsx-syntax",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/deprecated-jsx-bracket-same-line-option/jsx.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/do-expression/do-expression.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/embed/css-embed.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/escape/escape.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/escape/nbsp.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/fbt/test.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/fragment/fragment.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/ignore/jsx-ignore.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/ignore/spread.js": [
+      "line 5: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx-text/code-point.jsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx-text/named-entries.jsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/array-iter.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/arrow.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/attr-comments.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/await.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/conditional-expression.js": [
+      "line 38: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/edge-cases.jsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/expression.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/flow-fix-me.js": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/html-escape.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/hug.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/keywords.jsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/logical-expression.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/object-property.js": [
+      "line 5: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/open-break.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/parens.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/regex.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/return-statement.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/self-closing.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/spacing.js": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/template-literal-in-attr.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/jsx/ternary.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/last-line/last-line.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/last-line/single-prop-multiline-string.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/multiline-assign/test.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/namespace/namespaced-attribute.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/namespace/namespaced-name.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/newlines/test.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/newlines/windows.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/optional-chaining/optional-chaining.jsx": [
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/parentheses/argument.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/quotes/quotes.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/significant-space/comments.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/significant-space/test.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/jsx/single-attribute-per-line/single-attribute-per-line.js": [
-      "line 1: react is not in yarn.lock"
+      "line 1: react is not in yarn.lock",
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/split-attrs/test.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/spread/attribute.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/spread/child.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/stateless-arrow-fn/test.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/template/styled-components.js": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/text-wrap/issue-11565.js": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/text-wrap/issue-16897.js": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/text-wrap/test.js": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/jsx/top-level-await/test.jsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/misc/plugins/embed-async-printer/format.test.js": [
       "line 5: a dynamic import with a non-literal specifier is unresolved (non-literal)"
@@ -2614,13 +3081,18 @@
       "line 4: lexer jsx-syntax",
       "line 4: lexer jsx-syntax",
       "line 4: lexer unterminated-jsx",
-      "line 4: lexer unterminated-jsx"
+      "line 4: lexer unterminated-jsx",
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/misc/require-pragma/js/range-without-pragma.js": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
       "line 1: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/_errors_/babel-ts2/type-annotation-in-jsx.tsx": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/typescript/_errors_/import-attributes/module-attributes-static.ts": [
       "line 1: foo.json is not in yarn.lock"
@@ -2633,6 +3105,9 @@
       "line 1: ./module.wasm is unresolved (not found)",
       "line 2: ./module.wasm is unresolved (not found)"
     ],
+    "u:tests/format/typescript/_errors_/jsx/invalid-jsx-1.tsx": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/typescript/angular-component-examples/15934-computed.component.ts": [
       "line 1: @angular/core is not in yarn.lock"
     ],
@@ -2641,6 +3116,9 @@
     ],
     "u:tests/format/typescript/angular-component-examples/15969-computed.component.ts": [
       "line 1: @angular/core is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/assignment/issue-10848.tsx": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/typescript/cast/18406.ts": [
       "line 1: ./webpack/plugins/next-trace-entrypoints-plugin is unresolved (not found)",
@@ -2655,7 +3133,11 @@
       "line 8: lexer jsx-syntax",
       "line 11: lexer jsx-syntax",
       "line 15: lexer jsx-syntax",
-      "line 19: lexer jsx-syntax"
+      "line 19: lexer jsx-syntax",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/comments/consistent-with-flow/jsx.tsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/typescript/comments/first-argument/first-argument.ts": [
       "line 1: a is not in yarn.lock",
@@ -2766,15 +3248,34 @@
       "line 3: ./long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)",
       "line 5: ./long/long/long/long/long/long/long/long/long/long/path/to/module is unresolved (not found)"
     ],
+    "u:tests/format/typescript/jsx/expression-with-types/expression.tsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/last-argument-expansion/decorated-function.tsx": [
+      "line 12: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/last-argument-expansion/forward-ref.tsx": [
+      "line 3: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/typescript/new/parentheses.ts": [
       "line 1: foo is not in yarn.lock",
       "line 2: foo is not in yarn.lock",
       "line 3: foo is not in yarn.lock"
     ],
+    "u:tests/format/typescript/optional-variance/with-jsx.tsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/top-level-await/test.tsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/trailing-comma/arrow-functions.tsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/format/typescript/tsx/attribute-blank-lines.tsx": [
       "line 2: lexer jsx-syntax",
       "line 2: lexer unterminated-jsx",
-      "line 1: lexer unbalanced"
+      "line 1: lexer unbalanced",
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/typescript/tsx/generic-component.tsx": [
       "line 1: lexer jsx-syntax",
@@ -2782,12 +3283,35 @@
       "line 5: lexer jsx-syntax",
       "line 5: lexer unterminated-jsx",
       "line 3: lexer unterminated-jsx",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/tsx/keyword.tsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/tsx/member-expression.tsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/tsx/optional-chaining.tsx": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/tsx/react.tsx": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/tsx/this.tsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/tsx/type-parameters.tsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/tsx/url.tsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/typescript/type-arguments-bit-shift-left-like/5.tsx": [
       "line 1: lexer jsx-syntax",
       "line 1: lexer jsx-syntax",
-      "line 1: lexer unterminated-jsx"
+      "line 1: lexer unterminated-jsx",
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/format/typescript/type-only-module-specifiers/basic.ts": [
       "line 1: foo is not in yarn.lock",
@@ -2798,6 +3322,9 @@
       "line 7: foo is not in yarn.lock",
       "line 8: foo is not in yarn.lock",
       "line 9: foo is not in yarn.lock"
+    ],
+    "u:tests/format/typescript/type-parameters-arguments/print-width-120/issue-7542.tsx": [
+      "line 2: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:tests/integration/__tests__/bundle.js": [
       "line 33: a require import with a non-literal specifier is unresolved (non-literal)",
@@ -2860,6 +3387,9 @@
       "line 30: a dynamic import with a non-literal specifier is unresolved (non-literal)",
       "line 106: a dynamic import with a non-literal specifier is unresolved (non-literal)"
     ],
+    "u:tests/integration/cli/debug-check/issue-15094.jsx": [
+      "line 1: JSX automatic runtime: react is not in yarn.lock"
+    ],
     "u:tests/integration/env.js": [
       "line 8: a require import with a non-literal specifier is unresolved (non-literal)"
     ],
@@ -2872,14 +3402,16 @@
       "line 111: react-tweet is not in yarn.lock"
     ],
     "u:website/playground/Playground.jsx": [
-      "line 1: vue is not in yarn.lock"
+      "line 1: vue is not in yarn.lock",
+      "line 241: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:website/playground/PrettierFormat.js": [
       "line 1: vue is not in yarn.lock"
     ],
     "u:website/playground/buttons.jsx": [
       "line 1: clipboard is not in yarn.lock",
-      "line 2: vue is not in yarn.lock"
+      "line 2: vue is not in yarn.lock",
+      "line 5: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:website/playground/composables/playground-settings.js": [
       "line 1: vue is not in yarn.lock"
@@ -2891,7 +3423,8 @@
       "line 1: vue is not in yarn.lock"
     ],
     "u:website/playground/index.jsx": [
-      "line 3: vue is not in yarn.lock"
+      "line 3: vue is not in yarn.lock",
+      "line 40: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:website/playground/panel/language.js": [
       "line 77: cm6-graphql is not in yarn.lock",
@@ -2905,7 +3438,20 @@
       "line 9: @codemirror/language is not in yarn.lock",
       "line 17: @codemirror/state is not in yarn.lock",
       "line 23: @codemirror/view is not in yarn.lock",
-      "line 29: vue is not in yarn.lock"
+      "line 29: vue is not in yarn.lock",
+      "line 303: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:website/playground/sidebar/SidebarOptions.jsx": [
+      "line 30: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:website/playground/sidebar/components.jsx": [
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:website/playground/sidebar/inputs.jsx": [
+      "line 4: JSX automatic runtime: react is not in yarn.lock"
+    ],
+    "u:website/playground/sidebar/options.jsx": [
+      "line 9: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:website/playground/urlHash.js": [
       "line 1: lz-string is not in yarn.lock"
@@ -2919,7 +3465,8 @@
     "u:website/src/pages/help/index.jsx": [
       "line 1: @docusaurus/Link is not in yarn.lock",
       "line 2: @theme/Heading is not in yarn.lock",
-      "line 3: @theme/Layout is not in yarn.lock"
+      "line 3: @theme/Layout is not in yarn.lock",
+      "line 13: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:website/src/pages/index.jsx": [
       "line 1: @docusaurus/Link is not in yarn.lock",
@@ -2929,7 +3476,8 @@
       "line 5: @theme/Layout is not in yarn.lock",
       "line 6: clsx is not in yarn.lock",
       "line 7: react is not in yarn.lock",
-      "line 8: react-markdown is not in yarn.lock"
+      "line 8: react-markdown is not in yarn.lock",
+      "line 29: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:website/src/pages/users/index.jsx": [
       "line 1: @docusaurus/Link is not in yarn.lock",
@@ -2937,7 +3485,8 @@
       "line 3: @theme/Admonition is not in yarn.lock",
       "line 4: @theme/Heading is not in yarn.lock",
       "line 5: @theme/Layout is not in yarn.lock",
-      "line 6: clsx is not in yarn.lock"
+      "line 6: clsx is not in yarn.lock",
+      "line 14: JSX automatic runtime: react is not in yarn.lock"
     ],
     "u:website/static/prettier-plugin-doc-explorer.mjs": [
       "line 74: a dynamic import with a non-literal specifier is unresolved (non-literal)"

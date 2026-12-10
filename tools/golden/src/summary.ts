@@ -53,22 +53,26 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const REASON_ENDINGS = [/ is unresolved \([^()]*\)$/, / depends on a config that cannot be read$/, / is not in \S+$/, /: there is no lockfile$/];
 // What the engine writes in place of a specifier that is not a literal.
 const NON_LITERAL = /^a [a-z-]+ import with a non-literal specifier$/;
+// What the engine writes before the reasons of the imports the JSX automatic runtime adds (DECISIONS 44).
+const JSX_RUNTIME = 'JSX automatic runtime: ';
 
 /**
  * A reason without its `line N: ` prefix, and with the specifier or package name before its ending
  * named `<name>`. A non-literal import keeps its label; a reason with no such ending, as the lexer's,
- * stays as it is.
+ * stays as it is. A JSX runtime reason keeps its prefix, so it is a class of its own.
  */
 export function causeClass(reason: string): string {
-  const text = reason.replace(/^line \d+: /, '');
+  const line = reason.replace(/^line \d+: /, '');
+  const prefix = line.startsWith(JSX_RUNTIME) ? JSX_RUNTIME : '';
+  const text = line.slice(prefix.length);
   for (const ending of REASON_ENDINGS) {
     const match = ending.exec(text);
     if (match !== null) {
       const subject = text.slice(0, match.index);
-      return `${NON_LITERAL.test(subject) ? subject : '<name>'}${match[0]}`;
+      return `${prefix}${NON_LITERAL.test(subject) ? subject : '<name>'}${match[0]}`;
     }
   }
-  return text;
+  return line;
 }
 
 export function summarize(input: { pin: Pin; golden: Golden; built: Built; patterns: Patterns; totals: CheckTotals }): Summary {

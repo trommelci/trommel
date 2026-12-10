@@ -123,6 +123,10 @@ describe('causeClass', () => {
     ['line 3: ./x.ts is unresolved (x) is unresolved (not found)', '<name> is unresolved (not found)'],
     ['line 6: ~/config depends on a config that cannot be read', '<name> depends on a config that cannot be read'],
     ['line 8: react: there is no lockfile', '<name>: there is no lockfile'],
+    // The JSX automatic runtime's imports (DECISIONS 44) keep their own class.
+    ['line 2: JSX automatic runtime: react is not in pnpm-lock.yaml', 'JSX automatic runtime: <name> is not in pnpm-lock.yaml'],
+    ['line 1: JSX automatic runtime: ./jsx/jsx-runtime is unresolved (not found)', 'JSX automatic runtime: <name> is unresolved (not found)'],
+    ['line 1: JSX automatic runtime: the import source depends on a tsconfig that cannot be read', 'JSX automatic runtime: the import source depends on a tsconfig that cannot be read'],
   ])('%s', (reason, expected) => {
     expect(causeClass(reason)).toBe(expected);
   });
