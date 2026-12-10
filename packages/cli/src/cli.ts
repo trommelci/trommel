@@ -131,6 +131,7 @@ async function graph(command: Extract<Command, { name: 'graph' }>, io: Io): Prom
     global: rules.global,
     declared: rules.declared,
     config: snapshot.config?.oid ?? null,
+    aliases: rules.aliases,
   });
   // The file is SMAP; without --out the same map is printed as canonical JSON, for a person to read.
   let written: string;

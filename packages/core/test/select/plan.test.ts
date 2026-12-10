@@ -701,9 +701,15 @@ describe('runner aliases that trommel.config.json declares (DECISIONS 49)', () =
   };
   const edited: Files = { ...VUE, 'packages/vue/src/index.ts': 'export const h = 2;\n' };
 
-  it("selects a test when the file an alias names changes, and only with the alias", () => {
+  it('reaches the file an alias names, so an edit to it affects the test', () => {
     const aliases = [{ find: 'vue', replacement: './packages/vue/src/index.ts' }];
-    expect(selected(plan(VUE, edited, {}, { aliases }))).toEqual(['test/h.test.ts']);
-    expect(selected(plan(VUE, edited))).toEqual([]);
+    const aliased = plan(VUE, edited, {}, { aliases });
+    expect(selected(aliased)).toEqual(['test/h.test.ts']);
+    expect(aliased.affected.map((a) => [a.test, a.path.at(-1)])).toEqual([['test/h.test.ts', 'f:packages/vue/src/index.ts']]);
+    expect(aliased.escalations).toEqual([]);
+    // Without the alias no test reaches the file: only the backstop for an unreached file runs the test.
+    const bare = plan(VUE, edited);
+    expect(bare.affected).toEqual([]);
+    expect(bare.escalations).not.toEqual([]);
   });
 });
