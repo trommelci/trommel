@@ -59,7 +59,7 @@ flowchart LR
   GIT --> DIFF["TreeIndex + Merkle diff<br/>changed files and dir listings"]
   GIT --> LOCK["Lockfile reader<br/>npm · pnpm · yarn"]
   LEX --> RES["Union resolver (GitVfs)<br/>probes + r: and c: hubs"]
-  LOCK --> GRAPH["Static graph + SMAP v0<br/>engine trommel-static-5"]
+  LOCK --> GRAPH["Static graph + SMAP v0<br/>engine trommel-static-6"]
   RES --> GRAPH
   DIFF --> SEL["selectStatic<br/>reverse BFS + L1 and L3"]
   GRAPH --> SEL
@@ -80,7 +80,7 @@ What works in the repository at the current `main`:
 - **Import lexer (`packages/core/src/lex/ts.ts`):** hand-written zero-dependency state machine covering 12 runtime import/mock/URL/glob forms across `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` (excluding `.d.ts` declaration files), ignoring statement-level `import type`/`export type` while keeping inline type-only specifiers (`import { type X }`), handling `<T>`/`?.`/ASI/`require.resolve` call forms, `import.meta.glob(..., { caseSensitive: false })`, `createRequire`, `require` used as a value, postfix `!` / `}` / ASI regex state, and raising diagnostics or `specifier: null` for uncertainty.
 - **Module resolver (`packages/core/src/resolve`):** resolves over `GitVfs` using the union of TypeScript, Vite, and Jest candidate orders, `tsconfig.json` `paths`/`baseUrl`/`extends`/`${configDir}`, `package.json` `exports`/`imports`/object `browser`, npm/pnpm/yarn workspaces, `import.meta.glob` dialect normalization, directory `new URL(..., import.meta.url)`, `__mocks__` (including root mocks on workspace mocks), and in-repo file symlinks, consolidating shared probes and config chains into `r:<path>` and `c:<dir>` hubs with canonical-JSON SHA-256 `g:glob:<digest>` glob keys.
 - **Lockfiles (`packages/core/src/lockfile`):** parses npm v2/v3, pnpm 9.0, yarn Berry (`__metadata` 6, 8, 9, 10), and classic yarn (`# yarn lockfile v1`) behind one `Lockfile` interface; unsupported formats (such as bun or npm v1) or multiple lockfile kinds report `unparseable` and escalate to `L3` when changed.
-- **CSR graph & SMAP v0 (`packages/core/src/graph`, `packages/core/src/smap`):** builds a canonical sorted CSR graph (`trommel-static-5`) and serializes it into the binary SMAP v0 format (`\x89SMAP\r\n\x1a` + `SNAP` layer + 7 static sections + SHA-256 trailer; [docs/smap-format.md](docs/smap-format.md)) that is byte-identical across OSes.
+- **CSR graph & SMAP v0 (`packages/core/src/graph`, `packages/core/src/smap`):** builds a canonical sorted CSR graph (`trommel-static-6`) and serializes it into the binary SMAP v0 format (`\x89SMAP\r\n\x1a` + `SNAP` layer + 7 static sections + SHA-256 trailer; [docs/smap-format.md](docs/smap-format.md)) that is byte-identical across OSes.
 - **CLI (`packages/cli`):** provides `graph`, `diff`, `plan --mode shadow --static`, and `explain`. `--mode safe` and `--mode budget` are refused with exit code `2` until test records (M2/M3) and durations (M7) exist, and every would-skip is labelled **unproven static reachability**.
 - **CI workflows & verification tools:**
   - [ci.yml](.github/workflows/ci.yml): zero-dependency check, ESLint, `tsc --noEmit`, unit/property tests (`1,349 passed` on Windows; `1,348 passed, 1 skipped` off Windows), and DCO sign-off enforcement on PRs.
@@ -156,7 +156,7 @@ flowchart TB
 
 | Milestone | Status | Built or remaining |
 |---|---|---|
-| **M1: Snapshots + static graph engine** | **In progress** | **Built:** `core/git`, TS/JS lexer (with value-`require`, call-form, and regex-state fixes), union resolver (`r:`/`c:` hubs, object `browser`, `${configDir}`, symlinks, glob dialect normalization, `g:glob:<digest>` keys), npm/pnpm/yarn lockfile readers, CSR graph (`trommel-static-5`) + `whyPath`, SMAP v0 codec, CLI (`graph`, `diff`, `plan`, `explain`), shadow CI skeleton, `tools/corpus` collector, `tools/golden` + CI.<br/>**Remaining:** 7 static-graph fixes in §8, T6 on the 6 golden repos, final review sign-off ([HANDOFF.md](HANDOFF.md) §8). |
+| **M1: Snapshots + static graph engine** | **In progress** | **Built:** `core/git`, TS/JS lexer (with value-`require`, call-form, and regex-state fixes), union resolver (`r:`/`c:` hubs, object `browser`, `${configDir}`, symlinks, glob dialect normalization, `g:glob:<digest>` keys), npm/pnpm/yarn lockfile readers, CSR graph (`trommel-static-6`) + `whyPath`, SMAP v0 codec, CLI (`graph`, `diff`, `plan`, `explain`), shadow CI skeleton, `tools/corpus` collector, `tools/golden` + CI.<br/>**Remaining:** 7 static-graph fixes in §8, T6 on the 6 golden repos, final review sign-off ([HANDOFF.md](HANDOFF.md) §8). |
 | **M2: Dynamic recording** | Not started (planned) | Vitest/Jest coverage + fs-hook plugins (empty stubs today), shard-independent merge, `trommel record`, overhead benchmark (T7). |
 | **M3: Safe selector + GitHub + Lite mode** | Not started (planned) | Union closure checks, `trommel run`/`gate`/`verify`, SMAP record layer, signed/unsigned proofs, Lite-mode cache trust, ≥10k-mutant seeded gate. |
 | **M4: Replay harness + kill gate (K1)** | Not started (planned) | Containerized historical replay (`tools/replay` stub) across ≥5 repos × ≥200 commits; K1 kill/pivot check (T1). |

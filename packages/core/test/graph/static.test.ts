@@ -151,8 +151,20 @@ describe('buildStaticMap', () => {
   it('maps a bare import to its lockfile location and packages to their dependencies', () => {
     expect(edgesFrom(map, 'f:src/a.ts')['p:npm:node_modules/lodash']).toBe(STATIC);
     expect(map.nodes['p:npm:node_modules/lodash']).toBe('sha512-L');
-    expect(edgesFrom(map, 'p:npm:node_modules/lodash')).toEqual({ 'p:npm:node_modules/dep': STATIC, 'p:npm:node_modules/gone': STATIC });
+    expect(edgesFrom(map, 'p:npm:node_modules/lodash')).toEqual({ 'p:npm:#lockfile': STATIC, 'p:npm:node_modules/dep': STATIC, 'p:npm:node_modules/gone': STATIC });
     expect(map.nodes['p:npm:node_modules/gone']).toBeNull();
+  });
+
+  it('maps the lockfile node, which every install location depends on and which reaches every one (DECISIONS 45)', () => {
+    const locations = Object.keys(map.nodes).filter((key) => key.startsWith('p:npm:node_modules/') && map.nodes[key] !== null);
+    expect(locations.length).toBeGreaterThan(1);
+    expect(Object.keys(edgesFrom(map, 'p:npm:#lockfile')).sort()).toEqual(locations.sort());
+    for (const location of locations) {
+      expect(edgesFrom(map, location)['p:npm:#lockfile'], location).toBe(STATIC);
+    }
+    // Its ⊥ nodes load nothing: no edge to them, and none from them.
+    expect(edgesFrom(map, 'p:npm:#lockfile')['p:npm:node_modules/gone']).toBeUndefined();
+    expect(map.edges['p:npm:node_modules/gone']).toBeUndefined();
   });
 
   it('makes each test depend on the global inputs, as DECLARED edges', () => {
@@ -1112,5 +1124,66 @@ describe('the JSX automatic runtime (DECISIONS 44)', () => {
   it('makes a file uncertain when the tsconfig that may name its source cannot be read', () => {
     const map = build(fakeRepo({ 'package-lock.json': lock('react'), 'tsconfig.json': '{', 'src/a.tsx': view('') }));
     expect(map.uncertain['u:src/a.tsx']).toContain('line 1: JSX automatic runtime: the import source depends on a tsconfig that cannot be read');
+  });
+});
+
+// HANDOFF §8 item 8, DECISIONS 47: a directory other than the root that holds a lockfile and is no
+// workspace member is a project of its own, installed there, so the root lockfile does not say what a
+// bare import below it loads.
+describe('nested project lockfiles', () => {
+  const NESTED: Record<string, string> = {
+    'package.json': '{"name":"root","workspaces":["packages/*"]}',
+    'package-lock.json': LOCK,
+    'packages/a/package.json': '{"name":"@acme/a"}',
+    'packages/a/package-lock.json': '{"lockfileVersion":3,"packages":{}}\n',
+    'packages/a/index.js': "import _ from 'lodash';\n",
+    'packages/a/fixtures/proj/yarn.lock': '# yarn lockfile v1\n',
+    'packages/a/fixtures/proj/x.js': "require('lodash');\nrequire('./y');\n",
+    'packages/a/fixtures/proj/y.js': '',
+    'dev-docs/package.json': '{"private":true}',
+    'dev-docs/yarn.lock': 'not a lockfile {{{\n',
+    'dev-docs/src/h.js':
+      "import React from 'react';\nimport _ from 'lodash';\nimport { a } from '@acme/a';\nimport fs from 'node:fs';\nimport path from 'path';\nimport { b } from './b.js';\nimport type { T } from 'types-only';\nimport x from '#internal';\n",
+    'dev-docs/src/b.js': 'export const b = 1;\n',
+    'dev-docs/site/pnpm-lock.yaml': "lockfileVersion: '9.0'\n",
+    'dev-docs/site/s.js': "import 'lodash';\n",
+    'src/main.ts': "import _ from 'lodash';\n",
+  };
+  const map = build(fakeRepo(NESTED));
+
+  it('makes a bare import below a non-member lockfile uncertain, and links that lockfile, whatever its format', () => {
+    expect(map.uncertain['u:dev-docs/src/h.js']).toEqual([
+      'line 1: react is not in package-lock.json',
+      'line 8: #internal is unresolved (not imported)',
+      'line 1: react: dev-docs has its own lockfile',
+      'line 2: lodash: dev-docs has its own lockfile',
+      'line 3: @acme/a: dev-docs has its own lockfile',
+      'line 8: #internal: dev-docs has its own lockfile',
+    ]);
+    expect(edgesFrom(map, 'f:dev-docs/src/h.js')['f:dev-docs/yarn.lock']).toBe(STATIC);
+    expect(map.nodes['f:dev-docs/yarn.lock']).toMatch(/^[0-9a-f]{40}$/);
+    // A relative import, a builtin and a type-only import load nothing from node_modules.
+    expect(map.uncertain['u:dev-docs/src/b.js']).toBeUndefined();
+  });
+
+  it('takes the deepest project, and a lockfile in a member subdirectory makes one', () => {
+    expect(map.uncertain['u:dev-docs/site/s.js']).toEqual(['line 1: lodash: dev-docs/site has its own lockfile']);
+    expect(edgesFrom(map, 'f:dev-docs/site/s.js')['f:dev-docs/site/pnpm-lock.yaml']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:dev-docs/site/s.js')['f:dev-docs/yarn.lock']).toBeUndefined();
+    expect(map.uncertain['u:packages/a/fixtures/proj/x.js']).toEqual(['line 1: lodash: packages/a/fixtures/proj has its own lockfile']);
+  });
+
+  it("ignores a member's own lockfile, which the root install does not read", () => {
+    expect(map.uncertain['u:packages/a/index.js']).toBeUndefined();
+    expect(edgesFrom(map, 'f:packages/a/index.js')['p:npm:node_modules/lodash']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:packages/a/index.js')['f:packages/a/package-lock.json']).toBeUndefined();
+    expect(map.uncertain['u:src/main.ts']).toBeUndefined();
+  });
+
+  it('changes nothing in a repository without one', () => {
+    const plain = Object.fromEntries(Object.entries(NESTED).filter(([path]) => !/\/(yarn\.lock|pnpm-lock\.yaml)$/.test(path)));
+    const flat = build(fakeRepo(plain));
+    expect(Object.keys(flat.uncertain)).toEqual(['u:dev-docs/src/h.js']);
+    expect(flat.uncertain['u:dev-docs/src/h.js']).toEqual(['line 1: react is not in package-lock.json', 'line 8: #internal is unresolved (not imported)']);
   });
 });

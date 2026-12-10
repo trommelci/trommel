@@ -23,6 +23,7 @@ import { jsxImportSources } from '../lex/pragma.ts';
 import { dialectOf, lexImportsFromBytes, type ImportRecord, type LexResult } from '../lex/ts.ts';
 import type { Lockfile, LockfileKind } from '../lockfile/lockfile.ts';
 import { lockfileFromModel, type ResolvedModel } from '../lockfile/model.ts';
+import { loadsFromNodeModules, nestedProjects, projectOf } from '../lockfile/nested.ts';
 import { detectLockfile, LOCKFILE_PATHS, npmLockfile, parseNpmLockfile, type Unparseable } from '../lockfile/npm.ts';
 import { parsePnpmLockfile } from '../lockfile/pnpm.ts';
 import { parseYarnBerryLockfile } from '../lockfile/yarn-berry.ts';
@@ -39,8 +40,10 @@ export const MAP_VERSION = 1;
  * `trommel-static-3` has resolution hubs, whose hashes a plan recomputes (DECISIONS 32).
  * `trommel-static-4` reads pnpm and yarn lockfiles, whose maps have new `p:` nodes (DECISIONS 37).
  * `trommel-static-5` keys `g:glob:` nodes by the SHA-256 of canonical JSON of their pattern lists (L2).
+ * `trommel-static-6` has a lockfile node that every entry and npm install location depends on, and
+ * every name node, for phantom dependencies (DECISIONS 45).
  */
-export const ENGINE = 'trommel-static-5';
+export const ENGINE = 'trommel-static-6';
 
 const MODULE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 /** `.d.ts`, `.d.mts`, `.d.cts` and arbitrary-extension declarations such as `.d.css.ts`. */
@@ -352,8 +355,8 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
   const files = vfs.files();
 
   // The lockfile's nodes and their edges, whatever its format (spec 2026-11-15-pnpm-yarn-lockfiles
-  // §8.2). Hashed nodes first, then the ⊥ nodes, so a missing dependency can never shadow an
-  // installed one.
+  // §8.2), the lockfile node and every name node included (DECISIONS 45). Hashed nodes first, then
+  // the ⊥ nodes, so a missing dependency can never shadow an installed one.
   if (lockfile.kind === 'parsed') {
     const { nodes } = lockfile.lockfile;
     for (const [key, hash] of nodes) {
@@ -407,6 +410,7 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
     }
     addJsxRuntime(b, resolver, path, bytes, lexed, lockfile);
   }
+  addNestedProjects(b, input, resolver, files);
 
   const globalKey = input.global !== undefined && input.global.length > 0 ? b.glob('g:inputs.global', matchGlobs(files, input.global), input.global) : null;
   if (globalKey !== null) {
@@ -457,6 +461,43 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
     tests,
     uncertain,
   };
+}
+
+/**
+ * Nested project lockfiles (DECISIONS 47): below a directory that holds its own lockfile and is no
+ * workspace member, a bare import loads from that project's install, which the map does not read. So
+ * each such import makes its file uncertain, and the file depends on the project's lockfiles, so a
+ * change to them reaches its tests. The edges the import got from the root lockfile stay: they
+ * cost nothing, and an uncertain file always runs. Only the files below a project are lexed again.
+ */
+function addNestedProjects(b: MapBuilder, input: StaticInput, resolver: Resolver, files: readonly string[]): void {
+  const projects = nestedProjects(files, resolver.workspaces().members);
+  if (projects.length === 0) {
+    return;
+  }
+  for (const path of files) {
+    const project = isLexed(path) ? projectOf(path, projects) : null;
+    if (project === null) {
+      continue;
+    }
+    let linked = false;
+    for (const record of lexImportsFromBytes(input.sources.get(path)!, dialectOf(path)).imports) {
+      const { specifier } = record;
+      if (record.typeOnly === true || specifier === null || record.kind === 'url' || record.kind === 'glob' || !loadsFromNodeModules(specifier)) {
+        continue;
+      }
+      if (resolver.resolve({ from: path, specifier, kind: record.kind, patterns: null }).kind === 'builtin') {
+        continue;
+      }
+      b.uncertain(path, `line ${record.line}: ${specifier}: ${project.dir} has its own lockfile`);
+      if (!linked) {
+        linked = true;
+        for (const lock of project.lockfiles) {
+          b.edge(`f:${path}`, b.file(lock), STATIC);
+        }
+      }
+    }
+  }
 }
 
 function addResolution(b: MapBuilder, from: string, path: string, record: ImportRecord, resolution: Resolution, lockfile: LockfileState): void {

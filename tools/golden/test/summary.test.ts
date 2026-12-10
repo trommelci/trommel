@@ -127,6 +127,9 @@ describe('causeClass', () => {
     ['line 2: JSX automatic runtime: react is not in pnpm-lock.yaml', 'JSX automatic runtime: <name> is not in pnpm-lock.yaml'],
     ['line 1: JSX automatic runtime: ./jsx/jsx-runtime is unresolved (not found)', 'JSX automatic runtime: <name> is unresolved (not found)'],
     ['line 1: JSX automatic runtime: the import source depends on a tsconfig that cannot be read', 'JSX automatic runtime: the import source depends on a tsconfig that cannot be read'],
+    // A bare import below a nested project's lockfile (DECISIONS 47): one class per project.
+    ['line 2: lodash: dev-docs has its own lockfile', '<name>: dev-docs has its own lockfile'],
+    ['line 1: a: b: scripts/release has its own lockfile', '<name>: scripts/release has its own lockfile'],
   ])('%s', (reason, expected) => {
     expect(causeClass(reason)).toBe(expected);
   });
