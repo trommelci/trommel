@@ -977,7 +977,9 @@ describe('cross-lane integrations (A1 + A4 + A5 + A6 + A7)', () => {
           "export const mods = import.meta.glob('./[!a-c].ts', { base: '/SRC/Plugins', caseSensitive: false, eager: true });\n",
       }),
     );
-    expect(map.uncertain).toEqual({});
+    // `D.TS` is not lexed (extensions are matched case-sensitively), so the glob that loads it makes it
+    // uncertain (DECISIONS 48).
+    expect(map.uncertain).toEqual({ 'u:packages/app/src/Plugins/D.TS': ['a .TS file that is imported is not lexed, so its own imports are unknown'] });
     expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/D.TS']).toBe(STATIC);
     expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/e.ts']).toBe(STATIC);
     expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/A.TS']).toBeUndefined();
@@ -1550,5 +1552,245 @@ describe('a file: or link: dependency outside the workspace (M6, probe 5)', () =
     const map = build(fakeRepo({ ...PNPM_ROOT, 'pnpm-lock.yaml': pnpmLock('link:../../vendor/foo'), ...rest, ...app('link:../../vendor/foo') }));
     expect(map.uncertain['u:packages/app/src/x.ts']).toEqual(['line 1: foo is unresolved (not found)']);
     expect(edgesFrom(map, 'f:packages/app/src/x.ts')['p:npm:packages/app/node_modules/foo']).toBe(STATIC);
+  });
+});
+
+describe('files that an import loads and the engine does not lex (DECISIONS 48)', () => {
+  const unknown = (what: string) => `a ${what} that is imported is not lexed, so its own imports are unknown`;
+
+  it.each(['vue', 'svelte', 'astro', 'mdx', 'md', 'html'])('gives a loaded .%s file a u: node of its own, which every importer reaches', (ext) => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/main.ts': `import App from './App.${ext}';\n`,
+      [`src/App.${ext}`]: "<script>import x from './x';</script>\n",
+      'src/x.ts': '',
+      'test/a.test.ts': "import '../src/main';\n",
+    });
+    const map = build(repo);
+    expect(map.uncertain[`u:src/App.${ext}`]).toEqual([unknown(`.${ext} file`)]);
+    expect(edgesFrom(map, `f:src/App.${ext}`)[`u:src/App.${ext}`]).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/main.ts')[`f:src/App.${ext}`]).toBe(STATIC);
+    expect(map.uncertain['u:src/main.ts']).toBeUndefined();
+  });
+
+  it('makes a file with no extension uncertain when require loads it, since Node runs it as CommonJS', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'scripts/run.cjs': "require('../.yarn/sdks/typescript/bin/tsc');\n",
+      '.yarn/sdks/typescript/bin/tsc': "#!/usr/bin/env node\nrequire('../lib/tsc.js');\n",
+      '.yarn/sdks/typescript/bin/tsserver': "#!/usr/bin/env node\nrequire('../lib/tsserver.js');\n",
+      '.yarn/sdks/typescript/lib/tsc.js': '',
+    });
+    const map = build(repo);
+    expect(map.uncertain['u:.yarn/sdks/typescript/bin/tsc']).toEqual([unknown('file with no extension')]);
+    // Nothing loads tsserver, so nothing can reach what it would import.
+    expect(map.uncertain['u:.yarn/sdks/typescript/bin/tsserver']).toBeUndefined();
+  });
+
+  it('makes a .vue file uncertain whether a glob, a dynamic import or a mock loads it', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/glob.ts': "export const pages = import.meta.glob('./pages/*.vue');\n",
+      'src/pages/A.vue': '',
+      'src/lazy.ts': "export const B = () => import('./B.vue');\n",
+      'src/B.vue': '',
+      'test/c.test.ts': "vi.mock('../src/C.vue');\n",
+      'src/C.vue': '',
+    });
+    const map = build(repo);
+    expect(Object.keys(map.uncertain).sort()).toEqual(['u:src/B.vue', 'u:src/C.vue', 'u:src/pages/A.vue']);
+  });
+
+  it('gives a loaded data file or declaration no uncertainty', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/a.ts': ["import './x.json';", "import './logo.png';", "import './font.woff2';", "import './icon.svg';", "import './y.yaml';", "import './notes.txt';", "require('./addon.node');", "import './types.d';"].join('\n'),
+      'src/x.json': '{}',
+      'src/logo.png': 'png',
+      'src/font.woff2': 'woff2',
+      'src/icon.svg': '<svg/>',
+      'src/y.yaml': 'a: 1',
+      'src/notes.txt': 'notes',
+      'src/addon.node': 'elf',
+      'src/types.d.ts': "import './never';\n",
+    });
+    const map = build(repo);
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:src/a.ts')['f:src/logo.png']).toBe(STATIC);
+  });
+
+  it('leaves a file that only a URL names, or that nothing imports, as it is', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/a.ts': "const u = new URL('./App.vue', import.meta.url);\n",
+      'src/App.vue': '',
+      'src/Other.vue': '',
+    });
+    const map = build(repo);
+    expect(edgesFrom(map, 'f:src/a.ts')['f:src/App.vue']).toBe(STATIC);
+    expect(map.uncertain).toEqual({});
+  });
+
+  it("follows a loaded stylesheet's @use, @import, composes and url(), to every candidate a preprocessor may pick", () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/a.ts': "import './a.scss';\n",
+      'src/a.scss': [
+        '@use "sass:math";',
+        '@use "./vars" as *;',
+        '@import "theme";',
+        '.x { background: url(./img/x.png); }',
+        '.y { background: url("data:image/png;base64,AAAA"); }',
+        ".z { background: url('/public/z.png'); }",
+      ].join('\n'),
+      'src/_vars.scss': '$a: 1;\n',
+      'src/theme.css': '@import url("./base.css") screen;\n.t { composes: u from "./u.module.css"; }\n',
+      'src/base.css': '',
+      'src/u.module.css': '.u {}\n',
+      'src/img/x.png': 'png',
+      'test/a.test.ts': "import '../src/a';\n",
+    });
+    const map = build(repo);
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:src/a.scss')).toMatchObject({
+      'f:src/_vars.scss': STATIC,
+      'f:src/theme.css': STATIC,
+      'f:src/img/x.png': STATIC,
+      // A candidate that is not there is a ⊥ node: if it appears, Sass picks it.
+      'f:src/vars.scss': STATIC,
+      'f:src/vars/_index.scss': STATIC,
+    });
+    expect(map.nodes['f:src/vars.scss']).toBeNull();
+    expect(edgesFrom(map, 'f:src/theme.css')).toMatchObject({ 'f:src/base.css': STATIC, 'f:src/u.module.css': STATIC });
+    expect(map.nodes['f:src/u.module.css']).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  it('makes a stylesheet uncertain where it cannot read what it loads', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/a.ts': "import './a.scss';\n",
+      'src/a.scss': ['@import $x;', '@use "./missing";', '.z { background: url(#{$b}.png); }', '@import url(https://fonts.example/css);', '@import "/root.css";', '/* open'].join('\n'),
+    });
+    const map = build(repo);
+    expect(map.uncertain['u:src/a.scss']).toEqual([
+      'line 6: stylesheet unterminated-comment',
+      'line 1: a stylesheet @import with a non-literal specifier',
+      'line 2: ./missing is unresolved (not found)',
+      'line 3: a stylesheet url() with a non-literal specifier',
+      'line 4: https://fonts.example/css is unresolved (not a repository path)',
+      'line 5: /root.css is unresolved (root-relative)',
+    ]);
+  });
+
+  it('resolves a bare stylesheet import through the lockfile when no relative candidate is there', () => {
+    const lock = JSON.stringify({
+      lockfileVersion: 3,
+      packages: { '': { name: 'app' }, 'node_modules/normalize.css': { version: '8.0.1', integrity: 'sha512-N' } },
+    });
+    const repo = fakeRepo({
+      'package-lock.json': lock,
+      'src/a.ts': "import './a.css';\n",
+      'src/a.css': '@import "normalize.css";\n@import "~normalize.css/opinionated.css";\n',
+    });
+    const map = build(repo);
+    expect(map.uncertain).toEqual({});
+    expect(edgesFrom(map, 'f:src/a.css')['p:npm:node_modules/normalize.css']).toBe(STATIC);
+    expect(edgesFrom(map, 'f:src/a.css')['f:src/normalize.css']).toBe(STATIC);
+  });
+
+  it('refuses to build without the bytes of a stylesheet that an import loads', () => {
+    const repo = fakeRepo({ 'src/a.ts': "import './a.css';\n", 'src/a.css': '' });
+    expect(() => build({ ...repo, sources: new Map([...repo.sources].filter(([path]) => path !== 'src/a.css')) })).toThrow(/src\/a\.css/);
+  });
+});
+
+describe('runner aliases that trommel.config.json declares (DECISIONS 49)', () => {
+  const reaches = (map: TrommelMap, from: string, to: string): boolean => {
+    const seen = new Set([from]);
+    const queue = [from];
+    for (const node of queue) {
+      for (const next of Object.keys(map.edges[node] ?? {})) {
+        if (!seen.has(next)) {
+          seen.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    return seen.has(to);
+  };
+  // vuejs/core's finding 1: `vue` is a workspace package whose `main` is not its source, and Vitest's
+  // alias sends it to `packages/vue/src/index.ts`. No tsconfig `paths` says so.
+  const VUE: Record<string, string> = {
+    'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+    'packages/vue/package.json': '{"name":"vue","main":"index.js"}',
+    'packages/vue/index.js': "module.exports = require('./dist/vue.cjs.js');\n",
+    'packages/vue/src/index.ts': 'export const h = 1;\n',
+    'packages/vue/server-renderer/index.js': '',
+    'packages/server-renderer/src/index.ts': 'export const r = 1;\n',
+    'debug/main.ts': "import { h } from 'vue';\n",
+    'debug/proxy.ts': "export * from 'vue/server-renderer';\n",
+  };
+  const VUE_ALIASES = [
+    { find: 'vue', replacement: './packages/vue/src/index.ts' },
+    { find: 'vue/server-renderer', replacement: './packages/server-renderer/src/index.ts' },
+  ];
+
+  it('without aliases, the workspace name lands on another file than the alias (the gap)', () => {
+    const map = build(fakeRepo(VUE));
+    expect(reaches(map, 'f:debug/main.ts', 'f:packages/vue/index.js')).toBe(true);
+    expect(reaches(map, 'f:debug/main.ts', 'f:packages/vue/src/index.ts')).toBe(false);
+  });
+
+  it("adds the alias's file on top of the static resolution", () => {
+    const map = build(fakeRepo(VUE), { aliases: VUE_ALIASES });
+    expect(reaches(map, 'f:debug/main.ts', 'f:packages/vue/src/index.ts')).toBe(true);
+    expect(reaches(map, 'f:debug/main.ts', 'f:packages/vue/index.js')).toBe(true);
+    expect(map.uncertain['u:debug/main.ts']).toBeUndefined();
+  });
+
+  it('applies every alias that matches, so a prefix that names no file makes the importer uncertain', () => {
+    const map = build(fakeRepo(VUE), { aliases: VUE_ALIASES });
+    expect(reaches(map, 'f:debug/proxy.ts', 'f:packages/server-renderer/src/index.ts')).toBe(true);
+    expect(map.uncertain['u:debug/proxy.ts']).toEqual(['line 1: ../packages/vue/src/index.ts/server-renderer is unresolved (not found)']);
+  });
+
+  it('takes a bare replacement as a specifier, and a regex with its groups', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'packages/lib/package.json': '{"name":"@acme/lib","main":"src/index.ts"}',
+        'packages/lib/src/index.ts': 'export const l = 1;\n',
+        'src/util/a.ts': 'export const a = 1;\n',
+        'src/b.ts': "import 'lib';\nimport '@/util/a';\n",
+      }),
+      { aliases: [{ find: 'lib', replacement: '@acme/lib' }, { find: '^@/(.*)$', replacement: './src/$1', regex: true }] },
+    );
+    expect(reaches(map, 'f:src/b.ts', 'f:packages/lib/src/index.ts')).toBe(true);
+    expect(reaches(map, 'f:src/b.ts', 'f:src/util/a.ts')).toBe(true);
+  });
+
+  it('makes a path that leaves the repository through a regex group uncertain', () => {
+    const map = build(fakeRepo({ 'src/b.ts': "import '@/../../x';\n" }), { aliases: [{ find: '^@/(.*)$', replacement: './$1', regex: true }] });
+    expect(map.uncertain['u:src/b.ts']).toContain('line 1: @/../../x, through the alias ^@/(.*)$, names no path in the repository');
+  });
+
+  it('rewrites an aliased glob pattern, and a glob that needs an alias no config declares is uncertain', () => {
+    const files = {
+      'src/plugins/a.ts': 'export const a = 1;\n',
+      'src/plugins/b.ts': 'export const b = 1;\n',
+      'app/main.ts': "const all = import.meta.glob(['@/plugins/*.ts', '!@/plugins/b.ts']);\n",
+    };
+    const aliased = build(fakeRepo(files), { aliases: [{ find: '@', replacement: './src' }] });
+    expect(reaches(aliased, 'f:app/main.ts', 'f:src/plugins/a.ts')).toBe(true);
+    expect(reaches(aliased, 'f:app/main.ts', 'f:src/plugins/b.ts')).toBe(false);
+    expect(aliased.uncertain['u:app/main.ts']).toBeUndefined();
+    const bare = build(fakeRepo(files));
+    expect(bare.uncertain['u:app/main.ts']).toEqual(['line 1: the glob pattern @/plugins/*.ts needs an alias that trommel.config.json does not declare']);
+  });
+
+  it('leaves a URL, a relative import and an unmatched name alone', () => {
+    const map = build(fakeRepo({ 'src/a.ts': "import './vue';\nimport 'vuex';\nconst u = new URL('vue', import.meta.url);\n", 'src/vue.ts': '' }), { aliases: VUE_ALIASES });
+    expect(Object.keys(map.nodes).filter((key) => key.includes('packages/'))).toEqual([]);
+    expect(JSON.stringify(map.uncertain)).not.toContain('packages/');
   });
 });

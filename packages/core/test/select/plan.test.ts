@@ -934,3 +934,58 @@ describe('a file: or link: dependency outside the workspace (M6, probe 5)', () =
     expect(selection.wouldSkip).toEqual(['packages/lib/lib.test.ts']);
   });
 });
+
+describe('files that an import loads and the engine does not lex (DECISIONS 48)', () => {
+  const STYLED: Files = {
+    'package.json': '{"name":"app"}',
+    'package-lock.json': LOCK('sha512-1'),
+    'src/a.ts': "import './a.scss';\n",
+    'src/a.scss': '@use "./vars";\n',
+    'src/_vars.scss': '$a: 1;\n',
+    'test/a.test.ts': "import '../src/a';\n",
+    'test/plain.test.ts': '',
+  };
+
+  it('selects the test, with no escalation, when a partial that its stylesheet uses is edited', () => {
+    const selection = plan(STYLED, { ...STYLED, 'src/_vars.scss': '$a: 2;\n' });
+    expect(selection.escalations).toEqual([]);
+    expect(selected(selection)).toEqual(['test/a.test.ts']);
+    expect(selection.affected[0]!.path).toEqual(['f:test/a.test.ts', 'r:src/a', 'f:src/a.ts', 'f:src/a.scss', 'f:src/_vars.scss']);
+  });
+
+  it('selects it, with no escalation, when a candidate that Sass would pick first appears', () => {
+    const selection = plan(STYLED, { ...STYLED, 'src/vars.scss': '$a: 3;\n' });
+    expect(selection.escalations).toEqual([]);
+    expect(selected(selection)).toEqual(['test/a.test.ts']);
+  });
+
+  it('always runs a test that loads a .vue file', () => {
+    const base: Files = { ...BASE, 'src/v.ts': "import './App.vue';\n", 'src/App.vue': '<template/>\n', 'test/v.test.ts': "import '../src/v';\n" };
+    const selection = plan(base, base);
+    expect(selected(selection)).toEqual(['test/v.test.ts']);
+    expect(selection.affected[0]!.path.at(-1)).toBe('u:src/App.vue');
+  });
+});
+
+describe('runner aliases that trommel.config.json declares (DECISIONS 49)', () => {
+  const VUE: Files = {
+    'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+    'packages/vue/package.json': '{"name":"vue","main":"index.js"}',
+    'packages/vue/index.js': 'module.exports = {};\n',
+    'packages/vue/src/index.ts': 'export const h = 1;\n',
+    'test/h.test.ts': "import { h } from 'vue';\n",
+  };
+  const edited: Files = { ...VUE, 'packages/vue/src/index.ts': 'export const h = 2;\n' };
+
+  it('reaches the file an alias names, so an edit to it affects the test', () => {
+    const aliases = [{ find: 'vue', replacement: './packages/vue/src/index.ts' }];
+    const aliased = plan(VUE, edited, {}, { aliases });
+    expect(selected(aliased)).toEqual(['test/h.test.ts']);
+    expect(aliased.affected.map((a) => [a.test, a.path.at(-1)])).toEqual([['test/h.test.ts', 'f:packages/vue/src/index.ts']]);
+    expect(aliased.escalations).toEqual([]);
+    // Without the alias no test reaches the file: only the backstop for an unreached file runs the test.
+    const bare = plan(VUE, edited);
+    expect(bare.affected).toEqual([]);
+    expect(bare.escalations).not.toEqual([]);
+  });
+});
