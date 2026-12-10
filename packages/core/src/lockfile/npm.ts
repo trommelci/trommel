@@ -147,7 +147,20 @@ export function npmLockfile(parsed: NpmLockfile, path: string): Lockfile {
       const location = parsed.locate(name, dir);
       return location === null ? null : NPM + location;
     },
+    links: () => npmLinks(parsed),
   };
+}
+
+/** Each link entry's `resolved` directory, by the name under its `node_modules/` (M6, probe 5). */
+function npmLinks(parsed: NpmLockfile): ReadonlyMap<string, readonly string[]> {
+  const links = new Map<string, string[]>();
+  for (const [location, pkg] of parsed.packages) {
+    if (pkg.link !== undefined) {
+      const name = location.slice(location.lastIndexOf('node_modules/') + 'node_modules/'.length);
+      links.set(name, [...(links.get(name) ?? []), pkg.link]);
+    }
+  }
+  return links;
 }
 
 const LOCKFILES: readonly (readonly [string, Unparseable['format']])[] = [

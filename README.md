@@ -98,7 +98,7 @@ The following components do **not** exist yet — they are placeholders or desig
 - **Empty workspace stubs:** [`packages/vitest`](packages/vitest/README.md), [`packages/jest`](packages/jest/README.md), [`tools/toyrepo`](tools/toyrepo/README.md), and [`tools/replay`](tools/replay/README.md) currently contain `export {};`.
 - **Unbuilt CLI commands:** `init`, `record`, `run`, `gate`, `upload`, `verify`, and `doctor` are planned for M2–M6 and do not exist in `packages/cli`.
 - **Unbuilt backend & integrations (M5–M10):** there is no HTTP/WebSocket server, Postgres 18 schema/queue/RLS, blob store, GitHub App, OIDC trust-lane verification, SPRT flake quarantine, CUSUM duration detector, LPT/knapsack budget mode, pytest support, or React UI.
-- **Open M1 work:** 7 remaining static-graph fixes across [HANDOFF.md §8](HANDOFF.md#8-after-day-10-the-rest-of-m1) (`require`-as-value and collision-free `g:glob:<digest>` keys are fixed alongside five lexer/resolver/glob triage fixes; the remaining items include the one `open` check disagreement on `prettier/prettier`), T6 measurement on the 6 golden repositories, and final review sign-offs remain before M1 closes ([HANDOFF.md](HANDOFF.md) §8).
+- **Open M1 work:** 5 remaining static-graph fixes across [HANDOFF.md §8](HANDOFF.md#8-after-day-10-the-rest-of-m1) (`require`-as-value and collision-free `g:glob:<digest>` keys are fixed alongside five lexer/resolver/glob triage fixes, and so are `file:` links and a workspace package shadowed by an installed copy, whose fix closed the one `open` check disagreement on `prettier/prettier`), T6 measurement on the 6 golden repositories, and final review sign-offs remain before M1 closes ([HANDOFF.md](HANDOFF.md) §8).
 
 ```mermaid
 flowchart LR

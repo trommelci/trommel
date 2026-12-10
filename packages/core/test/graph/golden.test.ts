@@ -17,7 +17,7 @@ import { goldenMap } from './golden-fixture.ts';
 
 const GOLDEN = {
   engine: 'trommel-static-6',
-  sha256: 'd18092d63b0f5dd47e13ec3ac55620b37e5f2fc3237718df43906a2b79ec8a65',
+  sha256: '1ad4d8686d81b58b7cd0cbf8939746890f0a40e270631dc75171e970f0fc45b3',
 } as const;
 
 const map = goldenMap;
