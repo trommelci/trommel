@@ -1,12 +1,16 @@
 # honojs/hono: review (first pass)
 
 - **Pin:** commit `75ff8e3ea18485589816881c6278bc9783e56602`, tree `8b92624c4bf568f56ebf8b4532458432b40f7e6b`. The golden commit `4576c6860b096c2f2c79657f64bef98aa467b9f3` (tree `3470e395d0f048073645b100ebc5c0d262869239`) adds only `trommel.config.json`.
-- **Engine:** `trommel-static-4`.
-- **The map:** 586 files, 458 lexed, 147 tests, 2,161 nodes, 4,978 edges (4,817 static, 161 declared), 72 uncertain files, 24 tests that reach one.
-- **The check:** 386 files, 0 unparsed, 795 sites, 3,151 resolutions, 0 disagreements. `accepted.json` is empty.
+- **Engine:** `trommel-static-6`.
+- **The map:** 586 files, 458 lexed, 147 tests, 3,047 nodes, 8,189 edges (8,028 static, 161 declared), 84 uncertain files, 28 tests that reach one.
+- **The check:** 374 files, 0 unparsed, 770 sites, 3,063 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-11-24. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:** Runner aliases now lists all seven Deno import maps, not six, and Known-gap patterns says which 21 files the JSX count covers. An outside review of the six first passes found the second error; the first turned up while it was checked at the pin. Each claim that something is absent now names the command that found nothing. This review was written before that rule bound the six; every claim held when re-run.
 - **Corrected on 2026-12-07:** Finding 1 is fixed (DECISIONS 44). The map now has 2,177 nodes, 5,100 edges (4,939 static), 84 uncertain files and 28 tests that reach one; the check compares 374 files, 770 sites and 3,063 resolutions. Finding 1 says where the 12 new uncertain files come from. The first-pass numbers above and below are left as they were.
+- **Corrected on 2026-12-07:** the lockfile node of DECISIONS 45 moved the engine to `trommel-static-6`. `summary.json` now has 3,031 nodes (2,002 `p:`), 7,999 edges (7,838 static) and a SMAP file of 165,615 bytes; apart from the map's hashes and the sample, nothing else in it moved. 5 of the 100 sampled edges are new, each right by construction: 2 from the lockfile node to a name node, 3 from a name node, now in the map, to an entry of that name. The sample numbers below are those of the `trommel-static-5` summary, at `e0afef9`.
+- **Corrected on 2026-12-10:** nested project lockfiles (DECISIONS 47): the 22 files below `benchmarks/jsx`, `benchmarks/query-param` and `benchmarks/routers`, each a project with its own lockfile and already uncertain, gain the reason `<name>: <dir> has its own lockfile`, and an edge to that lockfile. Nothing else in `summary.json` moved.
+- **Corrected on 2026-12-07:** Finding 2 is fixed (DECISIONS 46, engine `trommel-static-6`): every bare import of `hono` also has the edge of the lockfile's lookup. The 34 importers in `adapters/*` gain an edge to their own link lookup, and the root's scope gains one to the name node `p:pnpm:hono@*`, which depends on `hono@4.13.9`. The engine and map counts in this header are still the first pass's: with the fix the map has 2,162 nodes and 5,014 edges (4,853 static).
+- **Corrected on 2026-12-11:** DECISIONS 45 to 50 merged together on `fix/handoff8-combined`, onto `main` at `0b64b83` (which has DECISIONS 44), in merge commits `3708c16`, `52ffb52` and `bd5756f`, with `756c64e` for the imports the engine adds below a nested project. The engine is `trommel-static-6`, one bump for all of them, and the header lines above follow this `summary.json`. Against `main`: static edges 4,939 → 8,028, `p:` nodes 1,132 → 2,002, uncertain files 84 → 84; the tests that reach an uncertain file stay 28. The numbers in the corrections above are each fix's own, on its own branch.
 - **How:** every source was read at the pin with `git -C .trommel/golden/honojs__hono show 75ff8e3:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config
@@ -228,7 +232,7 @@ The five counts of spec §6, from `summary.json`'s `patterns`:
 | `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: no `package.json` has a `file:` dependency (`git grep -n '"file:' 75ff8e3 -- '*package.json'` finds nothing). |
 | `createRequireSites` | 2 | `build/declaration-emit.test.ts:9` and `build/jsx-types.test.ts:6`, both `createRequire(import.meta.url).resolve('typescript/bin/tsc')`. Since DECISIONS 41 each is a `require-resolve` record, and both tests have an edge to `p:npm:node_modules/typescript` (locked at `typescript@6.0.3`). The coarse rule makes neither uncertain: each names `createRequire` only in its import and in that chained call. Finding 3. |
 | `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: hono has no `import.meta.glob` (`git grep -n 'import\.meta\.glob' 75ff8e3` finds nothing). |
-| `shadowedWorkspaces` | 1 | `hono`: the root package and a workspace member, also installed as `hono@4.13.9`. No import on this pin goes through that copy. Finding 2. |
+| `shadowedWorkspaces` | 1 | `hono`: the root package and a workspace member, also installed as `hono@4.13.9`. No import on this pin goes through that copy. Finding 2, fixed by DECISIONS 46. |
 
 Two more gaps on M1's fix list:
 - **`require` as a value** (`const r = require; r('./x')`, `foo(require)`), which gives no record and no uncertainty: **none on this pin.** `git grep -n -w require 75ff8e3` over every `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs` file gives 20 lines, none in a declaration file. Each is a call (`adapters/aws-lambda/test/mock.ts:15`, `require('stream')`), a method call (`src/jsx/context.ts:53`, `mainModule?.require?.('node:async_hooks')`, a builtin), a type or an object key (`src/jsx/context.ts:43`, `src/jsx/context-isolation.test.ts:146`, `vite.config.ts:168`), a comment or a string.
@@ -288,7 +292,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
   - So it can skip no hono test today. The oracle links every member repository-wide, so it could not show such a case as a disagreement anyway.
 - **Why unsafe in general:** a workspace name wins even where a nearer installed copy shadows it for the importer (HANDOFF §11). That is a wrong target.
 - **The planned fix:** §8.1, "A workspace package shadowed by a nearer installed copy".
-- **Status:** `open`.
+- **Status:** `fixed in 0ac8ac4` (DECISIONS 46, corrected 2026-12-07). Each bare import of `hono` keeps its edges to the root's files and also has the edge of `locate`'s answer, so a copy nearer than the link would be in the map.
 
 ### 3. `createRequire` not bound to `require` (M6, probe 7)
 

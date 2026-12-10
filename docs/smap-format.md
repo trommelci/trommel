@@ -56,7 +56,7 @@ header
   format    u16       0
   hash      u8        1 = sha1, 2 = sha256
   reserved  u8        0
-  engine    str       the static engine id, such as "trommel-static-5"
+  engine    str       the static engine id, such as "trommel-static-6"
   count     u16       number of sections
 section table, 16 bytes per section
   tag       4 bytes   ASCII, each A-Z or 0-9
@@ -181,7 +181,7 @@ A value that is 64 lowercase hex digits is always form 1. Form 2 is for package 
 - for an npm install location, an integrity string, a version and a URL, or `link:<dir>` for a workspace link;
 - for a pnpm or yarn lookup location, the id of the entry it resolves to, `link:<dir>` for a workspace package, or `<name>@*` when the lockfile does not resolve the reference.
 
-The hashes of pnpm and yarn entries, name nodes and pnpm's own document are SHA-256, form 1. A name node with no entries, no declarations and no dependents is ⊥, form 0. That happens to the name node of a Berry peer that no entry has as its name, no workspace package declares and no entry depends on.
+The hashes of pnpm and yarn entries, name nodes, pnpm's own document and the lockfile node of every format are SHA-256, form 1. The lockfile node's is the SHA-256 of the canonical JSON of its sorted edge keys. A name node with no entries, no declarations and no dependents is ⊥, form 0. That happens to the name node of a Berry peer that no entry has as its name, no workspace package declares and no entry depends on.
 
 ### 4.5 `GLOB`
 
@@ -247,7 +247,7 @@ Each failure makes the file invalid.
 The map, as the canonical JSON model has it:
 
 ```
-objectFormat  sha1          engine   trommel-static-5
+objectFormat  sha1          engine   trommel-static-6
 rootTree      aa × 20       config   none        undecodable  0
 lockfile      npm, package-lock.json
 snapshot      100644  11 × 20  a.test.ts
@@ -264,7 +264,7 @@ tests         a.test.ts
 uncertain     u:a.ts: "line 1: lexer E"
 ```
 
-The file is 460 bytes. Its SHA-256 is `3373998fda8b7fa4f5dd2c8dfc5fa864cf63e9ce053ee65b2b1fc8e9d75ec4d4`.
+The file is 460 bytes. Its SHA-256 is `e44284827c8174860476d2152fdeeb26f222746e1aad106afec6fa368d2e4931`.
 
 ```
 offset  bytes                                              meaning
@@ -274,7 +274,7 @@ header
      8  00 00                                              format 0
     10  01                                                 sha1
     11  00                                                 reserved
-    12  10 "trommel-static-5"                              engine: 16 bytes of text
+    12  10 "trommel-static-6"                              engine: 16 bytes of text
     29  08 00                                              8 sections
 
 section table            tag     layer flags version  offset       length
@@ -334,27 +334,27 @@ UNCT
    411  01  0f "line 1: lexer E"                           node 5: 1 cause, 15 bytes
 
 trailer
-   428  5c 10 35 28 d8 1b 71 54 58 1a 36 ad f5 3d 30 61
-        c2 8d a8 a5 ae 7c 9a 53 84 a8 13 f6 07 c0 5e 25    SHA-256 of bytes 0 to 427
+   428  09 32 9d e3 31 21 68 e5 44 d6 2d f1 13 bd ca 7e
+        57 07 f9 1d 81 89 2e 30 ae b9 f3 3f 0a 13 96 04    SHA-256 of bytes 0 to 427
 ```
 
-Its layer addresses are `38f18a7d6a2595be651d1daf28fea5272f2bf23028500a371f5d8132b7c33672` (snapshot) and `53ec635a3705a63f10ab8c00fa8d39d8faea93e9ca23fa882db9b949d91d0066` (static).
+Its layer addresses are `38f18a7d6a2595be651d1daf28fea5272f2bf23028500a371f5d8132b7c33672` (snapshot) and `66a19e1eb16598521e2fdf4815cf99a15074c0e589f69ec3787811be8c6e4e66` (static).
 
 `packages/core/test/smap/smap.test.ts` holds these bytes as hex, field by field, and compares the encoder's output with them.
 
 ### 6.2 Vector 2: the golden repository
 
-The repository of `packages/core/test/graph/golden-fixture.ts`: 68 nodes of every kind, files of modes `100644`, `100755` and `120000`, and two file names that sort differently by code unit and by code point, one of them above U+FFFF. The file is committed as `packages/core/test/fixtures/smap/golden.smap`.
+The repository of `packages/core/test/graph/golden-fixture.ts`: 69 nodes of every kind, files of modes `100644`, `100755` and `120000`, and two file names that sort differently by code unit and by code point, one of them above U+FFFF. The file is committed as `packages/core/test/fixtures/smap/golden.smap`.
 
 | | |
 |---|---|
-| Length | 3,886 bytes. The canonical JSON of the same map is 10,868 |
-| SHA-256 of the file | `eb55520449cf09edf56ff53126548348d54aed9c5b962564d136919f1cd7a40f` |
+| Length | 3,945 bytes. The canonical JSON of the same map is 11,198 |
+| SHA-256 of the file | `720f2d554faf79a395110cbc827ab2a06516732815952f7cb7f32c3e7faa1e66` |
 | Snapshot layer | `363d585752cce5e318523488e4434ae399c9cbdee216a39349b6e78e89e8f9e8` |
-| Static layer | `4c31a326da5185b9a7475dd170474a7d1bac385882d1db3c8db0c7d75d007417` |
-| SHA-256 of the map as canonical JSON | `5fc1dc2cd44d57d0c437106b49336a18dd01c61efbd96356e3f75ac42fe666ba` |
+| Static layer | `61bd33f168a6b85a40b6163317e069dcf503a23f38f3c47612e18f1194e99a01` |
+| SHA-256 of the map as canonical JSON | `1ad4d8686d81b58b7cd0cbf8939746890f0a40e270631dc75171e970f0fc45b3` |
 
-Its sections are `SNAP` 1,276 bytes, `META` 60, `KEYS` 869, `EDGE` 257, `HASH` 999, `GLOB` 95, `TEST` 5 and `UNCT` 134.
+Its sections are `SNAP` 1,276 bytes, `META` 60, `KEYS` 880, `EDGE` 272, `HASH` 1,032, `GLOB` 95, `TEST` 5 and `UNCT` 134.
 
 ### 6.3 Vector 3: a SHA-256 repository
 
@@ -363,9 +363,9 @@ Five files with 32-byte object ids, built in `packages/core/test/smap/golden.tes
 | | |
 |---|---|
 | Length | 1,045 bytes |
-| SHA-256 of the file | `8244b9ed62890979950829c21bda492d0f3fa88d8203612d57a79b1c1e9ab1d1` |
+| SHA-256 of the file | `46237632047e1dc8bb0596cbc5f4ee549ac09a0795f4e8e895c8127e3d46df02` |
 | Snapshot layer | `4e9391e83c4e4ba4d151a800b46f43cc6989320fa83444abbff0ac3ea1219c34` |
-| Static layer | `b1e120a55f2542ea7fb224a9e5dc57e0c134df3455de7350de21764888b166de` |
+| Static layer | `3df708bf70e2586b613250d6c5a5f68804f8682e4638cfc119dd3960c7e6d565` |
 
 CI asserts vectors 2 and 3 on Ubuntu and on Windows.
 

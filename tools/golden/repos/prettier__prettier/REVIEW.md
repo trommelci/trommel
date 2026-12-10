@@ -1,12 +1,17 @@
 # prettier/prettier: review (first pass)
 
 - **Pin:** commit `ed0887e1b7dc9be28195e792c51a4be3f8bc9cd9`, tree `e7db59ff4307c41a077dd2f46130d96933470d63`. The golden commit `e833394c5fc3d1de95c7d7d24280b939952a8965` (tree `b4e3e899a545da18e377b59241fa4fdbb3bef947`) adds only `trommel.config.json`.
-- **Engine:** `trommel-static-4`.
-- **The map:** 9,806 files, 6,057 lexed, 1,610 tests, 13,870 nodes, 79,010 edges (77,395 static, 1,615 declared), 514 uncertain files, 1,610 tests that reach one.
-- **The check:** 4,921 files, 622 unparsed, 2,575 sites, 42,863 resolutions, 1 disagreement. `accepted.json` holds it as its one `open` entry (Finding 1).
+- **Engine:** `trommel-static-6`.
+- **The map:** 9,806 files, 6,057 lexed, 1,610 tests, 14,895 nodes, 83,038 edges (81,423 static, 1,615 declared), 661 uncertain files, 1,610 tests that reach one.
+- **The check:** 4,784 files, 613 unparsed, 2,522 sites, 42,732 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-12-04. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:** Finding 8's "Worth knowing" now names the fixtures that the default `inputs.ignore` would exempt. An outside review of the six first passes found the omission, and the counts were checked again at the pin.
+- **Corrected on 2026-12-07:** Finding 1 is fixed (DECISIONS 46, engine `trommel-static-6`). `scripts/release/run.js` now also has an edge to `p:npm:node_modules/prettier`, the root's lookup of the installed copy, so the check finds no disagreement and `accepted.json` is empty. The check line above, the Known-gap row for `shadowedWorkspaces`, the sites that name `prettier` and Finding 1 say so. The engine and map counts in this header are still the first pass's: with the fix the map has 79,013 edges (77,398 static).
 - **Corrected on 2026-12-07:** `causeClass` was fixed, so `summary.json`'s `causes` has 13 keys, not 15. Uncertain causes, its table, two class headings and sample 49 use the new keys. The counts were computed again from the map.
+- **Corrected on 2026-12-07:** the lockfile node of DECISIONS 45 moved the engine to `trommel-static-6`. `summary.json` now has 14,748 nodes (2,266 `p:`), 81,955 edges (80,340 static) and a SMAP file of 1,177,393 bytes; apart from the map's hashes and the sample, nothing else in it moved. 8 of the 100 sampled edges are new, each right by construction: 4 from the lockfile node to a name node, 1 from an entry to the lockfile node, 3 from a name node, now in the map, to an entry of that name. The sample numbers below are those of the `trommel-static-5` summary, at `e0afef9`.
+- **Corrected on 2026-12-10:** nested project lockfiles (DECISIONS 47) make every bare import below `scripts/release`, `scripts/tools/bundle-test`, `scripts/tools/eslint-plugin-prettier-internal-rules` and `website` uncertain. `summary.json` now has 527 uncertain files, 13 more: the 11 of `scripts/release` that Finding 2 counted as not uncertain, and 2 in `scripts/tools/eslint-plugin-prettier-internal-rules`. The tests that reach one stay 1,610. Finding 2 is fixed. Finding 1's file, `scripts/release/run.js`, is now uncertain, so the check no longer compares it and its `open` entry was stale and is removed; the root claim it found is still HANDOFF §8 item 3. The check now compares 4,907 files, 2,526 sites and 42,750 resolutions, with no disagreement.
+- **Corrected on 2026-12-07:** Finding 4 is fixed (DECISIONS 48): `website/playground/header.vue` has an uncertain node of its own, and the two `index.module.css` files are scanned and load nothing. Uncertain causes, its table and Precision costs item 1 add that file to the first pass's counts. Every test ran already, so none is forced, and the sample did not move. The map and engine lines now give `summary.json` at `trommel-static-5`, which also counts DECISIONS 51 to 57 (#42); the rest of this review does not show those yet.
+- **Corrected on 2026-12-11:** DECISIONS 45 to 50 merged together on `fix/handoff8-combined`, onto `main` at `0b64b83` (which has DECISIONS 44), in merge commits `3708c16`, `52ffb52` and `bd5756f`, with `756c64e` for the imports the engine adds below a nested project. The engine is `trommel-static-6`, one bump for all of them, and the header lines above follow this `summary.json`. Against `main`: static edges 78,424 → 81,423, `p:` nodes 1,388 → 2,266, uncertain files 647 → 661; the tests that reach an uncertain file stay 1,610. The numbers in the corrections above are each fix's own, on its own branch.
 - **How:** every source was read at the pin with `git -C .trommel/golden/prettier__prettier show ed0887e:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge, and resolved the two `moduleNameMapper` keys with the same resolver over the golden tree. It also ran the check's own TypeScript scan over every picked file, for the unparsed files, the unlexed imports and the `createRequire` sites, and walked TypeScript's syntax tree of every picked file for each use of the identifier `require`. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global` ("by own imports"). The root tsconfig's file list is TypeScript's own reading of it (`parseJsonSourceFileConfigFileContent` over the tree). Lockfile edges were read in `yarn.lock`.
 
 ## Config
@@ -209,7 +214,7 @@ The summary's 100 edges, in its order. Provenance 1 is static and 4 is declared.
 
 ## Uncertain causes
 
-514 files are uncertain, with 1,362 reasons. `summary.json`'s `causes` has 13 keys. Three specifiers here are odd, and each falls under its class:
+515 files are uncertain, with 1,363 reasons. `summary.json`'s `causes` has 14 keys. Three specifiers here are odd, and each falls under its class:
 - the package `a`, which format fixtures import (46 reasons, 11 files), and `require('not a module name')` at `tests/format/flow/flow-repo/require/not_builtin_require.js:4` (1) are under `<name> is not in yarn.lock`;
 - the empty specifier `''` at `tests/format/js/import-statement/comments.js:1`, `:6`, `:13` and `:19` (4) is `<name> is unresolved (invalid package name)`.
 
@@ -223,6 +228,7 @@ Until 2026-12-07, `causeClass` (`tools/golden/src/summary.ts`) kept a reason tha
 | `<name> is unresolved (invalid package name)` | 4 | 1 | 1,610 | 2 | Safe |
 | `<name> is unresolved (not found)` | 216 | 87 | 1,610 | 37 | Safe |
 | `<name> is unresolved (remote module)` | 1 | 1 | 1,610 | 2 | Safe |
+| `a .vue file that is imported is not lexed, so its own imports are unknown` | 1 | 1 | 1,610 | 2 | Safe |
 | `a dynamic import with a non-literal specifier is unresolved (non-literal)` | 48 | 27 | 1,610 | 42 | Safe |
 | `a meta-resolve import with a non-literal specifier is unresolved (non-literal)` | 1 | 1 | 1,610 | 2 | Safe |
 | `a require import with a non-literal specifier is unresolved (non-literal)` | 13 | 8 | 1,610 | 11 | Safe |
@@ -233,8 +239,8 @@ Until 2026-12-07, `causeClass` (`tools/golden/src/summary.ts`) kept a reason tha
 | `lexer unrecognized-import` | 26 | 16 | 1,610 | 2 | Safe |
 | `lexer unterminated-jsx` | 195 | 86 | 1,610 | 3 | Safe |
 
-**All 1,610 tests reach all 514 uncertain files** and run on every plan, through three routes, each enough alone (Precision costs, items 1 to 3):
-- `tests/integration/integration-test-setup.js`, a setup file of every test, reaches every file in the tree, all 514 uncertain files among them;
+**All 1,610 tests reach all 515 uncertain files** and run on every plan, through three routes, each enough alone (Precision costs, items 1 to 3):
+- `tests/integration/integration-test-setup.js`, a setup file of every test, reaches every file in the tree, all 515 uncertain files among them;
 - `tests/config/format-test-setup.js` reaches `tests/config/get-prettier.js`, `tests/config/format-test/run-prettier.js` and `tests/config/browser-prettier/server.js`;
 - the default global input `website/vite.config.mjs` is uncertain, and so is `website/scripts/collect-dependencies.mjs`, which it imports.
 
@@ -242,7 +248,7 @@ So no test reaches files of one class only. By their own imports, 47 tests reach
 
 All fifteen are safe for one reason: an uncertain file is a seed of every plan, so every test that reaches it runs.
 
-**What the 514 are.** 449 are under `tests/format`: 448 fixtures and one test. A format test reads its fixtures as text through `fs` and never loads them, and the fixtures are written to exercise the formatter: they import packages and files that do not exist, or use syntax the lexer stops on. The other 65 are Prettier's own loads by path (4 under `src/`), the test harness and the integration tests (19 under `tests/`), the build, release and lint scripts with two benchmarks and `eslint.config.js` (22), and the website (20).
+**What the 515 are.** 449 are under `tests/format`: 448 fixtures and one test. A format test reads its fixtures as text through `fs` and never loads them, and the fixtures are written to exercise the formatter: they import packages and files that do not exist, or use syntax the lexer stops on. The other 66 are Prettier's own loads by path (4 under `src/`), the test harness and the integration tests (19 under `tests/`), the build, release and lint scripts with two benchmarks and `eslint.config.js` (22), and the website (21, with `website/playground/header.vue`, DECISIONS 48).
 
 **`<name> is not in yarn.lock`: names the root lockfile does not know.**
 - **What:** 641 reasons in 306 files. 287 are format fixtures, with names such as `x`, `a`, `foo`, `react`, `Bar` and `glo_m4` (samples 34, 37, 48 to 53, 66). 16 are under `website/`: `vue`, `@codemirror/*`, `@docusaurus/*`, `@theme/*`, `react`, `vite` and the other packages that only `website/yarn.lock` installs (samples 76 and 77). The other 3 are `enquirer` at `scripts/release/steps/choose-version.js:1` and `publish-to-npm.js:1`, from `scripts/release/yarn.lock`, and `webpack` at `scripts/tools/bundle-test/index.js:4`, from that project's own lockfile.
@@ -291,15 +297,15 @@ The five counts of spec §6, from `summary.json`'s `patterns`:
 
 | Pattern | Count | Where it falls |
 |---|---|---|
-| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 6 | `./SomeCSSFile.css` at `tests/format/flow/flow-repo/config_module_name_mapper_filetype/test.js:3` and `:4` (no such file); `react-tweet/theme.css` at `website/docusaurus.config.js:111`, through the `require` that line 9 creates; `./header.vue` at `website/playground/index.jsx:7`; `./index.module.css` at `website/src/pages/index.jsx:9` and `website/src/pages/users/index.jsx:7`. All five importers are uncertain already, and no Jest run loads any of them. Finding 4. |
+| `unlexedImports`: imports of `.vue`, `.svelte`, `.astro`, `.mdx` or stylesheet files | 6 | `./SomeCSSFile.css` at `tests/format/flow/flow-repo/config_module_name_mapper_filetype/test.js:3` and `:4` (no such file); `react-tweet/theme.css` at `website/docusaurus.config.js:111`, through the `require` that line 9 creates; `./header.vue` at `website/playground/index.jsx:7`; `./index.module.css` at `website/src/pages/index.jsx:9` and `website/src/pages/users/index.jsx:7`. All five importers are uncertain already, and no Jest run loads any of them. Finding 4 (fixed, DECISIONS 48). |
 | `fileLinks`: `file:` dependencies outside the workspace | 0 | Nowhere: `git grep -n '"file:' ed0887e -- '*package.json'` finds nothing. |
 | `createRequireSites` | 22 | Calls through a `createRequire` result: 8 `require.resolve` calls in `scripts/build/packages/prettier.js`, 4 in `scripts/build/builders/javascript-module.js` (lines 48, 51, 96, 97), 3 in `tests/integration/__tests__/experimental-cli.js` (lines 29 and 30), 2 in `scripts/draft-blog-post.js`, and 1 each in `scripts/tools/bundle-test/index.js`, `src/config/prettier-config/loaders.js`, `src/utilities/require-from-file.js`, `tests/config/install-browser.js` and `website/docusaurus.config.js`. Since DECISIONS 41 each is a record. Two of the nine files are not uncertain, `javascript-module.js` and `tests/config/install-browser.js:4` (`createRequire(import.meta.url)("make-synchronized")`), and the check compares their sites and finds no disagreement. Finding 5. |
 | `globBars`: `import.meta.glob` patterns containing `\|` | 0 | Nowhere: `git grep -n import.meta.glob ed0887e` finds nothing. |
-| `shadowedWorkspaces` | 1 | `prettier`: the root's name, which Trommel claims as a workspace at the root (`packages/core/src/resolve/resolver.ts:718-720`), and also installed by `yarn.lock` as `prettier@npm:3.10.1` (line 8126) from the devDependency `"prettier": "3.10.1"`. prettier has no workspaces. Below, and Finding 1. |
+| `shadowedWorkspaces` | 1 | `prettier`: the root's name, which Trommel claims as a workspace at the root (`packages/core/src/resolve/resolver.ts:718-720`), and also installed by `yarn.lock` as `prettier@npm:3.10.1` (line 8126) from the devDependency `"prettier": "3.10.1"`. prettier has no workspaces. Below, and Finding 1. Since DECISIONS 46 every bare import of the name also has an edge to `p:npm:node_modules/prettier`, beside the root's files. |
 
 **The four sites that name `prettier`** (the check's TypeScript scan over every picked file):
 - `scripts/generate-builtin-plugins.js:7` (`import { format } from "prettier"`) and `scripts/generate-unused-typescript-specifiers.js:5` are in the root's package scope, so Node resolves them by self-reference through the root's `exports`, as Trommel does: to `src/index.js`, and Trommel adds `src/index.cjs`.
-- `scripts/release/run.js:9` is in another package scope, where Node loads the installed copy. Finding 1, and the `open` entry.
+- `scripts/release/run.js:9` is in another package scope, where Node loads the installed copy. Finding 1, fixed by DECISIONS 46: the import now also has the copy's edge, and the `open` entry is gone.
 - `tests/integration/__tests__/experimental-cli.js:30` loads `prettier/package.json` through `createRequire(require.resolve("@prettier/cli/package.json"))`, from `@prettier/cli`'s install, where Node also finds `node_modules/prettier`. Its base is not the file's own, so DECISIONS 41 makes it a non-literal record, and the file is uncertain. Task 10 counted it among the self-references.
 
 **The coarse `createRequire` rule (DECISIONS 41).** `git grep -n -w createRequire ed0887e` gives 20 lines: 9 imports, 8 bindings `const require = createRequire(…)`, the 2 chained calls `tests/config/install-browser.js:4` and `experimental-cli.js:30`, and the text of an esbuild banner inside a template literal (`scripts/build/esbuild-plugins/shim-commonjs-objects.js:23`). None is a reference that is neither an import specifier nor a call, so the rule makes no file uncertain.
@@ -324,7 +330,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 
 1. **Every test reaches every file: all 1,610 tests on every plan, and all 1,610 on an edit to any of the 9,806 files.**
    - Jest runs both setup files before every test file, so every test depends on `tests/integration/integration-test-setup.js`, which imports `tests/integration/run-cli.js`. Its line 22, `new URL("./", import.meta.url)`, names `tests/integration/`, so it depends on all 478 files below it (DECISIONS 26, sample 75).
-   - One of them, `tests/integration/__tests__/node-version-check.js`, imports `scripts/utilities/index.js`, whose line 35, `new URL("../../", import.meta.url)`, names the repository root (sample 21). So each test reaches all 9,806 files and all 514 uncertain files, `yarn.lock` and the four nested lockfiles among them.
+   - One of them, `tests/integration/__tests__/node-version-check.js`, imports `scripts/utilities/index.js`, whose line 35, `new URL("../../", import.meta.url)`, names the repository root (sample 21). So each test reaches all 9,806 files and all 515 uncertain files, `yarn.lock` and the four nested lockfiles among them.
    - Neither URL is read as a directory of modules: `run-cli.js` resolves each CLI run's working directory against it (line 142), and `scripts/utilities/index.js` derives five paths from the root (`DIST_DIR`, `WEBSITE_DIR`, `SOURCE_DIR`, `TEMPORARY_DIRECTORY`, `PACKAGES_DIRECTORY`). `node-version-check.js` uses only its constant `PRODUCTION_MINIMAL_NODE_JS_VERSION`.
    - Two tests also reach every file by their own imports: `node-version-check.js`, and `tests/unit/syntax-transform.js` through `scripts/build/transform/index.js`, which imports `scripts/utilities/index.js`.
    - The other five scripts that name the root (`scripts/check-deps.js:6`, `generate-builtin-plugins.js:10`, `generate-changelog.js:61`, `generate-flow-estree-type-definition.js:10`, `release/steps/install-dependencies.js:4`) are reached only through this one.
@@ -345,7 +351,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
    - 196 of the 1,388 package nodes are reached by no test, among them `jest-light-runner`, `jest-snapshot-serializer-ansi` and `jest-watch-typeahead`, which `jest.config.js` names by string, and lint and build tools such as `cspell`, `knip` and `c8`. A bump of one is an unreached package, which escalates the root (DECISIONS 29; HANDOFF §10 item 18), and prettier has no workspaces.
    - Today item 1 already makes `yarn.lock` a file that every test reaches.
 6. **Format fixtures are lexed: 0 tests beyond items 1 and 4.**
-   - 448 of the 514 uncertain files are format fixtures, which no runtime loads. They matter only through item 1's URLs and `tests/format/js/bom/format.test.js`'s `../eol/`.
+   - 448 of the 515 uncertain files are format fixtures, which no runtime loads. They matter only through item 1's URLs and `tests/format/js/bom/format.test.js`'s `../eol/`.
    - Without item 1 they would reach no test, and an edit to one would escalate the root as an unmapped input (DECISIONS 29), which here means every test.
 7. **Flow type imports read as runtime imports: 0 tests.** `import typeof … from` (6 fixture files: `git grep -l "import typeof" ed0887e -- 'tests/format/**/*.js'`) and `declare export * from` (sample 31) give value edges between fixtures.
 8. **Package `__mocks__` probes: 0 tests today.**
@@ -363,7 +369,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** this one site. The check reports it (check 4, no package edge), and `accepted.json` holds it as `open`. No test loads `run.js`: every test reaches it only through item 1's root URL, which also reaches `yarn.lock`. So it can skip no test today.
 - **Why unsafe:** a wrong target, and a missing edge to the lockfile entry that the import goes through (spec §2). A bump of the installed `prettier` would not reach the importer.
 - **The planned fix:** §8.1, "A workspace package shadowed by a nearer installed copy" (M6, probe 6), which adds the installed copy's `p:` edge. As the entry's reason says, the fix must also cover Trommel's unconditional root claim (`resolver.ts:718-720`) for an importer outside the root's package scope, where Node does no self-reference and no workspace link exists.
-- **Status:** `open`. M1 cannot close while it remains.
+- **Status:** `fixed in 0ac8ac4` (DECISIONS 46, corrected 2026-12-07). Trommel still claims the root's files for this importer, a superset, and the import now also has an edge to `p:npm:node_modules/prettier`, the root's lookup, whose hash is the id `prettier@npm:3.10.1`. A bump of the installed copy reaches `run.js`. The check finds no disagreement, and the `open` entry is removed from `accepted.json`.
 
 ### 2. A nested Yarn project's lockfile is not read (new in this review)
 
@@ -379,7 +385,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
   - Today both lockfiles pin the same five versions.
 - **Why unsafe:** a missing edge to the lockfile entry that an import goes through (spec §2). A bump of `verkit` in `scripts/release/yarn.lock` alone changes no `p:` node, only that file. A test that loaded `scripts/release/steps/bump-prettier.js` in an installed checkout would rerun only if it also reached that file, or, when no test reaches it, through DECISIONS 29's escalation of the root. When another test reaches the file and this one does not, this one skips. No oracle sees it: the check installs no package (spec §7.2), so there is no `accepted.json` entry.
 - **The planned fix:** a new item of M1's fix list, "nested project lockfiles": a coarse and sound fix, designed in its own pull request. For example, a file inside a directory that holds its own lockfile resolves its bare specifiers through that lockfile, or its bare imports become uncertain. A later task adds the item to HANDOFF §8.
-- **Status:** `open`.
+- **Status:** fixed on 2026-12-10 (DECISIONS 47): each bare import below a nested project is uncertain, and its file depends on that lockfile.
 
 ### 3. `require` as a value in Yarn's release file
 
@@ -397,7 +403,8 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** in the website and one Flow fixture. All five importers are uncertain already, and no Jest run compiles a `.vue` file or a stylesheet.
 - **Why unsafe in general:** a file kind that can import, whose imports are never followed and never flagged. A runner that compiles such files loads files that the graph does not link.
 - **The planned fix:** §8.1, "File kinds that can import but are not lexed" (M6, probe 3), which names `.vue` and stylesheets. The review recommends making the importer uncertain. Here that adds no uncertain file and forces no test.
-- **Status:** `open`. The status follows M1's fix list, not a live risk on this suite: the foundation review's known gaps are fixed in M1 whether or not the six exercise them (spec §2 and §8.1, Ojas, 2026-11-21).
+- **Now:** `header.vue` has an uncertain node of its own, which `website/playground/index.jsx` reaches; the two `index.module.css` files are scanned and load nothing; `./SomeCSSFile.css` is uncertain already, and `react-tweet/theme.css` stays a package edge (DECISIONS 48). Every test reaches the new node through the root URLs of Precision costs, item 1, and two (`node-version-check.js` and `syntax-transform.js`) by their own imports, but every test ran already, so no test is forced.
+- **Status:** `fixed in d6e55d8 and e152c77` (DECISIONS 48).
 
 ### 5. `createRequire` not bound to `require` (M6, probe 7)
 

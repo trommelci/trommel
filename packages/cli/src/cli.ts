@@ -18,6 +18,7 @@ import {
   explainTest,
   GitVfs,
   isLexed,
+  isStylesheet,
   lsTree,
   MapError,
   merkleDiff,
@@ -118,8 +119,9 @@ async function graph(command: Extract<Command, { name: 'graph' }>, io: Io): Prom
   const rules = rulesOf(config);
   const files = snapshot.vfs.files();
   const lexed = files.filter(isLexed);
-  const blobs = await readBlobs(snapshot.root, lexed.map((path) => snapshot.vfs.oid(path)!));
-  const sources = new Map(lexed.map((path) => [path, blobs.get(snapshot.vfs.oid(path)!)!]));
+  const read = [...lexed, ...files.filter(isStylesheet)]; // a loaded stylesheet is scanned (DECISIONS 48)
+  const blobs = await readBlobs(snapshot.root, read.map((path) => snapshot.vfs.oid(path)!));
+  const sources = new Map(read.map((path) => [path, blobs.get(snapshot.vfs.oid(path)!)!]));
   const map = buildStaticMap({
     objectFormat: snapshot.objectFormat,
     index: snapshot.index,
@@ -129,6 +131,7 @@ async function graph(command: Extract<Command, { name: 'graph' }>, io: Io): Prom
     global: rules.global,
     declared: rules.declared,
     config: snapshot.config?.oid ?? null,
+    aliases: rules.aliases,
   });
   // The file is SMAP; without --out the same map is printed as canonical JSON, for a person to read.
   let written: string;

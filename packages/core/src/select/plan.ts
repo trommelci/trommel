@@ -22,6 +22,7 @@ import type { ObjectFormat } from '../git/git.ts';
 import { forwardReach, reverseReach, whyPath, type Graph } from '../graph/graph.ts';
 import { mapGraph, mapIndex } from '../graph/map.ts';
 import { globHash, hubHash, isHub, isModule, readLockfile, type LockfileState, type MapLockfile, type TrommelMap } from '../graph/static.ts';
+import { isLockfileNode, isNameNode, lockfileNodeKey } from '../lockfile/lockfile.ts';
 import { nameOfId } from '../lockfile/model.ts';
 import { LOCKFILE_PATHS } from '../lockfile/npm.ts';
 import { matchGlobs } from '../resolve/glob.ts';
@@ -138,11 +139,34 @@ export function selectStatic(map: TrommelMap, head: HeadState, rules: PlanRules,
   }
 
   const graph = prebuilt ?? mapGraph(map);
+  const lockfilePath = 'path' in map.lockfile ? map.lockfile.path : null;
+  const pathOf = (key: string): string | null => nodePath(key, lockfilePath);
   // A changed node that no test of the map reaches is an unmapped input. The map's tests, not H's:
   // a deleted test reaches its own node. A u: node is never in `changed`; it is a seed regardless.
-  const tested = forwardReach(graph, map.tests.map((test) => graph.id(`f:${test}`)!));
+  //
+  // Reach is judged here as if the lockfile node did not exist (DECISIONS 45). It makes any test that
+  // reaches a package reach every package, which selects those tests on any lockfile change; it is no
+  // evidence that what a runner or a tool loads outside the graph is reached, which is what this rule
+  // guards (DECISIONS 29, HANDOFF §10 item 18). So it is not followed, it is itself never an unmapped
+  // input, and neither is a name node that only it points at: such a node is in the map only for it,
+  // and every change it shows is also a changed entry or lookup, or an addition, which no map holds.
+  const lockfileNode = 'path' in map.lockfile ? graph.id(lockfileNodeKey(map.lockfile.kind)) : undefined;
+  const tested = forwardReach(
+    graph,
+    map.tests.map((test) => graph.id(`f:${test}`)!),
+    new Set(lockfileNode === undefined ? [] : [lockfileNode]),
+  );
+  const onlyForLockfileNode = (id: number): boolean => {
+    for (let k = graph.revOffsets[id]!; k < graph.revOffsets[id + 1]!; k++) {
+      if (graph.revSources[k] !== lockfileNode) {
+        return false;
+      }
+    }
+    return true;
+  };
   for (const key of [...changed].sort(compareStrings)) {
-    if (tested[graph.id(key)!] === 1) {
+    const id = graph.id(key)!;
+    if (tested[id] === 1 || isLockfileNode(key) || (isNameNode(key) && onlyForLockfileNode(id))) {
       continue;
     }
     const path = pathOf(key);
@@ -206,14 +230,17 @@ export function selectStatic(map: TrommelMap, head: HeadState, rules: PlanRules,
 
 /**
  * The repository path a node stands for: a file, directory, package location or the path or
- * directory of a hub; null for a glob.
+ * directory of a hub; null for a glob. The lockfile node (DECISIONS 45) stands for the lockfile.
  */
-function pathOf(key: string): string | null {
+function nodePath(key: string, lockfilePath: string | null): string | null {
   if (key.startsWith('f:') || key.startsWith('d:') || key.startsWith('u:') || isHub(key)) {
     return key.slice(2);
   }
   if (key === 'p:pnpm:#env') {
     return 'pnpm-lock.yaml';
+  }
+  if (isLockfileNode(key)) {
+    return lockfilePath;
   }
   // An entry and a name node are one package to `inputs.ignore`, as its lookup location at the root is.
   if (key.startsWith('p:pnpm:') || key.startsWith('p:yarn:')) {
@@ -336,16 +363,16 @@ function recomputedChanges(map: TrommelMap, head: HeadState, lockfile: LockfileS
   // changes every copy of that name in the map.
   const added = new Set<string>();
   if (lockfile.kind === 'parsed' && lockfile.lockfile.kind === 'npm') {
-    // Only installed locations count: the ⊥ node of a missing name is no install location.
+    // Only installed locations count: the ⊥ node of a missing name is no install location, nor is the lockfile node.
     for (const [key, hash] of lockfile.lockfile.nodes) {
-      if (hash !== null && key.startsWith('p:npm:') && !Object.hasOwn(map.nodes, key)) {
+      if (hash !== null && key.startsWith('p:npm:') && !isLockfileNode(key) && !Object.hasOwn(map.nodes, key)) {
         added.add(packageName(key));
       }
     }
   }
   if (added.size > 0) {
     for (const key of Object.keys(map.nodes)) {
-      if (key.startsWith('p:npm:') && added.has(packageName(key))) {
+      if (key.startsWith('p:npm:') && !isLockfileNode(key) && added.has(packageName(key))) {
         changed.push(key);
       }
     }

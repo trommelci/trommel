@@ -3,6 +3,7 @@
     "<name> is not in yarn.lock": 18,
     "<name> is unresolved (not found)": 7,
     "<name> is unresolved (virtual module)": 1,
+    "<name>: dev-docs has its own lockfile": 27,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 1,
     "a require import with a non-literal specifier is unresolved (non-literal)": 7,
     "lexer jsx-syntax": 52,
@@ -12,10 +13,10 @@
   "check": {
     "accepted": 0,
     "disagreements": 0,
-    "files": 702,
+    "files": 701,
     "open": 0,
     "resolutions": 12433,
-    "sites": 4176,
+    "sites": 4175,
     "unparsed": 0
   },
   "commit": "2c3dcc06ec807e81ab9437eceb1a8f7a3c590743",
@@ -24,29 +25,29 @@
     "edges": {
       "declared": 163,
       "dynamic": 0,
-      "static": 13380
+      "static": 18540
     },
     "files": 1343,
     "lexed": 722,
     "nodes": {
       "c": 95,
       "d": 39,
-      "f": 1096,
+      "f": 1129,
       "g": 2,
-      "p": 1509,
+      "p": 2634,
       "r": 628,
-      "u": 20
+      "u": 21
     },
     "tests": 154,
     "testsReachingUncertain": 154,
-    "uncertainFiles": 20
+    "uncertainFiles": 21
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "b6b6f0edb8412e501608035dc71a706ec7d938bf",
   "map": {
-    "jsonSha256": "0afcad050575a837bdbb62a3a581a7e20659f660bafcc000555a68257fec4cf9",
-    "smapLength": 226856,
-    "smapSha256": "cf598bcaff65d17dc80f3d1224d083d7302301376b6dccfea506265f18f760c7"
+    "jsonSha256": "d80b025e6eaef333301fde04218c9b23864d6b75f48e461b1ddc977d43d95869",
+    "smapLength": 283568,
+    "smapSha256": "4ea659913b374f9ce1ecf35faa1dbf4874c430802c92eb99b162a11fda3bb0a2"
   },
   "patterns": {
     "createRequireSites": 0,
@@ -118,6 +119,11 @@
       1
     ],
     [
+      "f:dev-docs/src/components/Highlight.js",
+      "u:dev-docs/src/components/Highlight.js",
+      1
+    ],
+    [
       "f:dev-docs/src/components/Homepage/index.js",
       "u:dev-docs/src/components/Homepage/index.js",
       1
@@ -150,6 +156,11 @@
     [
       "f:excalidraw-app/components/AppSidebar.tsx",
       "f:packages/excalidraw/index.tsx",
+      1
+    ],
+    [
+      "f:excalidraw-app/components/ExcalidrawPlusPromoBanner.tsx",
+      "p:yarn:@excalidraw/excalidraw@*",
       1
     ],
     [
@@ -223,11 +234,6 @@
       1
     ],
     [
-      "f:packages/excalidraw/components/ColorPicker/ColorPicker.tsx",
-      "p:yarn:react@*",
-      1
-    ],
-    [
       "f:packages/excalidraw/components/ColorPicker/CustomColorList.tsx",
       "r:packages/excalidraw/components/ColorPicker/colorTopPicksDnD",
       1
@@ -268,6 +274,11 @@
       1
     ],
     [
+      "f:packages/excalidraw/components/ImageExportDialog.tsx",
+      "p:npm:packages/excalidraw/node_modules/@excalidraw/common",
+      1
+    ],
+    [
       "f:packages/excalidraw/components/LibraryMenuBrowseButton.tsx",
       "d:packages/excalidraw/__mocks__",
       1
@@ -285,6 +296,11 @@
     [
       "f:packages/excalidraw/components/PasteChartDialog.tsx",
       "d:packages/excalidraw/__mocks__",
+      1
+    ],
+    [
+      "f:packages/excalidraw/components/ProjectName.tsx",
+      "p:npm:packages/excalidraw/node_modules/@excalidraw/common",
       1
     ],
     [
@@ -343,18 +359,8 @@
       1
     ],
     [
-      "f:packages/excalidraw/hooks/useScrollPosition.ts",
-      "p:yarn:react@*",
-      1
-    ],
-    [
       "f:packages/excalidraw/hooks/useStable.ts",
       "f:package.json",
-      1
-    ],
-    [
-      "f:packages/excalidraw/index-node.ts",
-      "u:packages/excalidraw/index-node.ts",
       1
     ],
     [
@@ -418,11 +424,6 @@
       1
     ],
     [
-      "f:setupTests.ts",
-      "p:yarn:@testing-library/react@*",
-      1
-    ],
-    [
       "g:inputs.global",
       "f:.env.development",
       4
@@ -468,18 +469,28 @@
       4
     ],
     [
+      "p:yarn:#lockfile",
+      "p:yarn:side-channel-weakmap@*",
+      1
+    ],
+    [
       "p:yarn:@babel/eslint-parser@7.26.8",
       "p:yarn:eslint-visitor-keys@2.1.0",
       1
     ],
     [
-      "p:yarn:@babel/plugin-bugfix-v8-static-class-fields-redefine-readonly@7.25.9",
-      "p:yarn:@babel/helper-plugin-utils@7.26.5",
+      "p:yarn:@rollup/rollup-linux-arm-gnueabihf@4.34.9",
+      "p:yarn:#lockfile",
       1
     ],
     [
-      "p:yarn:@sentry-internal/replay@9.0.1",
-      "p:yarn:@sentry/core@9.0.1",
+      "p:yarn:@swc/helpers@0.5.2",
+      "p:yarn:#lockfile",
+      1
+    ],
+    [
+      "p:yarn:@types/aria-query@*",
+      "p:yarn:@types/aria-query@5.0.4",
       1
     ],
     [
@@ -488,28 +499,18 @@
       1
     ],
     [
-      "p:yarn:eslint-plugin-react@7.37.4",
-      "p:yarn:object.entries@1.1.8",
+      "p:yarn:cli-cursor@*",
+      "p:yarn:cli-cursor@3.1.0",
       1
     ],
     [
-      "p:yarn:is-array-buffer@3.0.5",
-      "p:yarn:call-bound@1.0.3",
+      "p:yarn:data-view-byte-length@*",
+      "p:yarn:data-view-byte-length@1.0.2",
       1
     ],
     [
-      "p:yarn:istanbul-lib-report@3.0.1",
-      "p:yarn:make-dir@4.0.0",
-      1
-    ],
-    [
-      "p:yarn:schema-utils@4.3.0",
-      "p:yarn:ajv-keywords@5.1.0",
-      1
-    ],
-    [
-      "p:yarn:vite-plugin-checker@0.7.2",
-      "p:yarn:vscode-uri@3.1.0",
+      "p:yarn:typed-array-byte-length@*",
+      "p:yarn:typed-array-byte-length@1.0.3",
       1
     ],
     [
@@ -562,37 +563,66 @@
   "tree": "879e10749e4dbfb941b24e862f9ba000564ae803",
   "uncertain": {
     "u:dev-docs/babel.config.js": [
-      "line 2: @docusaurus/core is not in yarn.lock"
+      "line 2: @docusaurus/core is not in yarn.lock",
+      "line 2: @docusaurus/core/lib/babel/preset: dev-docs has its own lockfile"
     ],
     "u:dev-docs/docusaurus.config.js": [
-      "line 126: prism-react-renderer is not in yarn.lock"
+      "line 126: prism-react-renderer is not in yarn.lock",
+      "line 126: prism-react-renderer/themes/dracula: dev-docs has its own lockfile"
+    ],
+    "u:dev-docs/src/components/Highlight.js": [
+      "line 1: react: dev-docs has its own lockfile"
     ],
     "u:dev-docs/src/components/Homepage/index.js": [
       "line 9: @site/static is not in yarn.lock",
       "line 16: @site/static is not in yarn.lock",
-      "line 26: @site/static is not in yarn.lock"
+      "line 26: @site/static is not in yarn.lock",
+      "line 1: clsx: dev-docs has its own lockfile",
+      "line 2: react: dev-docs has its own lockfile",
+      "line 9: @site/static/img/undraw_innovative.svg: dev-docs has its own lockfile",
+      "line 16: @site/static/img/undraw_blank_canvas.svg: dev-docs has its own lockfile",
+      "line 26: @site/static/img/undraw_add_files.svg: dev-docs has its own lockfile"
     ],
     "u:dev-docs/src/components/Homepage/index.tsx": [
       "line 15: @site/static is not in yarn.lock",
       "line 25: @site/static is not in yarn.lock",
-      "line 35: @site/static is not in yarn.lock"
+      "line 35: @site/static is not in yarn.lock",
+      "line 1: clsx: dev-docs has its own lockfile",
+      "line 2: react: dev-docs has its own lockfile",
+      "line 15: @site/static/img/undraw_docusaurus_mountain.svg: dev-docs has its own lockfile",
+      "line 25: @site/static/img/undraw_docusaurus_tree.svg: dev-docs has its own lockfile",
+      "line 35: @site/static/img/undraw_docusaurus_react.svg: dev-docs has its own lockfile"
     ],
     "u:dev-docs/src/pages/index.tsx": [
       "line 1: @docusaurus/Link is not in yarn.lock",
       "line 2: @docusaurus/useDocusaurusContext is not in yarn.lock",
       "line 3: @site/src is not in yarn.lock",
-      "line 4: @theme/Layout is not in yarn.lock"
+      "line 4: @theme/Layout is not in yarn.lock",
+      "line 1: @docusaurus/Link: dev-docs has its own lockfile",
+      "line 2: @docusaurus/useDocusaurusContext: dev-docs has its own lockfile",
+      "line 3: @site/src/components/Homepage: dev-docs has its own lockfile",
+      "line 4: @theme/Layout: dev-docs has its own lockfile",
+      "line 5: clsx: dev-docs has its own lockfile",
+      "line 6: react: dev-docs has its own lockfile"
     ],
     "u:dev-docs/src/theme/MDXComponents.js": [
       "line 2: @site/src is not in yarn.lock",
-      "line 3: @theme-original/MDXComponents is not in yarn.lock"
+      "line 3: @theme-original/MDXComponents is not in yarn.lock",
+      "line 2: @site/src/components/Highlight: dev-docs has its own lockfile",
+      "line 3: @theme-original/MDXComponents: dev-docs has its own lockfile"
     ],
     "u:dev-docs/src/theme/ReactLiveScope/index.js": [
       "line 2: @docusaurus/ExecutionEnvironment is not in yarn.lock",
       "line 3: @site/src is not in yarn.lock",
       "line 4: @docusaurus/theme-common is not in yarn.lock",
       "line 6: @excalidraw/excalidraw/index.css is unresolved (not found)",
-      "line 10: @excalidraw/excalidraw is unresolved (not found)"
+      "line 10: @excalidraw/excalidraw is unresolved (not found)",
+      "line 1: react: dev-docs has its own lockfile",
+      "line 2: @docusaurus/ExecutionEnvironment: dev-docs has its own lockfile",
+      "line 3: @site/src/initialData: dev-docs has its own lockfile",
+      "line 4: @docusaurus/theme-common: dev-docs has its own lockfile",
+      "line 6: @excalidraw/excalidraw/index.css: dev-docs has its own lockfile",
+      "line 10: @excalidraw/excalidraw: dev-docs has its own lockfile"
     ],
     "u:examples/with-nextjs/src/excalidrawWrapper.tsx": [
       "line 2: @excalidraw/excalidraw is unresolved (not found)",

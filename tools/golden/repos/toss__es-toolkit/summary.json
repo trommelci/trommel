@@ -2,6 +2,7 @@
   "causes": {
     "<name> is not in yarn.lock": 2,
     "<name> is unresolved (not found)": 12,
+    "a .vue file that is imported is not lexed, so its own imports are unknown": 15,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 5,
     "a require import with a non-literal specifier is unresolved (non-literal)": 32,
     "a require-resolve import with a non-literal specifier is unresolved (non-literal)": 1
@@ -21,7 +22,7 @@
     "edges": {
       "declared": 718,
       "dynamic": 0,
-      "static": 20789
+      "static": 25604
     },
     "files": 4880,
     "lexed": 2027,
@@ -30,20 +31,20 @@
       "d": 19,
       "f": 4883,
       "g": 4,
-      "p": 1808,
+      "p": 2980,
       "r": 570,
-      "u": 19
+      "u": 34
     },
     "tests": 712,
     "testsReachingUncertain": 0,
-    "uncertainFiles": 19
+    "uncertainFiles": 34
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "9986b3e040bf25475a1d0b2fbd5c92418c54c698",
   "map": {
-    "jsonSha256": "8ebabb71d9271c47862ed8f24914ca59fb1efcac72d6526b9a476d1291c8916e",
-    "smapLength": 405309,
-    "smapSha256": "e638c9a0d1148652008b5d19b92676125731135d4f2e38374b3e0dfc0ab7efa9"
+    "jsonSha256": "481e9efa2d4acd4579791e32b9cd6dd04735146cc86ef45f03e911ec94ea5ab1",
+    "smapLength": 462658,
+    "smapSha256": "9b35b1a875270b89b19b36726621cb8f0c6365d8f55827b187bf5ce142e4c530"
   },
   "patterns": {
     "createRequireSites": 27,
@@ -140,11 +141,6 @@
       1
     ],
     [
-      "f:benchmarks/bundle-size/escapeRegExp.spec.ts",
-      "p:npm:benchmarks/node_modules/vitest",
-      1
-    ],
-    [
       "f:benchmarks/bundle-size/findKey.spec.ts",
       "d:benchmarks/__mocks__",
       1
@@ -180,6 +176,16 @@
       1
     ],
     [
+      "f:benchmarks/performance/intersection.bench.ts",
+      "p:npm:benchmarks/node_modules/es-toolkit",
+      1
+    ],
+    [
+      "f:benchmarks/performance/isNumber.bench.ts",
+      "p:npm:benchmarks/node_modules/es-toolkit",
+      1
+    ],
+    [
       "f:benchmarks/performance/isWeakMap.bench.ts",
       "g:workspaces",
       1
@@ -192,11 +198,6 @@
     [
       "f:benchmarks/performance/last.bench.ts",
       "f:src/compat/index.ts",
-      1
-    ],
-    [
-      "f:benchmarks/performance/mean.bench.ts",
-      "p:npm:benchmarks/node_modules/lodash",
       1
     ],
     [
@@ -217,6 +218,16 @@
     [
       "f:benchmarks/performance/without.bench.ts",
       "p:npm:benchmarks/node_modules/lodash",
+      1
+    ],
+    [
+      "f:docs/.vitepress/components/BundleSizeChart.vue",
+      "u:docs/.vitepress/components/BundleSizeChart.vue",
+      1
+    ],
+    [
+      "f:docs/.vitepress/components/Sandpack.vue",
+      "u:docs/.vitepress/components/Sandpack.vue",
       1
     ],
     [
@@ -415,16 +426,6 @@
       1
     ],
     [
-      "f:tests/browser-compat/fixtures/node6/run.cjs",
-      "u:tests/browser-compat/fixtures/node6/run.cjs",
-      1
-    ],
-    [
-      "f:tests/browser-compat/fixtures/vite-polyfill/main.mjs",
-      "u:tests/browser-compat/fixtures/vite-polyfill/main.mjs",
-      1
-    ],
-    [
       "f:tests/browser-compat/fixtures/webpack/main.mjs",
       "u:tests/browser-compat/fixtures/webpack/main.mjs",
       1
@@ -465,8 +466,13 @@
       4
     ],
     [
-      "p:npm:benchmarks/node_modules/@types/object-hash",
-      "p:yarn:@types/object-hash@npm:3.0.6",
+      "p:yarn:#lockfile",
+      "p:yarn:@oxc-transform/binding-linux-arm64-gnu@*",
+      1
+    ],
+    [
+      "p:yarn:#lockfile",
+      "p:yarn:@types/debug@*",
       1
     ],
     [
@@ -475,8 +481,13 @@
       1
     ],
     [
-      "p:yarn:@babel/plugin-transform-modules-commonjs@npm:7.24.8",
-      "p:yarn:@babel/helper-simple-access@npm:7.24.7",
+      "p:yarn:@esbuild/linux-riscv64@npm:0.28.0",
+      "p:yarn:#lockfile",
+      1
+    ],
+    [
+      "p:yarn:@oxc-project/types@npm:0.138.0",
+      "p:yarn:#lockfile",
       1
     ],
     [
@@ -485,13 +496,8 @@
       1
     ],
     [
-      "p:yarn:cli-table@npm:0.3.11",
-      "p:yarn:colors@npm:1.0.3",
-      1
-    ],
-    [
-      "p:yarn:debug@npm:4.4.0",
-      "p:yarn:ms@npm:2.1.3",
+      "p:yarn:depd@npm:1.1.2",
+      "p:yarn:#lockfile",
       1
     ],
     [
@@ -502,11 +508,6 @@
     [
       "p:yarn:oxfmt@npm:0.76.0",
       "p:yarn:@oxfmt/binding-linux-x64-musl@npm:0.76.0",
-      1
-    ],
-    [
-      "p:yarn:sandpack-vue3@npm:3.1.11",
-      "p:yarn:ansi-to-vue3@npm:0.1.2",
       1
     ],
     [
@@ -613,6 +614,51 @@
     ],
     "u:benchmarks/performance/run.ts": [
       "line 59: a dynamic import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:docs/.vitepress/components/Banner.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/BenchmarkChart.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/BenchmarkEnvironment.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/BenchmarkTable.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/BundleSizeChart.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/BundleSizeTable.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/CompatibilityStatus.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/FlavorDropdown.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/FpBenchmarkChart.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/FpBenchmarkEnvironment.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/FpBenchmarkTable.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/FpBundleSizeChart.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/FpBundleSizeTable.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/FpLazySimulation.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:docs/.vitepress/components/Sandpack.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
     ],
     "u:tests/browser-compat/fixtures/native/main.mjs": [
       "line 3: ../../generated/cases.mjs is unresolved (not found)"
