@@ -735,3 +735,49 @@ describe('glob dialect selection', () => {
     expect(onNewX).toEqual(['test/base.test.ts', 'test/negclass.test.ts', 'test/nested.test.ts']);
   });
 });
+
+describe('a file: or link: dependency outside the workspace (M6, probe 5)', () => {
+  type Flavour = 'npm' | 'pnpm' | 'yarn-berry' | 'yarn-classic';
+  const locator = 'locator=app%40workspace%3Apackages%2Fapp';
+  const lockOf: Record<Flavour, [string, string]> = {
+    npm: [
+      'package-lock.json',
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          '': { name: 'root', workspaces: ['packages/*'] },
+          'node_modules/foo': { resolved: 'vendor/foo', link: true },
+          'packages/app': { name: 'app', dependencies: { foo: 'link:../../vendor/foo' } },
+          'vendor/foo': { name: 'foo', version: '1.0.0' },
+        },
+      }),
+    ],
+    pnpm: ['pnpm-lock.yaml', "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/app:\n    dependencies:\n      foo:\n        specifier: link:../../vendor/foo\n        version: link:../../vendor/foo\n"],
+    'yarn-berry': [
+      'yarn.lock',
+      `__metadata:\n  version: 8\n  cacheKey: 10c0\n\n"app@workspace:packages/app":\n  version: 0.0.0-use.local\n  resolution: "app@workspace:packages/app"\n  dependencies:\n    foo: "link:../../vendor/foo::${locator}"\n  languageName: unknown\n  linkType: soft\n\n"foo@link:../../vendor/foo::${locator}":\n  version: 0.0.0-use.local\n  resolution: "foo@link:../../vendor/foo::${locator}"\n  languageName: unknown\n  linkType: soft\n`,
+    ],
+    'yarn-classic': ['yarn.lock', '# yarn lockfile v1\n\n\n'],
+  };
+
+  const repo = (flavour: Flavour, util: string): Files => ({
+    'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+    ...(flavour === 'pnpm' ? { 'pnpm-workspace.yaml': 'packages:\n  - packages/*\n' } : {}),
+    [lockOf[flavour][0]]: lockOf[flavour][1],
+    'vendor/foo/package.json': '{"name":"foo","version":"1.0.0","main":"index.js"}',
+    'vendor/foo/index.js': "require('./util.js');\n",
+    'vendor/foo/util.js': util,
+    'packages/app/package.json': '{"name":"app","dependencies":{"foo":"link:../../vendor/foo"}}',
+    'packages/app/index.ts': "import 'foo';\n",
+    'packages/app/app.test.ts': "import './index';\n",
+    'packages/lib/package.json': '{"name":"lib"}',
+    'packages/lib/lib.test.ts': 'export {};\n',
+  });
+
+  it.each(['npm', 'pnpm', 'yarn-berry', 'yarn-classic'] as const)("an edit in the linked directory selects app's test through the import (%s)", (flavour) => {
+    const selection = plan(repo(flavour, ''), repo(flavour, 'module.exports = 1;\n'));
+    expect(selection.escalations).toEqual([]);
+    expect(selection.affected.map((a) => a.test)).toEqual(['packages/app/app.test.ts']);
+    expect(selection.wouldSkip).toEqual(['packages/lib/lib.test.ts']);
+  });
+});
