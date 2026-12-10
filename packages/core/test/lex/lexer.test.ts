@@ -46,6 +46,26 @@ describe('lexImportsFromBytes', () => {
   });
 });
 
+describe('JSX elements (DECISIONS 44)', () => {
+  it('reports the line of the first JSX element, which the JSX automatic runtime needs', () => {
+    expect(lexImports('const a = 1;\nconst v = <div>{a}</div>;\nconst w = <p />;\n', 'tsx').jsx).toBe(2);
+    expect(lexImports('\n\nexport default () => <></>;\n', 'js').jsx).toBe(3);
+    expect(lexImports('return cond && <A.B x="1" />;\n', 'js').jsx).toBe(1);
+  });
+
+  it('reports none where there is no element', () => {
+    expect(lexImports('const a = b < c;\nconst s = "<div/>";\n// <div/>\n', 'js').jsx).toBeUndefined();
+    expect(lexImports('const f = <T,>(x: T) => x;\nconst g = <T extends object>(x: T) => x;\n', 'tsx').jsx).toBeUndefined();
+    expect(lexImports('const a = <div />;\n', 'ts').jsx).toBeUndefined();
+  });
+
+  it('reports it through lexImportsFromBytes, valid UTF-8 or not', () => {
+    expect(lexImportsFromBytes(new TextEncoder().encode('const v = <div />;\n'), 'js').jsx).toBe(1);
+    const bytes = new Uint8Array([...new TextEncoder().encode('const v = <div />; // '), 0xff, 0x0a]);
+    expect(lexImportsFromBytes(bytes, 'js')).toMatchObject({ uncertain: true, jsx: 1 });
+  });
+});
+
 describe('lexImports robustness', () => {
   it('never throws and is deterministic on arbitrary input', () => {
     fc.assert(

@@ -63,6 +63,8 @@ export interface LexResult {
   readonly diagnostics: LexDiagnostic[];
   /** True when any diagnostic was raised: the file's imports may be incomplete. */
   readonly uncertain: boolean;
+  /** 1-based line of the first JSX element, if any: the JSX automatic runtime imports for it (DECISIONS 44). */
+  readonly jsx?: number;
 }
 
 export function dialectOf(path: string): Dialect {
@@ -78,7 +80,7 @@ export function lexImports(source: string, dialect: Dialect): LexResult {
   scanner.scanJs(false);
   const imports = recognize(scanner);
   const diagnostics = scanner.diagnostics.map(({ code, offset }) => ({ code, line: scanner.lineAt(offset) }));
-  return { imports, diagnostics, uncertain: diagnostics.length > 0 };
+  return { imports, diagnostics, uncertain: diagnostics.length > 0, ...(scanner.firstJsx < 0 ? {} : { jsx: scanner.lineAt(scanner.firstJsx) }) };
 }
 
 /** Decodes UTF-8 (a byte-order mark is ignored); bytes that are not valid UTF-8 make the file uncertain. */
@@ -91,7 +93,7 @@ export function lexImportsFromBytes(bytes: Uint8Array, dialect: Dialect): LexRes
     }
     const result = lexImports(new TextDecoder('utf-8').decode(bytes), dialect);
     const diagnostics = [{ code: 'invalid-utf8' as const, line: 1 }, ...result.diagnostics];
-    return { imports: result.imports, diagnostics, uncertain: true };
+    return { ...result, diagnostics, uncertain: true };
   }
 }
 
@@ -170,6 +172,8 @@ class Scanner {
   depth = 0;
   aborted = false;
   controlPending = false;
+  /** Offset of the first JSX element, or -1. */
+  firstJsx = -1;
   readonly kinds: number[] = [];
   readonly starts: number[] = [];
   readonly ends: number[] = [];
@@ -803,6 +807,9 @@ class Scanner {
   private scanJsxElement(): void {
     const src = this.src;
     const start = this.pos++;
+    if (this.firstJsx < 0) {
+      this.firstJsx = start;
+    }
     if (++this.depth > MAX_DEPTH) {
       this.tooDeep(start);
       return;

@@ -6,6 +6,7 @@
 - **The check:** 386 files, 0 unparsed, 795 sites, 3,151 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-11-24. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:** Runner aliases now lists all seven Deno import maps, not six, and Known-gap patterns says which 21 files the JSX count covers. An outside review of the six first passes found the second error; the first turned up while it was checked at the pin. Each claim that something is absent now names the command that found nothing. This review was written before that rule bound the six; every claim held when re-run.
+- **Corrected on 2026-12-07:** Finding 1 is fixed (DECISIONS 44). The map now has 2,177 nodes, 5,100 edges (4,939 static), 84 uncertain files and 28 tests that reach one; the check compares 374 files, 770 sites and 3,063 resolutions. Finding 1 says where the 12 new uncertain files come from. The first-pass numbers above and below are left as they were.
 - **How:** every source was read at the pin with `git -C .trommel/golden/honojs__hono show 75ff8e3:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config
@@ -273,7 +274,10 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Why unsafe:** a runtime import that the lexer misses without marking the file uncertain (spec §2). The oracle does not see it either, so the check reports nothing, and there is no `accepted.json` entry.
 - **The planned fix:** HANDOFF §8, the JSX automatic-runtime entry of M1's fix list, with a design of its own: tsconfig `jsx`/`jsxImportSource` and the `@jsxImportSource` pragma become implicit imports of `<source>/jsx-runtime` and `<source>/jsx-dev-runtime`.
   - On hono the pragma does all the work. The root `tsconfig.json` is a solution config with no `jsx`. `tsconfig.spec.json`'s `jsxImportSource: hono/jsx` is in no file's nearest `tsconfig.json`. The runner's `oxc.jsx.importSource` is not read before M2.
-- **Status:** `open`.
+- **The fix (2026-12-07, DECISIONS 44).** Each pragma test now reaches `src/jsx/jsx-runtime.ts` and `src/jsx/jsx-dev-runtime.ts`. A plan from the golden commit to an edit of `src/jsx/jsx-dev-runtime.ts` selected 25 of 147 tests and skipped 19 of the 20 pragma tests in the map; it now selects 45 and skips none.
+  - Two pragmas follow imports (`src/helper/streaming/sse.test.tsx:2`, `src/jsx/index.test.tsx:13`), where TypeScript does not read them, nor the oxc this repository installs (rolldown 1.2.19). `src/jsx/jsx-runtime.test.tsx:2` writes `/** @jsxImportSource . **/`, which Babel does not read. For these three, and for `src/helper/ssg/plugins.test.tsx` (no JSX, no pragma), the engine adds the configured source too: `react`, which `pnpm-lock.yaml` lacks, so each is uncertain and always runs. That is 4 more tests on every plan, a precision cost until M2 reads the runner's `oxc.jsx`.
+  - The other 8 new uncertain files are no Vitest test's: six under `benchmarks/jsx`, whose `react`, `preact` and `nano-jsx` are not root packages, and `build/fixtures/jsx-types/index.tsx` and `runtime-tests/bun/index.test.tsx`, whose tsconfig names `hono/jsx`, exported from `dist/`.
+- **Status:** `fixed in 043e9f0` (DECISIONS 44).
 
 ### 2. `hono` is both a workspace and an installed package (M6, probe 6)
 

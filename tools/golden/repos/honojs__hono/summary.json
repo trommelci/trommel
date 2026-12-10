@@ -3,15 +3,17 @@
     "<name> is not in pnpm-lock.yaml": 37,
     "<name> is unresolved (not found)": 46,
     "<name> is unresolved (virtual module)": 11,
+    "JSX automatic runtime: <name> is not in pnpm-lock.yaml": 13,
+    "JSX automatic runtime: <name> is unresolved (not found)": 4,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 3
   },
   "check": {
     "accepted": 0,
     "disagreements": 0,
-    "files": 386,
+    "files": 374,
     "open": 0,
-    "resolutions": 3151,
-    "sites": 795,
+    "resolutions": 3063,
+    "sites": 770,
     "unparsed": 0
   },
   "commit": "75ff8e3ea18485589816881c6278bc9783e56602",
@@ -20,29 +22,29 @@
     "edges": {
       "declared": 161,
       "dynamic": 0,
-      "static": 4817
+      "static": 4939
     },
     "files": 586,
     "lexed": 458,
     "nodes": {
       "c": 112,
       "d": 22,
-      "f": 608,
+      "f": 612,
       "g": 6,
       "p": 1132,
       "r": 209,
-      "u": 72
+      "u": 84
     },
     "tests": 147,
-    "testsReachingUncertain": 24,
-    "uncertainFiles": 72
+    "testsReachingUncertain": 28,
+    "uncertainFiles": 84
   },
   "engine": "trommel-static-5",
   "goldenTree": "3470e395d0f048073645b100ebc5c0d262869239",
   "map": {
-    "jsonSha256": "ecd99e27b12d0cebb0a856a06035913ca17e06d6fce331f8f51916aee844fe0c",
-    "smapLength": 125325,
-    "smapSha256": "f5d6a268534ec4b87f3bf443e65d7128feb0924f1e259ec54115b0e90286cef2"
+    "jsonSha256": "ac5831bf1f443ef28653a3e941f10091a204059f81763f8ec0e4dd7cc64b9952",
+    "smapLength": 127041,
+    "smapSha256": "4842dcf7fe1f346dcc537bb3e4a1cb0df0b608deb18c43af68f27581d8e93e7e"
   },
   "patterns": {
     "createRequireSites": 2,
@@ -134,11 +136,6 @@
       1
     ],
     [
-      "f:adapters/cloudflare-workers/src/websocket.ts",
-      "u:adapters/cloudflare-workers/src/websocket.ts",
-      1
-    ],
-    [
       "f:adapters/lambda-edge/src/conninfo.test.ts",
       "c:adapters/lambda-edge/src",
       1
@@ -196,6 +193,31 @@
     [
       "f:benchmarks/jsx/src/react-jsx/benchmark.ts",
       "u:benchmarks/jsx/src/react-jsx/benchmark.ts",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/react-jsx/page-nano.tsx",
+      "p:npm:node_modules/react",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/react-jsx/page-nano.tsx",
+      "u:benchmarks/jsx/src/react-jsx/page-nano.tsx",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/react-jsx/page-preact.tsx",
+      "p:npm:node_modules/react",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/react-jsx/page-preact.tsx",
+      "u:benchmarks/jsx/src/react-jsx/page-preact.tsx",
+      1
+    ],
+    [
+      "f:benchmarks/jsx/src/react-jsx/page-react.tsx",
+      "p:npm:node_modules/react",
       1
     ],
     [
@@ -259,11 +281,6 @@
       1
     ],
     [
-      "f:build/dts-plugins.ts",
-      "p:npm:node_modules/rolldown",
-      1
-    ],
-    [
       "f:build/fixtures/declaration-emit/index.ts",
       "f:dist/helper/testing/index.js",
       1
@@ -289,11 +306,6 @@
       1
     ],
     [
-      "f:runtime-tests/deno/stream.test.ts",
-      "u:runtime-tests/deno/stream.test.ts",
-      1
-    ],
-    [
       "f:runtime-tests/node/vitest.config.ts",
       "d:__mocks__",
       1
@@ -309,18 +321,8 @@
       1
     ],
     [
-      "f:src/client/client.test.ts",
-      "p:npm:node_modules/vitest",
-      1
-    ],
-    [
       "f:src/client/types.test.ts",
       "d:__mocks__",
-      1
-    ],
-    [
-      "f:src/client/utils.test.ts",
-      "p:npm:node_modules/msw",
       1
     ],
     [
@@ -684,6 +686,12 @@
     "u:benchmarks/jsx/src/nano.ts": [
       "line 1: nano-jsx is not in pnpm-lock.yaml"
     ],
+    "u:benchmarks/jsx/src/page-react.tsx": [
+      "line 6: JSX automatic runtime: react is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/page.tsx": [
+      "line 6: JSX automatic runtime: react is not in pnpm-lock.yaml"
+    ],
     "u:benchmarks/jsx/src/preact.ts": [
       "line 1: preact is not in pnpm-lock.yaml",
       "line 2: preact-render-to-string is not in pnpm-lock.yaml"
@@ -694,6 +702,20 @@
     ],
     "u:benchmarks/jsx/src/react-jsx/nano.ts": [
       "line 1: nano-jsx is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/react-jsx/page-hono.tsx": [
+      "line 5: JSX automatic runtime: react is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/react-jsx/page-nano.tsx": [
+      "line 1: JSX automatic runtime: nano-jsx is not in pnpm-lock.yaml",
+      "line 5: JSX automatic runtime: react is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/react-jsx/page-preact.tsx": [
+      "line 1: JSX automatic runtime: preact is not in pnpm-lock.yaml",
+      "line 5: JSX automatic runtime: react is not in pnpm-lock.yaml"
+    ],
+    "u:benchmarks/jsx/src/react-jsx/page-react.tsx": [
+      "line 1: JSX automatic runtime: react is not in pnpm-lock.yaml"
     ],
     "u:benchmarks/jsx/src/react-jsx/preact.ts": [
       "line 1: preact-render-to-string is not in pnpm-lock.yaml"
@@ -780,8 +802,16 @@
       "line 2: hono/factory is unresolved (not found)",
       "line 3: hono/testing is unresolved (not found)"
     ],
+    "u:build/fixtures/jsx-types/index.tsx": [
+      "line 13: JSX automatic runtime: hono/jsx/jsx-runtime is unresolved (not found)",
+      "line 13: JSX automatic runtime: hono/jsx/jsx-dev-runtime is unresolved (not found)"
+    ],
     "u:runtime-tests/bun/color.test.ts": [
       "line 1: bun:test is unresolved (virtual module)"
+    ],
+    "u:runtime-tests/bun/index.test.tsx": [
+      "line 114: JSX automatic runtime: hono/jsx/jsx-runtime is unresolved (not found)",
+      "line 114: JSX automatic runtime: hono/jsx/jsx-dev-runtime is unresolved (not found)"
     ],
     "u:runtime-tests/deno-jsx/jsx.test.tsx": [
       "line 2: @std/assert is not in pnpm-lock.yaml"
@@ -790,10 +820,23 @@
       "line 1: @std/assert is not in pnpm-lock.yaml"
     ],
     "u:runtime-tests/deno/middleware.test.tsx": [
-      "line 1: @std/assert is not in pnpm-lock.yaml"
+      "line 1: @std/assert is not in pnpm-lock.yaml",
+      "line 49: JSX automatic runtime: react is not in pnpm-lock.yaml"
     ],
     "u:runtime-tests/deno/stream.test.ts": [
       "line 1: @std/assert is not in pnpm-lock.yaml"
+    ],
+    "u:src/helper/ssg/plugins.test.tsx": [
+      "line 1: JSX automatic runtime: react is not in pnpm-lock.yaml"
+    ],
+    "u:src/helper/streaming/sse.test.tsx": [
+      "line 209: JSX automatic runtime: react is not in pnpm-lock.yaml"
+    ],
+    "u:src/jsx/index.test.tsx": [
+      "line 35: JSX automatic runtime: react is not in pnpm-lock.yaml"
+    ],
+    "u:src/jsx/jsx-runtime.test.tsx": [
+      "line 21: JSX automatic runtime: react is not in pnpm-lock.yaml"
     ],
     "u:src/utils/color.ts": [
       "line 48: a dynamic import with a non-literal specifier is unresolved (non-literal)"
