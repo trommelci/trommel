@@ -4,6 +4,10 @@
     "<name> is unresolved (invalid package name)": 4,
     "<name> is unresolved (not found)": 216,
     "<name> is unresolved (remote module)": 1,
+    "<name>: scripts/release has its own lockfile": 27,
+    "<name>: scripts/tools/bundle-test has its own lockfile": 1,
+    "<name>: scripts/tools/eslint-plugin-prettier-internal-rules has its own lockfile": 3,
+    "<name>: website has its own lockfile": 44,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 48,
     "a meta-resolve import with a non-literal specifier is unresolved (non-literal)": 1,
     "a require import with a non-literal specifier is unresolved (non-literal)": 17,
@@ -16,11 +20,11 @@
   },
   "check": {
     "accepted": 0,
-    "disagreements": 1,
-    "files": 4920,
-    "open": 1,
-    "resolutions": 42863,
-    "sites": 2575,
+    "disagreements": 0,
+    "files": 4907,
+    "open": 0,
+    "resolutions": 42750,
+    "sites": 2526,
     "unparsed": 623
   },
   "commit": "ed0887e1b7dc9be28195e792c51a4be3f8bc9cd9",
@@ -29,7 +33,7 @@
     "edges": {
       "declared": 1615,
       "dynamic": 0,
-      "static": 80340
+      "static": 80386
     },
     "files": 9806,
     "lexed": 6057,
@@ -40,18 +44,18 @@
       "g": 19,
       "p": 2266,
       "r": 259,
-      "u": 514
+      "u": 527
     },
     "tests": 1610,
     "testsReachingUncertain": 1610,
-    "uncertainFiles": 514
+    "uncertainFiles": 527
   },
   "engine": "trommel-static-6",
   "goldenTree": "b4e3e899a545da18e377b59241fa4fdbb3bef947",
   "map": {
-    "jsonSha256": "355b3b77ccdc6c004c6ca2a110214a1aee6c3337d2dac1e5945a82dd236f346f",
-    "smapLength": 1177393,
-    "smapSha256": "c92f65d00c430b64d83f3c8175e1ec0aa4a338d9d4a4693ee1cdf95ce9b0e473"
+    "jsonSha256": "c84eb5f773746461b33e6c220396cc45e1d759e074334393ae6e768fa2e1c08a",
+    "smapLength": 1182070,
+    "smapSha256": "f9e967ac039886a1b616285c30fae23566d13f41191f43593c78a099ece29fa9"
   },
   "patterns": {
     "createRequireSites": 22,
@@ -623,24 +627,81 @@
     "u:scripts/lint-changelog.js": [
       "line 14: a url import with a non-literal specifier is unresolved (non-literal)"
     ],
+    "u:scripts/release/run.js": [
+      "line 1: verkit: scripts/release has its own lockfile",
+      "line 9: prettier/package.json: scripts/release has its own lockfile"
+    ],
+    "u:scripts/release/steps/bump-prettier.js": [
+      "line 2: verkit: scripts/release has its own lockfile"
+    ],
     "u:scripts/release/steps/choose-version.js": [
-      "line 1: enquirer is not in yarn.lock"
+      "line 1: enquirer is not in yarn.lock",
+      "line 1: enquirer: scripts/release has its own lockfile",
+      "line 2: verkit: scripts/release has its own lockfile"
+    ],
+    "u:scripts/release/steps/clean-changelog.js": [
+      "line 3: fast-glob: scripts/release has its own lockfile"
+    ],
+    "u:scripts/release/steps/generate-bundles.js": [
+      "line 1: node-style-text: scripts/release has its own lockfile"
+    ],
+    "u:scripts/release/steps/merge-blog-post.js": [
+      "line 1: node-style-text: scripts/release has its own lockfile",
+      "line 2: verkit: scripts/release has its own lockfile"
     ],
     "u:scripts/release/steps/post-publish-steps.js": [
-      "line 25: ../../../.tmp/schema/prettierrc.json is unresolved (not found)"
+      "line 25: ../../../.tmp/schema/prettierrc.json is unresolved (not found)",
+      "line 1: node-style-text: scripts/release has its own lockfile",
+      "line 2: outdent: scripts/release has its own lockfile"
     ],
     "u:scripts/release/steps/publish-to-npm.js": [
-      "line 1: enquirer is not in yarn.lock"
+      "line 1: enquirer is not in yarn.lock",
+      "line 1: enquirer: scripts/release has its own lockfile",
+      "line 2: nano-spawn: scripts/release has its own lockfile"
+    ],
+    "u:scripts/release/steps/show-instructions-after-npm-publish.js": [
+      "line 1: node-style-text: scripts/release has its own lockfile",
+      "line 2: outdent: scripts/release has its own lockfile",
+      "line 3: verkit: scripts/release has its own lockfile"
+    ],
+    "u:scripts/release/steps/update-changelog.js": [
+      "line 2: nano-spawn: scripts/release has its own lockfile",
+      "line 3: node-style-text: scripts/release has its own lockfile",
+      "line 4: verkit: scripts/release has its own lockfile"
+    ],
+    "u:scripts/release/steps/validate-new-version.js": [
+      "line 1: node-style-text: scripts/release has its own lockfile",
+      "line 2: verkit: scripts/release has its own lockfile"
+    ],
+    "u:scripts/release/steps/wait-for-bot-release.js": [
+      "line 1: node-style-text: scripts/release has its own lockfile",
+      "line 2: outdent: scripts/release has its own lockfile"
+    ],
+    "u:scripts/release/tests/validate-new-version.test.js": [
+      "line 3: node-style-text: scripts/release has its own lockfile"
+    ],
+    "u:scripts/release/utilities.js": [
+      "line 5: nano-spawn: scripts/release has its own lockfile",
+      "line 6: node-style-text: scripts/release has its own lockfile",
+      "line 7: outdent: scripts/release has its own lockfile"
     ],
     "u:scripts/tools/bundle-test/index.js": [
       "line 4: webpack is not in yarn.lock",
       "line 29: ./.tmp is unresolved (not found)",
       "line 90: a dynamic import with a non-literal specifier is unresolved (non-literal)",
-      "line 92: a require import with a non-literal specifier is unresolved (non-literal)"
+      "line 92: a require import with a non-literal specifier is unresolved (non-literal)",
+      "line 4: webpack: scripts/tools/bundle-test has its own lockfile"
     ],
     "u:scripts/tools/eslint-plugin-prettier-internal-rules/index.js": [
       "line 22: a dynamic import with a non-literal specifier is unresolved (non-literal)",
       "line 23: a url import with a non-literal specifier is unresolved (non-literal)"
+    ],
+    "u:scripts/tools/eslint-plugin-prettier-internal-rules/no-identifier-n.js": [
+      "line 1: @eslint-community/eslint-utils: scripts/tools/eslint-plugin-prettier-internal-rules has its own lockfile"
+    ],
+    "u:scripts/tools/eslint-plugin-prettier-internal-rules/test.js": [
+      "line 2: eslint: scripts/tools/eslint-plugin-prettier-internal-rules has its own lockfile",
+      "line 3: outdent: scripts/tools/eslint-plugin-prettier-internal-rules has its own lockfile"
     ],
     "u:scripts/update-babel-plugin-tests.js": [
       "line 18: ../.tmp/babel-parser-plugins.md is unresolved (not found)"
@@ -2869,34 +2930,48 @@
     "u:website/docusaurus.config.js": [
       "line 5: prism-react-renderer is not in yarn.lock",
       "line 20: a url import with a non-literal specifier is unresolved (non-literal)",
-      "line 111: react-tweet is not in yarn.lock"
+      "line 111: react-tweet is not in yarn.lock",
+      "line 5: prism-react-renderer: website has its own lockfile",
+      "line 6: yaml: website has its own lockfile",
+      "line 111: react-tweet/theme.css: website has its own lockfile"
     ],
     "u:website/playground/Playground.jsx": [
-      "line 1: vue is not in yarn.lock"
+      "line 1: vue is not in yarn.lock",
+      "line 1: vue: website has its own lockfile"
     ],
     "u:website/playground/PrettierFormat.js": [
-      "line 1: vue is not in yarn.lock"
+      "line 1: vue is not in yarn.lock",
+      "line 1: vue: website has its own lockfile"
     ],
     "u:website/playground/buttons.jsx": [
       "line 1: clipboard is not in yarn.lock",
-      "line 2: vue is not in yarn.lock"
+      "line 2: vue is not in yarn.lock",
+      "line 1: clipboard: website has its own lockfile",
+      "line 2: vue: website has its own lockfile"
     ],
     "u:website/playground/composables/playground-settings.js": [
-      "line 1: vue is not in yarn.lock"
+      "line 1: vue is not in yarn.lock",
+      "line 1: vue: website has its own lockfile"
     ],
     "u:website/playground/composables/use-theme.js": [
-      "line 1: vue is not in yarn.lock"
+      "line 1: vue is not in yarn.lock",
+      "line 1: vue: website has its own lockfile"
     ],
     "u:website/playground/composables/use-version.js": [
-      "line 1: vue is not in yarn.lock"
+      "line 1: vue is not in yarn.lock",
+      "line 1: vue: website has its own lockfile"
     ],
     "u:website/playground/index.jsx": [
-      "line 3: vue is not in yarn.lock"
+      "line 3: vue is not in yarn.lock",
+      "line 3: vue: website has its own lockfile"
     ],
     "u:website/playground/panel/language.js": [
       "line 77: cm6-graphql is not in yarn.lock",
       "line 83: @xiechao/codemirror-lang-handlebars is not in yarn.lock",
-      "line 88: @codemirror/language-data is not in yarn.lock"
+      "line 88: @codemirror/language-data is not in yarn.lock",
+      "line 77: cm6-graphql: website has its own lockfile",
+      "line 83: @xiechao/codemirror-lang-handlebars: website has its own lockfile",
+      "line 88: @codemirror/language-data: website has its own lockfile"
     ],
     "u:website/playground/panels.jsx": [
       "line 1: @catppuccin/codemirror is not in yarn.lock",
@@ -2905,13 +2980,22 @@
       "line 9: @codemirror/language is not in yarn.lock",
       "line 17: @codemirror/state is not in yarn.lock",
       "line 23: @codemirror/view is not in yarn.lock",
-      "line 29: vue is not in yarn.lock"
+      "line 29: vue is not in yarn.lock",
+      "line 1: @catppuccin/codemirror: website has its own lockfile",
+      "line 2: @codemirror/autocomplete: website has its own lockfile",
+      "line 3: @codemirror/commands: website has its own lockfile",
+      "line 9: @codemirror/language: website has its own lockfile",
+      "line 17: @codemirror/state: website has its own lockfile",
+      "line 23: @codemirror/view: website has its own lockfile",
+      "line 29: vue: website has its own lockfile"
     ],
     "u:website/playground/urlHash.js": [
-      "line 1: lz-string is not in yarn.lock"
+      "line 1: lz-string is not in yarn.lock",
+      "line 1: lz-string: website has its own lockfile"
     ],
     "u:website/scripts/collect-dependencies.mjs": [
-      "line 2: package-dependencies-tree is not in yarn.lock"
+      "line 2: package-dependencies-tree is not in yarn.lock",
+      "line 2: package-dependencies-tree: website has its own lockfile"
     ],
     "u:website/scripts/update-stable-docs.mjs": [
       "line 49: a url import with a non-literal specifier is unresolved (non-literal)"
@@ -2919,7 +3003,10 @@
     "u:website/src/pages/help/index.jsx": [
       "line 1: @docusaurus/Link is not in yarn.lock",
       "line 2: @theme/Heading is not in yarn.lock",
-      "line 3: @theme/Layout is not in yarn.lock"
+      "line 3: @theme/Layout is not in yarn.lock",
+      "line 1: @docusaurus/Link: website has its own lockfile",
+      "line 2: @theme/Heading: website has its own lockfile",
+      "line 3: @theme/Layout: website has its own lockfile"
     ],
     "u:website/src/pages/index.jsx": [
       "line 1: @docusaurus/Link is not in yarn.lock",
@@ -2929,7 +3016,15 @@
       "line 5: @theme/Layout is not in yarn.lock",
       "line 6: clsx is not in yarn.lock",
       "line 7: react is not in yarn.lock",
-      "line 8: react-markdown is not in yarn.lock"
+      "line 8: react-markdown is not in yarn.lock",
+      "line 1: @docusaurus/Link: website has its own lockfile",
+      "line 2: @docusaurus/useDocusaurusContext: website has its own lockfile",
+      "line 3: @sandhose/prettier-animated-logo: website has its own lockfile",
+      "line 4: @theme/Heading: website has its own lockfile",
+      "line 5: @theme/Layout: website has its own lockfile",
+      "line 6: clsx: website has its own lockfile",
+      "line 7: react: website has its own lockfile",
+      "line 8: react-markdown: website has its own lockfile"
     ],
     "u:website/src/pages/users/index.jsx": [
       "line 1: @docusaurus/Link is not in yarn.lock",
@@ -2937,7 +3032,13 @@
       "line 3: @theme/Admonition is not in yarn.lock",
       "line 4: @theme/Heading is not in yarn.lock",
       "line 5: @theme/Layout is not in yarn.lock",
-      "line 6: clsx is not in yarn.lock"
+      "line 6: clsx is not in yarn.lock",
+      "line 1: @docusaurus/Link: website has its own lockfile",
+      "line 2: @docusaurus/useDocusaurusContext: website has its own lockfile",
+      "line 3: @theme/Admonition: website has its own lockfile",
+      "line 4: @theme/Heading: website has its own lockfile",
+      "line 5: @theme/Layout: website has its own lockfile",
+      "line 6: clsx: website has its own lockfile"
     ],
     "u:website/static/prettier-plugin-doc-explorer.mjs": [
       "line 74: a dynamic import with a non-literal specifier is unresolved (non-literal)"
@@ -2956,7 +3057,11 @@
       "line 1: @vitejs/plugin-vue is not in yarn.lock",
       "line 2: @vitejs/plugin-vue-jsx is not in yarn.lock",
       "line 3: rollup-plugin-visualizer is not in yarn.lock",
-      "line 4: vite is not in yarn.lock"
+      "line 4: vite is not in yarn.lock",
+      "line 1: @vitejs/plugin-vue: website has its own lockfile",
+      "line 2: @vitejs/plugin-vue-jsx: website has its own lockfile",
+      "line 3: rollup-plugin-visualizer: website has its own lockfile",
+      "line 4: vite: website has its own lockfile"
     ]
   }
 }
