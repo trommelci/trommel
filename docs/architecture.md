@@ -424,6 +424,7 @@ Each spec covers input, output, algorithm, complexity, the safety or correctness
     - tsconfig `paths`/`baseUrl`/`extends`;
     - package.json `exports`/`imports` with conditions;
     - npm/yarn/pnpm workspaces, the root's name claimed for every importer (a superset), each such import also given the edge of the lockfile's lookup ([DECISIONS.md](../DECISIONS.md) entry 46);
+    - `file:`, `link:` and `portal:` dependencies, followed to their directory as a workspace member is, a tarball as a target, a path outside the repository uncertain ([DECISIONS.md](../DECISIONS.md) entry 50);
     - **probe recording**: every candidate path tried is recorded as absent (⊥), and every probed directory by its listing. What depends only on the resolved path or the importer's directory goes into an `r:` or `c:` hub's hash; the rest (a workspace lookup, root mocks, a URL's directory) stays as ⊥ and `d:` nodes of the importer's own.
   - Unresolvable specifier → `u:` node, which flags the importer as uncertain.
   - `import type` edges are dropped unless the project runs type tests (Vitest typecheck), because that syntax is always erased.

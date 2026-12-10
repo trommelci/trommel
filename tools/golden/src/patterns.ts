@@ -22,7 +22,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 const isUnlexed = (specifier: string): boolean => UNLEXED.test(specifier.replace(/[?#].*$/s, ''));
 
-/** The `file:` values of a package.json's dependency fields that point outside every member directory. */
+/**
+ * The `file:` values of a package.json's dependency fields that point outside every member directory.
+ * Since DECISIONS 50 the map follows each to its directory, so the count says where a review looks.
+ */
 function fileLinksIn(path: string, text: string | null, memberDirs: ReadonlySet<string>): number {
   let json: unknown;
   try {
