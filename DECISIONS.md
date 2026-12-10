@@ -1282,6 +1282,36 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - **Precision.** Any lockfile change reruns every test that reaches a package, which on the six is every test. Under entry 29 nearly every real bump already did (entry 40), and the name node's own cost (HANDOFF §11) folds into this one. M2's records narrow it.
   - **A phantom require of a workspace package's name.** A third-party package that loads a workspace member by a name it does not declare loads repository files, and a workspace link's name node has no edge to them. It is coarse to close (every member's files) and not seen on the six.
 
+## 47. Nested project lockfiles: a bare import below one is uncertain (2026-12-10)
+
+- **Context.** HANDOFF §8 item 8, ruled during prettier's review (its Finding 2) and widened by excalidraw's Finding 4. Only the root lockfile is read. A directory that holds its own lockfile is a project of its own once someone installs there: Node walks up from the importer and finds that project's `node_modules` before the root's, so a bare import below it can load a copy the root lockfile does not describe. In prettier's `scripts/release`, 24 imports in 14 files linked the root's copies of five packages; in excalidraw's `dev-docs`, `src/components/Highlight.js` linked the root's `react@19.0.0` while `dev-docs/yarn.lock` installs 18.2.0. excalidraw's `examples/with-nextjs/yarn.lock` is the contrast: a stale lockfile of a workspace member, which Yarn 1 ignores.
+- **Decision** (coarse and sound; for Ojas to confirm).
+  - **A nested project** is a directory, not the root, that holds a file with a lockfile name the root's detection knows (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`) and is no workspace member directory (`core/lockfile/nested.ts`).
+  - **Below it,** in the deepest such directory, each bare or `#` import that is no builtin, of any runtime kind but `url` and `glob`, makes its file uncertain, with the reason `<specifier>: <dir> has its own lockfile`. The file also gets an edge to each of the project's lockfiles. The edges the import got from the root lockfile stay.
+  - **The cases the item named:**
+    - a lockfile in a directory that is no member: the rule above;
+    - in a member's subdirectory: the same, since that directory is no member either;
+    - in a member's own directory: ignored. npm, Yarn 1, Berry and pnpm's default shared lockfile install a member from the root lockfile, which is how Trommel links it;
+    - unparseable, or of a format Trommel does not read: the same rule, since a nested lockfile is never parsed;
+    - a workspace package imported by name below a nested project: uncertain too, since that project's install may hold a registry copy (prettier's `scripts/release/run.js` imports `prettier/package.json`);
+    - a change to a nested lockfile reaches the tests of every file linked to it, which run anyway. One that no file is linked to stays an unreached file, which escalates its owning package (entry 29), as before.
+  - **`readLockfile` does not change,** so the planner and `trommel diff` read the same root lockfile as before.
+  - **Not resolved through the nested lockfile.** A second lockfile model would be precise, but a nested lockfile may be of a format or version Trommel does not read, and uncertainty is sound for all of them.
+  - **The pass** runs after the per-file loop of `buildStaticMap` and lexes again only the files below a nested project, so that loop and `addResolution` are untouched. `tools/golden`'s `causeClass` groups the new reason by project.
+  - **The engine stays `trommel-static-6`,** which this ships with (entry 45): no map of that engine has been cached. If entry 45 merges without this, this one needs `trommel-static-7`.
+- **Evidence.**
+  - **Tests,** committed first in `ab68d8e`: 8 new. 5 fail before the fix: two builder tests in `static.test.ts` (the rule, with relative, builtin, type-only and `#` imports, and an unparseable lockfile; the deepest project and a member's subdirectory), one plan test in `plan.test.ts` (a test that reaches such a file runs on every plan, and a bump of the nested lockfile escalates nothing), and two `causeClass` cases. 3 pass before and after, as guards: a member's own lockfile changes nothing, a tree with no nested lockfile is unchanged, and a root lockfile bump selects as before. 1,385 pass in 61 files on Windows 11; lint, typecheck and the zero-dependency check are clean.
+  - **Hand mutants.** Dropping the uncertainty, so that such a file keeps only its edge to the nested lockfile, fails the three tests of the rule. Dropping the member exclusion fails the two guards that hold a member's own lockfile.
+  - **The golden summaries.** `update` then `check` exit 0 on all six. Three moved, by this rule only:
+    - **prettier:** 13 more uncertain files (527): 11 in `scripts/release`, the 11 its review counted as not uncertain, and 2 in `scripts/tools/eslint-plugin-prettier-internal-rules`, a precision cost, since that project installs nothing. Files already uncertain in `scripts/tools/bundle-test` and `website` gain the reason. 46 more static edges. The tests that reach an uncertain file stay 1,610 of 1,610. `scripts/release/run.js` is now uncertain, so the check no longer compares it, and the one `open` entry of `accepted.json` matched no finding: stale, so it is removed, not accepted. That instance is now safe; the root name claim behind it is still HANDOFF §8 item 3, with hono's and typescript-eslint's findings.
+    - **excalidraw:** `dev-docs/src/components/Highlight.js` is uncertain (21 files), and 7 files of `dev-docs` that were uncertain gain the reason. 9 more static edges, and one new sampled edge, from that file to its `u:` node. No test reaches `dev-docs`, so the tests that reach an uncertain file stay 154. `examples/with-nextjs` is a member, and nothing there moved.
+    - **hono:** 22 files of `benchmarks/jsx`, `benchmarks/query-param` and `benchmarks/routers`, each a project with its own lockfile and already uncertain, gain the reason; 25 more static edges, to those lockfiles.
+    - vuejs/core, es-toolkit and typescript-eslint did not move.
+  - **This repository's last 70 non-merge commits,** planned by this branch and by `main`'s CLI at `e0afef9` as in entry 45, select identical tests on all 70: 629 of 4,238 test-file runs.
+- **Not done.**
+  - **Precision.** A file below a nested project always runs its tests, even where the project installs nothing, and a tsconfig `paths` alias below one counts as bare.
+  - **pnpm's `shared-workspace-lockfile=false`,** set in `.npmrc`, which Trommel does not read, gives each member its own lockfile, which this rule ignores.
+
 ## 51. Lexer call forms, `vitest` receiver, and `import.meta.glob` `caseSensitive: false` (2026-12-07)
 
 - **Context.** Triage of the lexer and resolver review (batch B1 plus F3c and X2, and decisions D2, D3, D4, D6, D7) identified silent drops in `packages/core/src/lex/ts.ts`:
