@@ -346,7 +346,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Why unsafe in general:** a file kind that can import, whose imports are never followed and never flagged (HANDOFF §11). A runner that processes stylesheets loads files that the graph does not link.
 - **The planned fix:** §8.1, "File kinds that can import but are not lexed" (M6, probe 3). The review recommends making the importer uncertain. For stylesheets §8.1 allows following `@import` instead: here uncertainty would add 81 uncertain files, 73 in `packages/excalidraw`, 4 in `excalidraw-app` and 4 in `examples`.
 - **Now:** each of the 85 stylesheets is scanned, and what it loads is followed in turn, to every candidate a preprocessor may pick (DECISIONS 48). That adds 694 static edges from stylesheets: 222 to `.scss` paths, 208 each to `.sass` and `.css` paths, 50 to `.module` paths and 2 to extensionless paths (most of these are absent candidates), and 4 to the `Assistant` `.woff2` fonts by `url()`. 32 files are new nodes, reached only that way: the three stylesheets above, the four fonts, and 25 absent candidates such as `packages/excalidraw/css/_theme.scss` and `variables.module/_index.scss`, whose appearing would change what Sass loads. No stylesheet here is uncertain, and no test is forced.
-- **Status:** `fixed in 43c94b0 and 915c5de` (DECISIONS 48).
+- **Status:** `fixed in d6e55d8 and e152c77` (DECISIONS 48).
 
 ### 3. Tests that read repository files at run time
 

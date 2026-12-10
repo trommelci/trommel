@@ -339,7 +339,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Why unsafe in general:** a file kind that can import, whose imports are never followed and never flagged. A runner that compiles `.vue` files loads files that the graph does not link.
 - **The planned fix:** §8.1, "File kinds that can import but are not lexed" (M6, probe 3), which names `.vue`. The review recommends making the importer uncertain. Here that adds 2 uncertain files, `packages-private/sfc-playground/src/main.ts` and `packages-private/vite-debug/main.ts`, and forces no test, since none reaches them. `template/main.js` is uncertain already.
 - **Now:** `packages-private/sfc-playground/src/App.vue` and `packages-private/vite-debug/App.vue` each have an uncertain node of their own, which every importer reaches (DECISIONS 48). `template/main.js` stays uncertain for its absent target. No test reaches any of them, so no test is forced. That is 2 uncertain files, the loaded files rather than the review's importers, since every importer of a `.vue` file reaches its node.
-- **Status:** `fixed in 43c94b0 and 915c5de` (DECISIONS 48).
+- **Status:** `fixed in d6e55d8 and e152c77` (DECISIONS 48).
 
 ### 3. `require` as a value in compiler-sfc's style preprocessors
 

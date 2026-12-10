@@ -301,7 +301,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Why unsafe in general:** a file kind that can import, whose imports are never followed and never flagged. A runner that compiles `.vue` files loads files that the graph does not link.
 - **The planned fix:** §8.1, "File kinds that can import but are not lexed" (M6, probe 3), which names `.vue` and stylesheets. The review recommends making the importer uncertain. Here that adds 1 uncertain file, `docs/.vitepress/theme/index.js`, and forces no test.
 - **Now:** the 15 `.vue` files each have an uncertain node of their own, which `index.js` reaches, and `./index.css` is scanned and loads nothing (DECISIONS 48). No test reaches `index.js`, so no test is forced. That is 15 uncertain files, the loaded files rather than the review's 1 importer, since every importer of a `.vue` file reaches its node.
-- **Status:** `fixed in 43c94b0 and 915c5de` (DECISIONS 48).
+- **Status:** `fixed in d6e55d8 and e152c77` (DECISIONS 48).
 
 ### 4. `createRequire` not bound to `require` (M6, probe 7)
 
