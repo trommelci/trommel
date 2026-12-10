@@ -1120,3 +1120,94 @@ describe('files that an import loads and the engine does not lex (DECISIONS 48)'
     expect(() => build({ ...repo, sources: new Map([...repo.sources].filter(([path]) => path !== 'src/a.css')) })).toThrow(/src\/a\.css/);
   });
 });
+
+describe('runner aliases that trommel.config.json declares (DECISIONS 49)', () => {
+  const reaches = (map: TrommelMap, from: string, to: string): boolean => {
+    const seen = new Set([from]);
+    const queue = [from];
+    for (const node of queue) {
+      for (const next of Object.keys(map.edges[node] ?? {})) {
+        if (!seen.has(next)) {
+          seen.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    return seen.has(to);
+  };
+  // vuejs/core's finding 1: `vue` is a workspace package whose `main` is not its source, and Vitest's
+  // alias sends it to `packages/vue/src/index.ts`. No tsconfig `paths` says so.
+  const VUE: Record<string, string> = {
+    'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+    'packages/vue/package.json': '{"name":"vue","main":"index.js"}',
+    'packages/vue/index.js': "module.exports = require('./dist/vue.cjs.js');\n",
+    'packages/vue/src/index.ts': 'export const h = 1;\n',
+    'packages/vue/server-renderer/index.js': '',
+    'packages/server-renderer/src/index.ts': 'export const r = 1;\n',
+    'debug/main.ts': "import { h } from 'vue';\n",
+    'debug/proxy.ts': "export * from 'vue/server-renderer';\n",
+  };
+  const VUE_ALIASES = [
+    { find: 'vue', replacement: './packages/vue/src/index.ts' },
+    { find: 'vue/server-renderer', replacement: './packages/server-renderer/src/index.ts' },
+  ];
+
+  it('without aliases, the workspace name lands on another file than the alias (the gap)', () => {
+    const map = build(fakeRepo(VUE));
+    expect(reaches(map, 'f:debug/main.ts', 'f:packages/vue/index.js')).toBe(true);
+    expect(reaches(map, 'f:debug/main.ts', 'f:packages/vue/src/index.ts')).toBe(false);
+  });
+
+  it("adds the alias's file on top of the static resolution", () => {
+    const map = build(fakeRepo(VUE), { aliases: VUE_ALIASES });
+    expect(reaches(map, 'f:debug/main.ts', 'f:packages/vue/src/index.ts')).toBe(true);
+    expect(reaches(map, 'f:debug/main.ts', 'f:packages/vue/index.js')).toBe(true);
+    expect(map.uncertain['u:debug/main.ts']).toBeUndefined();
+  });
+
+  it('applies every alias that matches, so a prefix that names no file makes the importer uncertain', () => {
+    const map = build(fakeRepo(VUE), { aliases: VUE_ALIASES });
+    expect(reaches(map, 'f:debug/proxy.ts', 'f:packages/server-renderer/src/index.ts')).toBe(true);
+    expect(map.uncertain['u:debug/proxy.ts']).toEqual(['line 1: ../packages/vue/src/index.ts/server-renderer is unresolved (not found)']);
+  });
+
+  it('takes a bare replacement as a specifier, and a regex with its groups', () => {
+    const map = build(
+      fakeRepo({
+        'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+        'packages/lib/package.json': '{"name":"@acme/lib","main":"src/index.ts"}',
+        'packages/lib/src/index.ts': 'export const l = 1;\n',
+        'src/util/a.ts': 'export const a = 1;\n',
+        'src/b.ts': "import 'lib';\nimport '@/util/a';\n",
+      }),
+      { aliases: [{ find: 'lib', replacement: '@acme/lib' }, { find: '^@/(.*)$', replacement: './src/$1', regex: true }] },
+    );
+    expect(reaches(map, 'f:src/b.ts', 'f:packages/lib/src/index.ts')).toBe(true);
+    expect(reaches(map, 'f:src/b.ts', 'f:src/util/a.ts')).toBe(true);
+  });
+
+  it('makes a path that leaves the repository through a regex group uncertain', () => {
+    const map = build(fakeRepo({ 'src/b.ts': "import '@/../../x';\n" }), { aliases: [{ find: '^@/(.*)$', replacement: './$1', regex: true }] });
+    expect(map.uncertain['u:src/b.ts']).toContain('line 1: @/../../x, through the alias ^@/(.*)$, names no path in the repository');
+  });
+
+  it('rewrites an aliased glob pattern, and a glob that needs an alias no config declares is uncertain', () => {
+    const files = {
+      'src/plugins/a.ts': 'export const a = 1;\n',
+      'src/plugins/b.ts': 'export const b = 1;\n',
+      'app/main.ts': "const all = import.meta.glob(['@/plugins/*.ts', '!@/plugins/b.ts']);\n",
+    };
+    const aliased = build(fakeRepo(files), { aliases: [{ find: '@', replacement: './src' }] });
+    expect(reaches(aliased, 'f:app/main.ts', 'f:src/plugins/a.ts')).toBe(true);
+    expect(reaches(aliased, 'f:app/main.ts', 'f:src/plugins/b.ts')).toBe(false);
+    expect(aliased.uncertain['u:app/main.ts']).toBeUndefined();
+    const bare = build(fakeRepo(files));
+    expect(bare.uncertain['u:app/main.ts']).toEqual(['line 1: the glob pattern @/plugins/*.ts needs an alias that trommel.config.json does not declare']);
+  });
+
+  it('leaves a URL, a relative import and an unmatched name alone', () => {
+    const map = build(fakeRepo({ 'src/a.ts': "import './vue';\nimport 'vuex';\nconst u = new URL('vue', import.meta.url);\n", 'src/vue.ts': '' }), { aliases: VUE_ALIASES });
+    expect(Object.keys(map.nodes).filter((key) => key.includes('packages/'))).toEqual([]);
+    expect(JSON.stringify(map.uncertain)).not.toContain('packages/');
+  });
+});

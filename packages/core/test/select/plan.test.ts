@@ -690,3 +690,20 @@ describe('files that an import loads and the engine does not lex (DECISIONS 48)'
     expect(selection.affected[0]!.path.at(-1)).toBe('u:src/App.vue');
   });
 });
+
+describe('runner aliases that trommel.config.json declares (DECISIONS 49)', () => {
+  const VUE: Files = {
+    'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+    'packages/vue/package.json': '{"name":"vue","main":"index.js"}',
+    'packages/vue/index.js': 'module.exports = {};\n',
+    'packages/vue/src/index.ts': 'export const h = 1;\n',
+    'test/h.test.ts': "import { h } from 'vue';\n",
+  };
+  const edited: Files = { ...VUE, 'packages/vue/src/index.ts': 'export const h = 2;\n' };
+
+  it("selects a test when the file an alias names changes, and only with the alias", () => {
+    const aliases = [{ find: 'vue', replacement: './packages/vue/src/index.ts' }];
+    expect(selected(plan(VUE, edited, {}, { aliases }))).toEqual(['test/h.test.ts']);
+    expect(selected(plan(VUE, edited))).toEqual([]);
+  });
+});
