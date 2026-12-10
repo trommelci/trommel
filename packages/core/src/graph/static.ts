@@ -23,13 +23,16 @@ import { jsxImportSources } from '../lex/pragma.ts';
 import { dialectOf, lexImportsFromBytes, type ImportRecord, type LexResult } from '../lex/ts.ts';
 import type { Lockfile, LockfileKind } from '../lockfile/lockfile.ts';
 import { lockfileFromModel, type ResolvedModel } from '../lockfile/model.ts';
+import { loadsFromNodeModules, nestedProjects, projectOf } from '../lockfile/nested.ts';
 import { detectLockfile, LOCKFILE_PATHS, npmLockfile, parseNpmLockfile, type Unparseable } from '../lockfile/npm.ts';
 import { parsePnpmLockfile } from '../lockfile/pnpm.ts';
 import { parseYarnBerryLockfile } from '../lockfile/yarn-berry.ts';
 import { parseYarnClassicLockfile, type ClassicWorkspace } from '../lockfile/yarn-classic.ts';
 import { matchGlobs } from '../resolve/glob.ts';
-import { dirname, Resolver, type Hub, type Resolution, type Vfs } from '../resolve/resolver.ts';
+import { dirname, isOutsideRepository, Resolver, type Hub, type Resolution, type Vfs } from '../resolve/resolver.ts';
+import { aliasRecords, type RunnerAlias } from './alias.ts';
 import { DECLARED, STATIC } from './graph.ts';
+import { loadedKind, stylesheetImports, unlexedCause } from './loaded.ts';
 
 /** The version of this in-memory model and of its canonical JSON. The file format has its own number (../smap/container.ts). */
 export const MAP_VERSION = 1;
@@ -39,8 +42,12 @@ export const MAP_VERSION = 1;
  * `trommel-static-3` has resolution hubs, whose hashes a plan recomputes (DECISIONS 32).
  * `trommel-static-4` reads pnpm and yarn lockfiles, whose maps have new `p:` nodes (DECISIONS 37).
  * `trommel-static-5` keys `g:glob:` nodes by the SHA-256 of canonical JSON of their pattern lists (L2).
+ * `trommel-static-6` has a lockfile node that every entry and npm install location depends on, and
+ * every name node, for phantom dependencies (DECISIONS 45); and it gives a bare import of a workspace
+ * package the edge of the lockfile's lookup too, since a nearer installed copy can shadow the member
+ * (DECISIONS 46). One bump covers both.
  */
-export const ENGINE = 'trommel-static-5';
+export const ENGINE = 'trommel-static-6';
 
 const MODULE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 /** `.d.ts`, `.d.mts`, `.d.cts` and arbitrary-extension declarations such as `.d.css.ts`. */
@@ -193,13 +200,15 @@ export interface StaticInput {
   readonly index: TreeIndex;
   /** The same snapshot as `index`, for the resolver. */
   readonly vfs: Vfs;
-  /** Blob bytes of every file `isLexed` accepts. */
+  /** Blob bytes of every file `isLexed` or `isStylesheet` accepts. */
   readonly sources: ReadonlyMap<string, Uint8Array>;
   readonly tests: readonly string[];
   /** `inputs.global` patterns: every test depends on what they match. */
   readonly global?: readonly string[];
   readonly declared?: readonly DeclaredRule[];
   readonly config?: string | null;
+  /** The runner aliases that trommel.config.json declares (DECISIONS 49). */
+  readonly aliases?: readonly RunnerAlias[];
 }
 
 export function sha256(text: string): string {
@@ -346,14 +355,14 @@ class MapBuilder {
 
 export function buildStaticMap(input: StaticInput): TrommelMap {
   const { index, vfs } = input;
-  const resolver = new Resolver(vfs);
   const lockfile = readLockfile(vfs);
+  const resolver = new Resolver(vfs, lockfile.kind === 'parsed' ? lockfile.lockfile.links?.() : undefined);
   const b = new MapBuilder(index, resolver);
   const files = vfs.files();
 
   // The lockfile's nodes and their edges, whatever its format (spec 2026-11-15-pnpm-yarn-lockfiles
-  // §8.2). Hashed nodes first, then the ⊥ nodes, so a missing dependency can never shadow an
-  // installed one.
+  // §8.2), the lockfile node and every name node included (DECISIONS 45). Hashed nodes first, then
+  // the ⊥ nodes, so a missing dependency can never shadow an installed one.
   if (lockfile.kind === 'parsed') {
     const { nodes } = lockfile.lockfile;
     for (const [key, hash] of nodes) {
@@ -378,6 +387,7 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
       b.file(path);
     }
   }
+  const loaded = new Set<string>(); // what imports load, for addLoaded (DECISIONS 48)
   for (const path of files) {
     if (!isLexed(path)) {
       continue;
@@ -404,9 +414,15 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
         ...(record.base === undefined ? {} : { base: record.base }),
       });
       addResolution(b, from, path, record, resolution, lockfile);
+      if (record.kind !== 'url') {
+        resolution.targets.forEach((target) => loaded.add(target));
+      }
+      addAliased(b, from, path, record, input.aliases ?? [], resolver, lockfile, loaded); // DECISIONS 49
     }
     addJsxRuntime(b, resolver, path, bytes, lexed, lockfile);
   }
+  addLoaded(b, input, resolver, lockfile, loaded);
+  addNestedProjects(b, input, resolver, files);
 
   const globalKey = input.global !== undefined && input.global.length > 0 ? b.glob('g:inputs.global', matchGlobs(files, input.global), input.global) : null;
   if (globalKey !== null) {
@@ -459,6 +475,51 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
   };
 }
 
+/**
+ * Nested project lockfiles (DECISIONS 47): below a directory that holds its own lockfile and is no
+ * workspace member, a bare import loads from that project's install, which the map does not read. So
+ * each such import makes its file uncertain, and the file depends on the project's lockfiles, so a
+ * change to them reaches its tests. The edges the import got from the root lockfile stay: they
+ * cost nothing, and an uncertain file always runs. Only the files below a project are lexed again.
+ * An import the engine adds or follows (entries 44, 48, 49) is judged by its edges to root lockfile packages.
+ */
+function addNestedProjects(b: MapBuilder, input: StaticInput, resolver: Resolver, files: readonly string[]): void {
+  const projects = nestedProjects(files, resolver.workspaces().members);
+  if (projects.length === 0) {
+    return;
+  }
+  for (const path of files) {
+    const project = projectOf(path, projects);
+    if (project === null) {
+      continue;
+    }
+    const causes: string[] = [];
+    for (const record of isLexed(path) ? lexImportsFromBytes(input.sources.get(path)!, dialectOf(path)).imports : []) {
+      const { specifier } = record;
+      if (record.typeOnly === true || specifier === null || record.kind === 'url' || record.kind === 'glob' || !loadsFromNodeModules(specifier)) {
+        continue;
+      }
+      if (resolver.resolve({ from: path, specifier, kind: record.kind, patterns: null }).kind === 'builtin') {
+        continue;
+      }
+      causes.push(`line ${record.line}: ${specifier}: ${project.dir} has its own lockfile`);
+    }
+    // An import the engine adds or follows is no record of the file's own: the JSX automatic runtime's
+    // (DECISIONS 44), a loaded stylesheet's (DECISIONS 48) or a runner alias's (DECISIONS 49). Its edge
+    // to a package of the root lockfile says that the root's install gave it, which this project's may not.
+    if (causes.length === 0) {
+      const packages = [...(b.edges.get(`f:${path}`)?.keys() ?? [])].filter((key) => key.startsWith('p:')).sort(compareStrings);
+      causes.push(...packages.map((key) => `${key}: ${project.dir} has its own lockfile`));
+    }
+    for (const cause of causes) {
+      b.uncertain(path, cause);
+    }
+    for (const lock of causes.length > 0 ? project.lockfiles : []) {
+      b.edge(`f:${path}`, b.file(lock), STATIC);
+    }
+  }
+}
+
 function addResolution(b: MapBuilder, from: string, path: string, record: ImportRecord, resolution: Resolution, lockfile: LockfileState): void {
   for (const key of resolution.hubs) {
     b.edge(from, b.hub(key), STATIC);
@@ -491,7 +552,14 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
   if (names.length === 0) {
     return;
   }
-  // A bare specifier may load from node_modules even when tsconfig paths also found a file.
+  for (const link of resolution.links ?? []) {
+    if (isOutsideRepository(link)) {
+      // Its files are not in the tree, so no edge can reach them (M6, probe 5).
+      b.uncertain(path, `${where}: ${names.join(', ')} is linked outside the repository (${link})`);
+    }
+  }
+  // A bare specifier may load from node_modules even when tsconfig paths also found a file, or a
+  // workspace package of that name: a nearer installed copy can shadow its link (M6, probe 6).
   const onlyPackage = resolution.kind === 'external';
   if (lockfile.kind === 'parsed') {
     const lock = lockfile.lockfile;
@@ -518,7 +586,8 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
     for (const lock of lockfile.paths) {
       b.edge(from, b.file(lock), STATIC);
     }
-  } else if (onlyPackage) {
+  } else if (onlyPackage || resolution.workspace !== undefined || resolution.links !== undefined) {
+    // With no lockfile, which copy of a workspace or linked name is nearest is unknowable (M6, probes 5, 6).
     for (const name of names) {
       b.uncertain(path, `${where}: ${name}: there is no lockfile`);
     }
@@ -570,6 +639,62 @@ function addJsxRuntime(b: MapBuilder, resolver: Resolver, path: string, bytes: U
       for (const cause of added) {
         if (!(b.causes.get(path) ?? []).includes(cause)) {
           b.uncertain(path, cause);
+        }
+      }
+    }
+  }
+}
+
+/**
+ * What the runner aliases make of a record (DECISIONS 49), resolved on top of its own resolution:
+ * every matching alias adds its edges, and a rewrite that names nothing makes the importer uncertain.
+ */
+function addAliased(b: MapBuilder, from: string, path: string, record: ImportRecord, aliases: readonly RunnerAlias[], resolver: Resolver, lockfile: LockfileState, loaded: Set<string>): void {
+  for (const item of aliases.length === 0 && record.kind !== 'glob' ? [] : aliasRecords(record, path, aliases)) {
+    if ('cause' in item) {
+      b.uncertain(path, `line ${record.line}: ${item.cause}`);
+      continue;
+    }
+    const resolution = resolver.resolve({ from: path, specifier: item.specifier, kind: item.kind, patterns: item.patterns ?? null, ...(item.base === undefined ? {} : { base: item.base }) });
+    addResolution(b, from, path, item, resolution, lockfile);
+    resolution.targets.forEach((target) => loaded.add(target));
+  }
+}
+
+/**
+ * The files that imports load and the engine does not lex (DECISIONS 48), once each. Data is a
+ * dependency by its bytes alone. A stylesheet is scanned, and what it loads is followed in turn. Any
+ * other file, or a symlink to one, may run code whose imports are unknown: it is uncertain, and
+ * every importer reaches its `u:` node.
+ */
+function addLoaded(b: MapBuilder, input: StaticInput, resolver: Resolver, lockfile: LockfileState, loaded: ReadonlySet<string>): void {
+  const queue = [...loaded].sort(compareStrings);
+  const queued = new Set(queue);
+  for (const path of queue) {
+    // A for-of over an array visits what is pushed during it, so what a stylesheet loads is followed.
+    const kind = isModule(path) ? null : loadedKind(path); // a module is lexed, or a declaration, which never runs
+    if (kind === null || kind === 'data') {
+      continue;
+    }
+    if (kind === 'code' || input.vfs.kind(path) !== 'file') {
+      b.uncertain(path, unlexedCause(path));
+      continue;
+    }
+    const bytes = input.sources.get(path);
+    if (bytes === undefined) {
+      throw new Error(`static graph: no source bytes for ${path}`);
+    }
+    const from = b.file(path);
+    for (const item of stylesheetImports(path, bytes, resolver, input.vfs)) {
+      if ('cause' in item) {
+        b.uncertain(path, item.cause);
+        continue;
+      }
+      addResolution(b, from, path, item.record, item.resolution, lockfile);
+      for (const target of item.loads ? item.resolution.targets : []) {
+        if (!queued.has(target)) {
+          queued.add(target);
+          queue.push(target);
         }
       }
     }

@@ -50,7 +50,7 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 // The endings of the engine's reasons that follow a specifier or a package name (graph/static.ts).
 // Each is matched at the end, because a specifier can be any string: empty, `a`, or with spaces.
-const REASON_ENDINGS = [/ is unresolved \([^()]*\)$/, / depends on a config that cannot be read$/, / is not in \S+$/, /: there is no lockfile$/];
+const REASON_ENDINGS = [/ is unresolved \([^()]*\)$/, / depends on a config that cannot be read$/, / is not in \S+$/, /: there is no lockfile$/, /: [^:]+ has its own lockfile$/];
 // What the engine writes in place of a specifier that is not a literal.
 const NON_LITERAL = /^a [a-z-]+ import with a non-literal specifier$/;
 // What the engine writes before the reasons of the imports the JSX automatic runtime adds (DECISIONS 44).

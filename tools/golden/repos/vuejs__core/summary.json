@@ -1,7 +1,10 @@
 {
   "causes": {
-    "<name> is unresolved (not found)": 48,
+    "<name> is unresolved (not found)": 50,
     "JSX automatic runtime: <name> is not in pnpm-lock.yaml": 5,
+    "a .html file that is imported is not lexed, so its own imports are unknown": 1,
+    "a .md file that is imported is not lexed, so its own imports are unknown": 1,
+    "a .vue file that is imported is not lexed, so its own imports are unknown": 2,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 1,
     "a require import with a non-literal specifier is unresolved (non-literal)": 7,
     "a url import with a non-literal specifier is unresolved (non-literal)": 2,
@@ -12,19 +15,19 @@
   "check": {
     "accepted": 0,
     "disagreements": 0,
-    "files": 472,
+    "files": 471,
     "open": 0,
-    "resolutions": 9090,
-    "sites": 1725,
+    "resolutions": 9084,
+    "sites": 1724,
     "unparsed": 0
   },
   "commit": "7de9e41b61b2d890fd4be408068da75cbeb05709",
-  "config": "47333e637959394ec8a7d08efb26d2dd075a2a57",
+  "config": "c897f96ef27ef6e7b602d8f0bfe0519239fa6489",
   "counts": {
     "edges": {
       "declared": 204,
       "dynamic": 0,
-      "static": 8306
+      "static": 11014
     },
     "files": 705,
     "lexed": 517,
@@ -33,20 +36,20 @@
       "d": 29,
       "f": 736,
       "g": 4,
-      "p": 754,
-      "r": 274,
-      "u": 45
+      "p": 1327,
+      "r": 276,
+      "u": 50
     },
     "tests": 198,
     "testsReachingUncertain": 198,
-    "uncertainFiles": 45
+    "uncertainFiles": 50
   },
-  "engine": "trommel-static-5",
-  "goldenTree": "413e47a9138fe26968bbc5e1f57b213e164d02f6",
+  "engine": "trommel-static-6",
+  "goldenTree": "ad75077456e060a72470096b323ac0546c987390",
   "map": {
-    "jsonSha256": "91d013811bfecc9d57d490e92e0bb8083239dd23a9df698b304da28e121df0b8",
-    "smapLength": 124573,
-    "smapSha256": "b6507b25065a0fa16fa35e1a054d5baaa2866d9a3aca2bab69d37ae5befd8018"
+    "jsonSha256": "94ff4ff08f7249e0d2a07f03eca07a1b3ef2b160360f4c8f9e6cd64c33d0057a",
+    "smapLength": 153231,
+    "smapSha256": "a93dbda38b41bc2d8ce691bd811032a57432e6f41c41d97091089cc9927f1b1f"
   },
   "patterns": {
     "createRequireSites": 8,
@@ -108,16 +111,6 @@
       1
     ],
     [
-      "f:packages-private/dts-test/component.test-d.ts",
-      "f:package.json",
-      1
-    ],
-    [
-      "f:packages-private/dts-test/defineComponent.test-d.tsx",
-      "p:npm:node_modules/react",
-      1
-    ],
-    [
       "f:packages-private/dts-test/extractProps.test-d.ts",
       "u:packages-private/dts-test/extractProps.test-d.ts",
       1
@@ -143,6 +136,11 @@
       1
     ],
     [
+      "f:packages-private/sfc-playground/src/download/template/index.html",
+      "u:packages-private/sfc-playground/src/download/template/index.html",
+      1
+    ],
+    [
       "f:packages-private/template-explorer/src/index.ts",
       "f:packages/compiler-dom/dist/compiler-dom.cjs.js",
       1
@@ -155,6 +153,11 @@
     [
       "f:packages/compiler-core/__tests__/testUtils.ts",
       "c:packages/compiler-core/__tests__",
+      1
+    ],
+    [
+      "f:packages/compiler-core/__tests__/transforms/transformElement.spec.ts",
+      "p:npm:packages/compiler-core/node_modules/@vue/shared",
       1
     ],
     [
@@ -188,11 +191,6 @@
       1
     ],
     [
-      "f:packages/compiler-sfc/src/cache.ts",
-      "p:npm:packages/compiler-sfc/node_modules/lru-cache",
-      1
-    ],
-    [
       "f:packages/compiler-sfc/src/parse.ts",
       "d:__mocks__/@babel",
       1
@@ -213,18 +211,8 @@
       1
     ],
     [
-      "f:packages/compiler-sfc/src/script/definePropsDestructure.ts",
-      "p:npm:packages/compiler-sfc/node_modules/estree-walker",
-      1
-    ],
-    [
       "f:packages/compiler-sfc/src/script/normalScript.ts",
       "d:packages/compiler-sfc/__mocks__",
-      1
-    ],
-    [
-      "f:packages/compiler-sfc/src/script/normalScript.ts",
-      "p:npm:packages/compiler-sfc/node_modules/magic-string",
       1
     ],
     [
@@ -283,11 +271,6 @@
       1
     ],
     [
-      "f:packages/runtime-core/__tests__/apiWatch.bench.ts",
-      "p:pnpm:vitest@*",
-      1
-    ],
-    [
       "f:packages/runtime-core/__tests__/helpers/toHandlers.spec.ts",
       "c:packages/runtime-core/__tests__/helpers",
       1
@@ -300,6 +283,16 @@
     [
       "f:packages/runtime-core/__tests__/scopeId.spec.ts",
       "c:packages/runtime-core/__tests__",
+      1
+    ],
+    [
+      "f:packages/runtime-core/src/apiComputed.ts",
+      "f:packages/reactivity/src/index.ts",
+      1
+    ],
+    [
+      "f:packages/runtime-core/src/compat/instanceChildren.ts",
+      "f:packages/shared/src/index.ts",
       1
     ],
     [
@@ -333,6 +326,11 @@
       1
     ],
     [
+      "f:packages/runtime-core/src/scheduler.ts",
+      "p:npm:packages/runtime-core/node_modules/@vue/shared",
+      1
+    ],
+    [
       "f:packages/runtime-dom/__tests__/directives/vOn.spec.ts",
       "c:packages/runtime-dom/__tests__/directives",
       1
@@ -353,13 +351,33 @@
       1
     ],
     [
+      "f:packages/server-renderer/__tests__/ssrTeleport.spec.ts",
+      "p:npm:packages/server-renderer/node_modules/@vue/runtime-dom",
+      1
+    ],
+    [
+      "f:packages/server-renderer/src/helpers/ssrRenderTeleport.ts",
+      "p:npm:packages/server-renderer/node_modules/@vue/runtime-dom",
+      1
+    ],
+    [
       "f:packages/shared/index.js",
       "u:packages/shared/index.js",
       1
     ],
     [
       "f:packages/vue-compat/__tests__/global.spec.ts",
+      "p:pnpm:@vue/runtime-core@*",
+      1
+    ],
+    [
+      "f:packages/vue-compat/__tests__/global.spec.ts",
       "r:packages/reactivity/src",
+      1
+    ],
+    [
+      "f:packages/vue-compat/__tests__/renderFn.spec.ts",
+      "p:pnpm:@vue/shared@*",
       1
     ],
     [
@@ -378,8 +396,8 @@
       1
     ],
     [
-      "f:packages/vue/index.js",
-      "u:packages/vue/index.js",
+      "f:packages/vue/jsx-runtime/index.mjs",
+      "p:pnpm:vue@*",
       1
     ],
     [
@@ -389,17 +407,7 @@
     ],
     [
       "f:rollup.config.js",
-      "f:packages/compiler-core/__tests__/transforms/vFor.spec.ts",
-      1
-    ],
-    [
-      "f:rollup.config.js",
       "f:packages/shared/src/typeUtils.ts",
-      1
-    ],
-    [
-      "f:rollup.config.js",
-      "p:npm:node_modules/@vue/consolidate",
       1
     ],
     [
@@ -433,11 +441,6 @@
       1
     ],
     [
-      "f:scripts/usage-size.js",
-      "p:npm:node_modules/picocolors",
-      1
-    ],
-    [
       "g:inputs.global",
       "f:package.json",
       4
@@ -468,18 +471,18 @@
       4
     ],
     [
-      "p:pnpm:@rollup/pluginutils@5.1.0(rollup@4.68.7)",
-      "p:pnpm:rollup@4.68.7",
+      "p:pnpm:#lockfile",
+      "p:pnpm:punycode@*",
       1
     ],
     [
-      "p:pnpm:@typescript-eslint/typescript-estree@8.70.0(supports-color@7.2.0)(typescript@6.0.3)",
-      "p:pnpm:typescript@6.0.3",
+      "p:pnpm:@jridgewell/remapping@*",
+      "p:pnpm:@jridgewell/remapping@2.3.5",
       1
     ],
     [
-      "p:pnpm:@typescript-eslint/visitor-keys@8.70.0",
-      "p:pnpm:@typescript-eslint/types@8.70.0",
+      "p:pnpm:@rolldown/pluginutils@*",
+      "p:pnpm:@rolldown/pluginutils@1.0.1",
       1
     ],
     [
@@ -488,28 +491,28 @@
       1
     ],
     [
-      "p:pnpm:eslint-plugin-import-x@4.18.1(@typescript-eslint/utils@8.70.0)(eslint@10.15.0)(supports-color@7.2.0)",
-      "p:pnpm:debug@4.4.3(supports-color@7.2.0)",
+      "p:pnpm:deepmerge@4.3.1",
+      "p:pnpm:#lockfile",
       1
     ],
     [
-      "p:pnpm:merge-source-map@1.1.0",
-      "p:pnpm:source-map@0.6.1",
-      1
-    ],
-    [
-      "p:pnpm:sass@1.108.2",
-      "p:pnpm:@parcel/watcher@2.4.1",
-      1
-    ],
-    [
-      "p:pnpm:serve-handler@6.1.7",
-      "p:pnpm:content-disposition@0.5.2",
+      "p:pnpm:range-parser@1.2.0",
+      "p:pnpm:#lockfile",
       1
     ],
     [
       "p:pnpm:wrap-ansi@9.0.0",
       "p:pnpm:string-width@7.2.0",
+      1
+    ],
+    [
+      "p:pnpm:xmlchars@*",
+      "p:pnpm:xmlchars@2.2.0",
+      1
+    ],
+    [
+      "p:pnpm:yocto-queue@*",
+      "p:pnpm:yocto-queue@0.1.0",
       1
     ],
     [
@@ -656,11 +659,27 @@
     "u:packages-private/dts-test/watch.test-d.ts": [
       "line 13: ./utils is unresolved (not found)"
     ],
+    "u:packages-private/sfc-playground/src/App.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:packages-private/sfc-playground/src/download/template/README.md": [
+      "a .md file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:packages-private/sfc-playground/src/download/template/index.html": [
+      "a .html file that is imported is not lexed, so its own imports are unknown"
+    ],
     "u:packages-private/sfc-playground/src/download/template/main.js": [
       "line 2: ./App.vue is unresolved (not found)"
     ],
     "u:packages-private/sfc-playground/src/vue-dev-proxy-prod.ts": [
-      "line 2: vue/dist/vue.runtime.esm-browser.prod.js is unresolved (not found)"
+      "line 2: vue/dist/vue.runtime.esm-browser.prod.js is unresolved (not found)",
+      "line 2: ../../../packages/vue/src/index.ts/dist/vue.runtime.esm-browser.prod.js is unresolved (not found)"
+    ],
+    "u:packages-private/sfc-playground/src/vue-server-renderer-dev-proxy.ts": [
+      "line 2: ../../../packages/vue/src/index.ts/server-renderer is unresolved (not found)"
+    ],
+    "u:packages-private/vite-debug/App.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
     ],
     "u:packages/compiler-core/index.js": [
       "line 4: ./dist/compiler-core.cjs.prod.js is unresolved (not found)",

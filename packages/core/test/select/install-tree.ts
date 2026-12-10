@@ -5,20 +5,21 @@
 // - The universe is the names a to e at 1.0.0 and 2.0.0. Each version depends on up to two
 //   name-and-version pairs and, in Berry only, has at most one peer (classic yarn records no peers,
 //   §6.7, and pnpm writes a resolved peer into the snapshot as a dependency, so it is one here).
+// - A third of the versions also require one name they do not declare, a phantom dependency
+//   (golden-graphs spec §8.2, DECISIONS 45). No lockfile records it; what it loads is up to the layout.
 // - The importers are '', pkgs/p and pkgs/q; the tests are x.test.ts in each, importing 1 to 3 names.
 // - Layouts: pnpm's isolated one (every importer and every package sees exactly what it declares,
-//   through symlinks into node_modules/.pnpm); a hoisted node_modules for classic yarn and Berry's
-//   node-modules linker, placed by `hoist`, which keeps a provided peer visible as Yarn does; and
-//   Plug'n'Play, which places nothing.
+//   through symlinks into node_modules/.pnpm, and one copy of every name is hoisted into
+//   node_modules/.pnpm/node_modules, pnpm's default `hoist-pattern`); a hoisted node_modules for
+//   classic yarn and Berry's node-modules linker, placed by `hoist`, which keeps a provided peer
+//   visible as Yarn does; and Plug'n'Play, which places nothing and lets a package fall back to the
+//   root workspace's declarations (`pnpFallbackMode: dependencies-only`).
 // - H is S after one or two edits: a bumped, added or removed declaration, a re-pointed dependency,
 //   a second version of a name that some entry starts to use, or a re-published tarball.
 //
 // The oracle shares no code with the readers, the model or `locate`, so it can catch a wrong lookup.
 // It follows Node's search path (or Plug'n'Play's declarations) from the test, by name, and lists
 // every package it loads as `pkg <id> <content>` and every name it cannot find as `missing <name>`.
-// `loadsWithout` is the same walk without the edges spec §6.4's residual leaves to position: a
-// test's import of a name its importer does not declare, and an unmet Berry peer in node-modules
-// (rulings R9 and R11).
 import fc from 'fast-check';
 
 export type Layout = 'pnpm' | 'berry-node-modules' | 'berry-pnp' | 'classic';
@@ -37,6 +38,8 @@ export interface Version {
   readonly dependencies: ReadonlyMap<string, string>;
   /** Berry only: the name of its one peer dependency, which its parent is meant to provide and may not. */
   readonly peer: string | null;
+  /** A name its code requires and it does not declare, neither a dependency nor its peer: a phantom dependency. */
+  readonly phantom: string | null;
 }
 
 export interface Install {
@@ -87,15 +90,21 @@ function versionArb(name: string, version: string, berry: boolean): fc.Arbitrary
     .record({
       dependencies: fc.uniqueArray(fc.tuple(fc.constantFrom(...others), fc.constantFrom(...VERSIONS)), { maxLength: 2, selector: ([dependency]) => dependency }),
       peer: berry ? fc.oneof({ weight: 2, arbitrary: fc.constant(null) }, { weight: 1, arbitrary: fc.constantFrom(...others) }) : fc.constant(null),
+      phantom: fc.oneof({ weight: 2, arbitrary: fc.constant(null) }, { weight: 1, arbitrary: fc.constantFrom(...others) }),
     })
-    .map(({ dependencies, peer }) => ({
-      name,
-      version,
-      content: `sha512-${name}-${version}`,
-      dependencies: new Map([...dependencies].sort(([a], [b]) => compareStrings(a, b))),
+    .map(({ dependencies, peer, phantom }) => {
       // A peer is a name the parent provides, never one the package depends on itself.
-      peer: peer !== null && dependencies.some(([dependency]) => dependency === peer) ? null : peer,
-    }));
+      const ownPeer = peer !== null && dependencies.some(([dependency]) => dependency === peer) ? null : peer;
+      return {
+        name,
+        version,
+        content: `sha512-${name}-${version}`,
+        dependencies: new Map([...dependencies].sort(([a], [b]) => compareStrings(a, b))),
+        peer: ownPeer,
+        // A phantom is a name the package neither depends on nor has as its peer.
+        phantom: phantom !== null && (phantom === ownPeer || dependencies.some(([dependency]) => dependency === phantom)) ? null : phantom,
+      };
+    });
 }
 
 function specArb(layout: Layout): fc.Arbitrary<Spec> {
@@ -167,7 +176,12 @@ function withVersion(spec: Spec, id: string, change: (version: Version) => Versi
 function withDependencies(version: Version, change: (dependencies: Map<string, string>) => void): Version {
   const dependencies = new Map(version.dependencies);
   change(dependencies);
-  return { ...version, dependencies: new Map(sortedEntries(dependencies)), peer: version.peer !== null && dependencies.has(version.peer) ? null : version.peer };
+  return {
+    ...version,
+    dependencies: new Map(sortedEntries(dependencies)),
+    peer: version.peer !== null && dependencies.has(version.peer) ? null : version.peer,
+    phantom: version.phantom !== null && dependencies.has(version.phantom) ? null : version.phantom,
+  };
 }
 
 /** Every concrete edit of one kind that applies to `spec`, in a fixed order. */
@@ -240,7 +254,12 @@ function place(spec: Spec, layout: Layout): Install | null {
   return placed === null ? null : { ...spec, used, ...placed };
 }
 
-/** pnpm's isolated layout: each package in node_modules/.pnpm/<id>, its dependencies and every importer's declarations as symlinks. */
+/**
+ * pnpm's isolated layout: each package in node_modules/.pnpm/<id>, its dependencies and every
+ * importer's declarations as symlinks. pnpm's default `hoist-pattern: ['*']` also links one copy of
+ * every name into node_modules/.pnpm/node_modules, which every package in the store finds by walking
+ * up and no importer does: the lowest version used, here.
+ */
 function isolate(spec: Spec, used: readonly string[]): { copies: Map<string, string>; links: Map<string, string> } {
   const store = (id: string): string => `node_modules/.pnpm/${id}/node_modules/${nameOfId(id)}`;
   const copies = new Map<string, string>();
@@ -249,6 +268,10 @@ function isolate(spec: Spec, used: readonly string[]): { copies: Map<string, str
     copies.set(store(id), id);
     for (const [name, version] of spec.universe.get(id)!.dependencies) {
       links.set(`node_modules/.pnpm/${id}/node_modules/${name}`, store(idOf(name, version)));
+    }
+    const hoisted = `node_modules/.pnpm/node_modules/${nameOfId(id)}`;
+    if (!links.has(hoisted)) {
+      links.set(hoisted, store(id));
     }
   }
   for (const [dir, declared] of spec.importers) {
@@ -523,43 +546,11 @@ export function importerOf(install: Install, test: string): string {
   return best;
 }
 
-/**
- * The edges of the walk that spec §6.4's residual leaves to position (rulings R9, R11), by name. The
- * caller decides which names qualify; the walk decides from the install which of their edges are exempt.
- */
-export interface Exempt {
-  /** The test's own imports of these names, where its importer does not declare them. */
-  readonly imports: ReadonlySet<string>;
-  /** In berry-node-modules, a peer of one of these names that the package's parent does not provide. */
-  readonly unmetPeers: ReadonlySet<string>;
-}
-
-const NOTHING: Exempt = { imports: new Set(), unmetPeers: new Set() };
-
 /** Oracle: what `test` loads, walking the placed install as Node (or Plug'n'Play) does. Never calls a reader or `locate`. */
 export function loads(install: Install, layout: Layout, test: string): readonly string[] {
-  return walk(install, layout, test, NOTHING);
-}
-
-/**
- * What `test` loads by paths that cross no exempt edge: an import named in `exempt.imports` that the
- * test's importer does not declare is not followed, nor, in the hoisted Berry layout, a peer named in
- * `exempt.unmetPeers` that the package's parent (the importer or package whose lookup loaded it) does
- * not provide, which Node would find by position. An item `loads` has and this has not is reached
- * only through exempt edges.
- */
-export function loadsWithout(install: Install, layout: Layout, test: string, exempt: Exempt): readonly string[] {
-  return walk(install, layout, test, exempt);
-}
-
-function walk(install: Install, layout: Layout, test: string, exempt: Exempt): readonly string[] {
   const items = new Set<string>();
   const declared = install.importers.get(importerOf(install, test))!;
-  const unmet = layout === 'berry-node-modules' ? exempt.unmetPeers : NOTHING.unmetPeers;
   for (const name of install.tests.get(test) ?? []) {
-    if (exempt.imports.has(name) && !declared.has(name)) {
-      continue;
-    }
     if (layout === 'berry-pnp') {
       // A workspace loads exactly what it declares.
       const version = declared.get(name);
@@ -573,7 +564,7 @@ function walk(install: Install, layout: Layout, test: string, exempt: Exempt): r
       if (location === null) {
         items.add(`missing ${name}`);
       } else {
-        visitNode(install, location, importerParent(declared), items, new Set(), unmet);
+        visitNode(install, location, importerParent(declared), items, new Set());
       }
     }
   }
@@ -581,17 +572,15 @@ function walk(install: Install, layout: Layout, test: string, exempt: Exempt): r
 }
 
 /**
- * A package directory, then each name it requires (its dependencies and its peer), found from there.
- * `parent` is what loaded it: the test's importer, or the package that required it. A peer's copy has
- * the same parent as the package whose peer it is. A peer named in `unmet` that the parent does not
- * provide (`provision`) is not followed.
+ * A package directory, then each name it requires (its dependencies, its peer and its phantom), found
+ * from there by position. `parent` is what loaded it: the test's importer, or the package that
+ * required it. A peer's copy has the same parent as the package whose peer it is.
  */
-function visitNode(install: Install, location: string, parent: Parent, items: Set<string>, seen: Set<string>, unmet: ReadonlySet<string>): void {
+function visitNode(install: Install, location: string, parent: Parent, items: Set<string>, seen: Set<string>): void {
   const id = install.copies.get(location)!;
   const version = install.universe.get(id)!;
   const provided = provision(install.universe, parent, id);
-  const follow = version.peer !== null && (!unmet.has(version.peer) || provided !== null);
-  const key = `${location} ${follow ? 'peer' : ''} ${provided?.id ?? ''}`;
+  const key = `${location} ${provided?.id ?? ''}`;
   if (seen.has(key)) {
     return;
   }
@@ -599,15 +588,18 @@ function visitNode(install: Install, location: string, parent: Parent, items: Se
   items.add(`pkg ${id} ${version.content}`);
   const own: Parent = { dependencies: version.dependencies, self: id, provided };
   const required: [string, Parent][] = [...version.dependencies.keys()].map((name) => [name, own]);
-  if (follow) {
+  if (version.peer !== null) {
     required.push([version.peer, parent]);
+  }
+  if (version.phantom !== null) {
+    required.push([version.phantom, own]);
   }
   for (const [name, provider] of required) {
     const found = find(install, location, name);
     if (found === null) {
       items.add(`missing ${name}`);
     } else {
-      visitNode(install, found, provider, items, seen, unmet);
+      visitNode(install, found, provider, items, seen);
     }
   }
 }
@@ -616,7 +608,8 @@ function visitNode(install: Install, location: string, parent: Parent, items: Se
  * Plug'n'Play: a package loads its own dependencies, and its peer is what its parent provides
  * (`provision`). A dependency of the parent is the parent's own instance of it, a sibling under the
  * same parent. The parent itself, or the peer the parent was provided, is loaded already: it is an
- * ancestor on this path, or the parent's own peer.
+ * ancestor on this path, or the parent's own peer. A phantom falls back to the root workspace's
+ * declaration of that name, its instance there, and is missing when the root does not declare it.
  */
 function visitPnp(install: Install, id: string, parent: Parent, items: Set<string>, seen: Set<string>): void {
   const version = install.universe.get(id)!;
@@ -639,6 +632,15 @@ function visitPnp(install: Install, id: string, parent: Parent, items: Set<strin
   const own: Parent = { dependencies: version.dependencies, self: id, provided };
   for (const [name, dependency] of version.dependencies) {
     visitPnp(install, idOf(name, dependency), own, items, seen);
+  }
+  if (version.phantom !== null) {
+    const root = install.importers.get('')!;
+    const fallback = root.get(version.phantom);
+    if (fallback === undefined) {
+      items.add(`missing ${version.phantom}`);
+    } else {
+      visitPnp(install, idOf(version.phantom, fallback), importerParent(root), items, seen);
+    }
   }
 }
 

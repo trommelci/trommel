@@ -1,23 +1,23 @@
-// The lockfile soundness property (spec 2026-11-15-pnpm-yarn-lockfiles §9.2, DECISIONS 37). A random
-// install in each layout is written out at S and, after one or two edits, at H; the plan from S's
-// map must select every test whose loaded packages differ, as an oracle that walks the placed
+// The lockfile soundness property (spec 2026-11-15-pnpm-yarn-lockfiles §9.2, DECISIONS 37 and 45). A
+// random install in each layout is written out at S and, after one or two edits, at H; the plan from
+// S's map must select every test whose loaded packages differ, as an oracle that walks the placed
 // install finds them (./install-tree.ts). That oracle never reads a lockfile and never calls
-// `locate`, so a wrong lookup in the model shows as a miss.
+// `locate`, so a wrong lookup in the model shows as a miss. Packages also require names they do not
+// declare (phantom dependencies), which no lockfile records.
 //
-// The allowed misses are the two residual cases of §6.4 (rulings R9 and R11): hoisting, for a
-// reason two or more steps away, moved the copy that Node finds by position for
-// - a name the test's own workspace package does not declare, or
-// - in Berry's node-modules layout, an unmet peer: one the package's parent does not provide;
-// while that name's node did not change. A missed test is exempt when every path to every item that
-// differs crosses such an edge, of either case or of both; it is counted by which cases it needs,
-// and the counts are printed. Any other miss fails.
+// No miss is allowed. Before the lockfile node (DECISIONS 45) the property exempted the two residual
+// cases of spec §6.4 (rulings R9 and R11), where hoisting, for a reason two or more steps away, moved
+// the copy that Node finds by position for a name the test's own workspace package does not declare,
+// or for an unmet Berry peer in node-modules. Every test that reaches a package now reaches every
+// entry and name node through the lockfile node, so it runs on any change to the resolved lockfile,
+// and those moves, phantom requires and classic yarn's unrecorded peers are all seen.
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { buildStaticMap, readLockfile, type StaticInput, type TrommelMap } from '../../src/graph/static.ts';
+import { buildStaticMap, type StaticInput, type TrommelMap } from '../../src/graph/static.ts';
 import { selectStatic, type HeadState, type Selection } from '../../src/select/plan.ts';
 import { fakeRepo, type FakeRepo } from '../graph/fake-repo.ts';
-import { importerOf, installOf, installPairArb, loads, loadsWithout, TESTS, writeRepo, type Exempt, type Install, type Layout, type Version } from './install-tree.ts';
+import { installOf, installPairArb, loads, TESTS, writeRepo, type Layout, type Version } from './install-tree.ts';
 
 // The planner helpers of plan.test.ts.
 const isTest = (path: string) => /\.test\.[jt]s$/.test(path);
@@ -36,52 +36,8 @@ const RUNS = 700;
 const LAYOUTS: readonly Layout[] = ['pnpm', 'berry-node-modules', 'berry-pnp', 'classic'];
 const KINDS: Readonly<Record<Layout, string>> = { pnpm: 'pnpm', 'berry-node-modules': 'yarn-berry', 'berry-pnp': 'yarn-berry', classic: 'yarn-classic' };
 
-type Residual = 'undeclared' | 'unmet-peer' | 'mixed';
-
-/**
- * Which residual case of spec §6.4 a missed test is (ruling R11), or null for any other miss. An
- * item that differs is exempt when every path from the test to it, in the oracle's walk, crosses an
- * exempt edge, so that it is in neither side's `loadsWithout`. The exempt edges are
- * - the test's import of a name its own importer declares at neither S nor H, and
- * - in berry-node-modules, a peer that the package's parent does not provide, found by position;
- * each only when the name's node has the same hash at S and at H. The test is exempt when every
- * item that differs is: by undeclared imports alone, by unmet peers alone, or only by the two
- * together. Declarations, parents and positions come from the generated install; the lockfiles are
- * read for the name-node hashes and nothing else.
- */
-function residualCase(layout: Layout, s: Install, h: Install, sRepo: FakeRepo, hRepo: FakeRepo, test: string): Residual | null {
-  const sLock = readLockfile(sRepo.vfs);
-  const hLock = readLockfile(hRepo.vfs);
-  if (sLock.kind !== 'parsed' || hLock.kind !== 'parsed') {
-    return null;
-  }
-  const prefix = layout === 'pnpm' ? 'p:pnpm:' : 'p:yarn:';
-  const unchanged = (name: string): boolean => sLock.lockfile.hash(`${prefix}${name}@*`) === hLock.lockfile.hash(`${prefix}${name}@*`);
-  const importer = importerOf(s, test);
-  const imports = new Set((s.tests.get(test) ?? []).filter((name) => !s.importers.get(importer)!.has(name) && !h.importers.get(importer)!.has(name) && unchanged(name)));
-  const unmetPeers = new Set(
-    layout === 'berry-node-modules' ? [...s.universe.values(), ...h.universe.values()].flatMap((version) => (version.peer === null ? [] : [version.peer])).filter(unchanged) : [],
-  );
-  const before = new Set(loads(s, layout, test));
-  const after = new Set(loads(h, layout, test));
-  const differing = [...[...before].filter((item) => !after.has(item)), ...[...after].filter((item) => !before.has(item))];
-  const exempt = (edges: Exempt): boolean => {
-    const exact = new Set([...loadsWithout(s, layout, test, edges), ...loadsWithout(h, layout, test, edges)]);
-    return differing.every((item) => !exact.has(item));
-  };
-  const none = new Set<string>();
-  if (exempt({ imports, unmetPeers: none })) {
-    return 'undeclared';
-  }
-  if (exempt({ imports: none, unmetPeers })) {
-    return 'unmet-peer';
-  }
-  return exempt({ imports, unmetPeers }) ? 'mixed' : null;
-}
-
 describe.each(LAYOUTS)('lockfile soundness, %s (property)', (layout) => {
   it('selects every test whose loaded packages changed', { timeout: 120_000 }, () => {
-    const residuals: Record<Residual, number> = { undeclared: 0, 'unmet-peer': 0, mixed: 0 };
     fc.assert(
       fc.property(installPairArb(layout), ({ s, h }) => {
         const sRepo = fakeRepo(writeRepo(s, layout));
@@ -93,31 +49,49 @@ describe.each(LAYOUTS)('lockfile soundness, %s (property)', (layout) => {
         expect(map.lockfile.kind).toBe(KINDS[layout]);
         expect(selection.escalations.filter((escalation) => escalation.level === 'L3')).toEqual([]);
         const chosen = new Set(selected(selection));
-        const otherMisses: { test: string; s: readonly string[]; h: readonly string[] }[] = [];
-        const found: Residual[] = [];
+        const misses: { test: string; s: readonly string[]; h: readonly string[] }[] = [];
         for (const test of TESTS) {
           const before = loads(s, layout, test);
           const after = loads(h, layout, test);
-          if (chosen.has(test) || before.join('\n') === after.join('\n')) {
-            continue;
-          }
-          const residual = residualCase(layout, s, h, sRepo, hRepo, test);
-          if (residual === null) {
-            otherMisses.push({ test, s: before, h: after });
-          } else {
-            found.push(residual);
+          if (!chosen.has(test) && before.join('\n') !== after.join('\n')) {
+            misses.push({ test, s: before, h: after });
           }
         }
-        expect(otherMisses).toEqual([]);
-        for (const residual of found) {
-          residuals[residual]++;
-        }
+        expect(misses).toEqual([]);
       }),
       { numRuns: RUNS },
     );
-    console.log(
-      `lockfile soundness, ${layout}: residual misses of spec §6.4 in ${RUNS} runs: ${residuals.undeclared} by undeclared imports only, ${residuals['unmet-peer']} by unmet peers only, ${residuals.mixed} only by both`,
-    );
+  });
+});
+
+// A phantom require loads what the layout puts where the package looks, so the oracle must find it.
+// a@1 requires b without declaring it; the root declares a@1 and b@2, and q declares b@1.
+describe('a phantom dependency, in the generated install', () => {
+  const version = (id: string, dependencies: Record<string, string> = {}, phantom: string | null = null): [string, Version] => {
+    const [name, number] = id.split('@') as [string, string];
+    return [id, { name, version: number, content: `sha512-${name}-${number}`, dependencies: new Map(Object.entries(dependencies)), peer: null, phantom }];
+  };
+  const universe = new Map([...['a', 'b', 'c', 'd', 'e'].flatMap((name) => ['1.0.0', '2.0.0'].map((number) => version(`${name}@${number}`))), version('a@1.0.0', {}, 'b')]);
+  const tests = new Map(TESTS.map((test) => [test, ['a']]));
+  const spec = {
+    universe,
+    tests,
+    importers: new Map([
+      ['', new Map([['a', '1.0.0'], ['b', '2.0.0']])],
+      ['pkgs/p', new Map<string, string>()],
+      ['pkgs/q', new Map([['b', '1.0.0']])],
+    ]),
+  };
+
+  it.each([
+    // The hoisted layouts and Plug'n'Play's fallback give the root's copy, b@2.
+    ['classic', 'pkg b@2.0.0 sha512-b-2.0.0'],
+    ['berry-node-modules', 'pkg b@2.0.0 sha512-b-2.0.0'],
+    ['berry-pnp', 'pkg b@2.0.0 sha512-b-2.0.0'],
+    // pnpm's .pnpm/node_modules holds the lowest version used, b@1, which no importer of a declares.
+    ['pnpm', 'pkg b@1.0.0 sha512-b-1.0.0'],
+  ] as const)('loads the copy the layout puts in reach (%s)', (layout, loaded) => {
+    expect(loads(installOf(layout, spec)!, layout, 'x.test.ts')).toEqual(['pkg a@1.0.0 sha512-a-1.0.0', loaded]);
   });
 });
 
@@ -128,7 +102,7 @@ describe.each(LAYOUTS)('lockfile soundness, %s (property)', (layout) => {
 describe('a peer that names its parent, in the generated install', () => {
   const version = (id: string, dependencies: Record<string, string> = {}, peer: string | null = null): [string, Version] => {
     const [name, number] = id.split('@') as [string, string];
-    return [id, { name, version: number, content: `sha512-${name}-${number}`, dependencies: new Map(Object.entries(dependencies)), peer }];
+    return [id, { name, version: number, content: `sha512-${name}-${number}`, dependencies: new Map(Object.entries(dependencies)), peer, phantom: null }];
   };
   const universe = new Map([
     ...['a', 'b', 'c', 'd', 'e'].flatMap((name) => ['1.0.0', '2.0.0'].map((number) => version(`${name}@${number}`))),

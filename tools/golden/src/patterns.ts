@@ -22,7 +22,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 const isUnlexed = (specifier: string): boolean => UNLEXED.test(specifier.replace(/[?#].*$/s, ''));
 
-/** The `file:` values of a package.json's dependency fields that point outside every member directory. */
+/**
+ * The `file:` values of a package.json's dependency fields that point outside every member directory.
+ * Since DECISIONS 50 the map follows each to its directory, so the count says where a review looks.
+ */
 function fileLinksIn(path: string, text: string | null, memberDirs: ReadonlySet<string>): number {
   let json: unknown;
   try {
@@ -85,7 +88,9 @@ function installedNames(map: TrommelMap): Set<string> {
 }
 
 /** The root package.json's name, or null. Trommel's resolver claims it as a workspace at the root
- * whether or not an install links it, so it can be shadowed like any member's (M6, probe 6). */
+ * whether or not an install links it, so it can be shadowed like any member's (M6, probe 6). Since
+ * DECISIONS 46 every bare import of such a name also has the edge of the lockfile's lookup, so the
+ * count says where a review looks, not where the map has a gap. */
 function rootName(tree: Vfs): string | null {
   let json: unknown;
   try {

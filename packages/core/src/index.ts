@@ -5,6 +5,7 @@ export { CatFileParser, type CatFileRecord } from './git/cat-file.ts';
 export { lsTree, readBlobs, readObjectFormat, repoRoot, type ObjectFormat } from './git/git.ts';
 export { LsTreeParser, objectTypeOf, parseLsTree, type LsTreeEntry, type ObjectType } from './git/ls-tree.ts';
 export { GitVfs } from './git/vfs.ts';
+export { isStylesheet, scanStylesheet, styleDialectOf, type StyleDialect, type StyleRecord, type StyleRuleKind, type StyleScan } from './lex/css.ts';
 export { dialectOf, lexImports, lexImportsFromBytes, type Dialect, type DiagnosticCode, type ImportKind, type ImportRecord, type LexDiagnostic, type LexResult } from './lex/ts.ts';
 export { DECLARED, DYNAMIC, forwardReach, forwardTree, Graph, GraphBuilder, reverseReach, STATIC, whyPath, type Reach } from './graph/graph.ts';
 export { globToRegExp, matchGlobs } from './resolve/glob.ts';
@@ -13,6 +14,7 @@ export { dirname, exportsTargets, globKey, joinPath, MemoryVfs, Resolver, type E
 export { parsePnpmWorkspace } from './resolve/yaml.ts';
 export { detectLockfile, LOCKFILE_PATHS, NpmLockfile, npmLockfile, parseNpmLockfile, type DetectedLockfile, type LockedPackage, type Unparseable } from './lockfile/npm.ts';
 export { buildStaticMap, ENGINE, fileHash, globHash, hubHash, isHub, isLexed, isModule, listingHash, MAP_VERSION, readLockfile, sha256, type DeclaredRule, type LockfileState, type MapLockfile, type TrommelMap, type StaticInput } from './graph/static.ts';
+export { aliasRecords, type RunnerAlias } from './graph/alias.ts';
 export { MapError, mapGraph, mapIndex } from './graph/map.ts';
 export { CONFIG_PATH, runAll, selectStatic, type Escalation, type HeadState, type PlanRules, type Selection } from './select/plan.ts';
 export { explainTest, type ExplainContext, type Explanation, type SeedPath, type Target, type Verdict } from './select/explain.ts';

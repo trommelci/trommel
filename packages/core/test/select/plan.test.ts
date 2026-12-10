@@ -137,7 +137,8 @@ describe('selectStatic', () => {
   it('selects importers of every copy of a package when a new copy is installed elsewhere', () => {
     const head = { ...BASE, 'package-lock.json': LOCK('sha512-1', { 'node_modules/x/node_modules/lodash': { version: '3', integrity: 'sha512-3' } }) };
     const selection = plan(BASE, head);
-    expect(selection.changed).toEqual(['p:npm:node_modules/lodash']);
+    // The new location also changes the lockfile node's list of locations (DECISIONS 45).
+    expect(selection.changed).toEqual(['p:npm:#lockfile', 'p:npm:node_modules/lodash']);
     expect(selected(selection)).toEqual(['test/c.test.ts']);
   });
 
@@ -145,11 +146,12 @@ describe('selectStatic', () => {
     const lock = (extra: Record<string, unknown>) =>
       LOCK('sha512-1', { 'node_modules/x': { version: '1', integrity: 'sha512-x', dependencies: { foo: '1' } }, 'node_modules/x/node_modules/foo': { version: '1', integrity: 'sha512-f' }, ...extra });
     const base = { ...BASE, 'package-lock.json': lock({}), 'src/d.ts': "import 'x';\n", 'test/d.test.ts': "import '../src/d';\n" };
-    // w is new and declares foo, which nothing installs at the root: head has a ⊥ node p:npm:node_modules/foo, and x's own copy of foo is not shadowed by it
+    // w is new and declares foo, which nothing installs at the root: head has a ⊥ node p:npm:node_modules/foo, and x's own copy of foo is not shadowed by it.
+    // w itself is a new install location, which any installed package may load undeclared: the lockfile node changes, and every test that reaches a package runs (DECISIONS 45).
     const head = { ...base, 'package-lock.json': lock({ 'node_modules/w': { version: '1', integrity: 'sha512-w', dependencies: { foo: '1' } } }) };
     const selection = plan(base, head);
-    expect(selection.changed).toEqual([]);
-    expect(selected(selection)).toEqual([]);
+    expect(selection.changed).toEqual(['p:npm:#lockfile']);
+    expect(selected(selection)).toEqual(['test/c.test.ts', 'test/d.test.ts']);
   });
 
   it('selects bare importers when the workspace packages change', () => {
@@ -322,7 +324,8 @@ describe('selectStatic', () => {
       const selection = plan(base, head, { ignore: ['**/*.md', 'scripts/**', 'node_modules/eslint'] });
       expect(selection.escalations).toEqual([]);
       expect(selection.ignored).toEqual(['README.md', 'node_modules/eslint', 'scripts/seed.ts']);
-      expect(selected(selection)).toEqual([]);
+      // c reaches lodash, and through the lockfile node the eslint bump: ignore exempts escalations only (DECISIONS 45).
+      expect(selected(selection)).toEqual(['test/c.test.ts']);
     });
 
     it('does not escalate a deleted test, which reaches itself in the map', () => {
@@ -436,12 +439,120 @@ describe('pnpm and yarn lockfiles', () => {
     'packages/b/b.test.ts': "import './index';\n",
   });
 
-  it.each(['pnpm', 'yarn-berry', 'yarn-classic'] as const)("a lockfile-only bump in packages/a selects a's tests and not b's (%s)", (flavour) => {
+  // Before the lockfile node (DECISIONS 45) b's test was a would-skip: package-level selection. Any
+  // package b loads may load foo without declaring it, so b's test now runs through that node.
+  it.each(['pnpm', 'yarn-berry', 'yarn-classic'] as const)("a lockfile-only bump in packages/a selects a's tests through a's lookup, and b's through the lockfile node (%s)", (flavour) => {
     const base = repo(flavour, lockOf(flavour, '1.0.0', '1.0.0'));
     const selection = plan(base, repo(flavour, lockOf(flavour, '1.1.0', '1.0.0')));
     expect(selection.escalations).toEqual([]);
-    expect(selected(selection)).toEqual(['packages/a/a.test.ts']);
-    expect(selection.wouldSkip).toEqual(['packages/b/b.test.ts']);
+    expect(selected(selection)).toEqual(['packages/a/a.test.ts', 'packages/b/b.test.ts']);
+    const prefix = flavour === 'pnpm' ? 'p:pnpm:' : 'p:yarn:';
+    const pathOf = (test: string) => selection.affected.find((a) => a.test === test)!.path;
+    expect(pathOf('packages/a/a.test.ts')).toContain('p:npm:packages/a/node_modules/foo');
+    expect(pathOf('packages/a/a.test.ts')).not.toContain(`${prefix}#lockfile`);
+    expect(pathOf('packages/b/b.test.ts')).toContain(`${prefix}#lockfile`);
+  });
+
+  // A package that loads a name it does not declare (a phantom dependency, golden-graphs spec §8.2):
+  // x, which a declares, loads y, which b declares, by hoisting, through pnpm's .pnpm/node_modules or
+  // Plug'n'Play's fallback. The lockfile does not record it, and in classic yarn a peer is the same
+  // case (spec §6.7). A bump of y reaches b's test directly, so nothing escalates; before the lockfile
+  // node a's test was a would-skip.
+  describe('a phantom dependency', () => {
+    type Kind = 'npm' | Flavour;
+    const declaring = (name: string, dependency: string) => JSON.stringify({ name, dependencies: { [dependency]: '^1.0.0' } });
+    function phantomLock(kind: Kind, y: string): [string, string] {
+      switch (kind) {
+        case 'npm':
+          return [
+            'package-lock.json',
+            JSON.stringify({
+              lockfileVersion: 3,
+              packages: {
+                '': { name: 'app', workspaces: ['packages/*'] },
+                'packages/a': { name: 'a', dependencies: { x: '^1.0.0' } },
+                'packages/b': { name: 'b', dependencies: { y: '^1.0.0' } },
+                'node_modules/a': { resolved: 'packages/a', link: true },
+                'node_modules/b': { resolved: 'packages/b', link: true },
+                'node_modules/x': { version: '1.0.0', integrity: 'sha512-x' },
+                'node_modules/y': { version: y, integrity: `sha512-y${y}` },
+              },
+            }),
+          ];
+        case 'pnpm':
+          return [
+            'pnpm-lock.yaml',
+            `lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/a:\n    dependencies:\n      x:\n        specifier: ^1.0.0\n        version: 1.0.0\n\n  packages/b:\n    dependencies:\n      y:\n        specifier: ^1.0.0\n        version: ${y}\n\npackages:\n\n  x@1.0.0:\n    resolution: {integrity: sha512-x}\n\n  y@${y}:\n    resolution: {integrity: sha512-y${y}}\n\nsnapshots:\n\n  x@1.0.0: {}\n\n  y@${y}: {}\n`,
+          ];
+        case 'yarn-berry': {
+          const workspace = (name: string, dir: string, deps: string) => `"${name}@workspace:${dir}":\n  version: 0.0.0-use.local\n  resolution: "${name}@workspace:${dir}"\n${deps}  languageName: unknown\n  linkType: soft\n`;
+          return [
+            'yarn.lock',
+            [
+              '__metadata:\n  version: 8\n  cacheKey: 8\n',
+              workspace('a', 'packages/a', '  dependencies:\n    x: "npm:^1.0.0"\n'),
+              workspace('app', '.', ''),
+              workspace('b', 'packages/b', '  dependencies:\n    y: "npm:^1.0.0"\n'),
+              '"x@npm:^1.0.0":\n  version: 1.0.0\n  resolution: "x@npm:1.0.0"\n  checksum: 10c0/x\n  languageName: node\n  linkType: hard\n',
+              `"y@npm:^1.0.0":\n  version: ${y}\n  resolution: "y@npm:${y}"\n  checksum: 10c0/y${y}\n  languageName: node\n  linkType: hard\n`,
+            ].join('\n'),
+          ];
+        }
+        case 'yarn-classic':
+          return [
+            'yarn.lock',
+            `# yarn lockfile v1\n\n\nx@^1.0.0:\n  version "1.0.0"\n  resolved "https://registry.yarnpkg.com/x/-/x-1.0.0.tgz#x"\n  integrity sha512-x\n\ny@^1.0.0:\n  version "${y}"\n  resolved "https://registry.yarnpkg.com/y/-/y-${y}.tgz#y"\n  integrity sha512-y${y}\n`,
+          ];
+      }
+    }
+    const phantomRepo = (kind: Kind, y: string): Files => {
+      const [path, text] = phantomLock(kind, y);
+      return {
+        'package.json': '{"name":"app","workspaces":["packages/*"]}',
+        [path]: text,
+        'packages/a/package.json': declaring('a', 'x'),
+        'packages/a/index.ts': "import 'x';\n",
+        'packages/a/a.test.ts': "import './index';\n",
+        'packages/b/package.json': declaring('b', 'y'),
+        'packages/b/b.test.ts': "import 'y';\n",
+      };
+    };
+
+    it.each([
+      ['npm', 'p:npm:#lockfile'],
+      ['pnpm', 'p:pnpm:#lockfile'],
+      ['yarn-berry', 'p:yarn:#lockfile'],
+      ['yarn-classic', 'p:yarn:#lockfile'],
+    ] as const)('a bump of the name it loads selects the test that reaches the package (%s)', (kind, node) => {
+      const selection = plan(phantomRepo(kind, '1.0.0'), phantomRepo(kind, '1.1.0'));
+      expect(selection.escalations).toEqual([]);
+      expect(selected(selection)).toEqual(['packages/a/a.test.ts', 'packages/b/b.test.ts']);
+      const path = selection.affected.find((a) => a.test === 'packages/a/a.test.ts')!.path;
+      // test → … → x → the lockfile node → y's name node, or for npm y's install location.
+      expect(path.slice(-2, -1)).toEqual([node]);
+      expect(path.at(-1)).toMatch(kind === 'npm' ? /^p:npm:node_modules\/y$/ : /^p:(pnpm|yarn):y@\*$/);
+    });
+  });
+
+  // HANDOFF §10 item 18 (DECISIONS 45): spec §8.2 expected the root escalation for a bumped package that
+  // no test reaches to stop, since the lockfile node reaches every package from any test that reaches
+  // one. It still fires: the unmapped-input rule (DECISIONS 29) judges reach without the lockfile node,
+  // so it guards what is loaded outside the graph exactly as before, until Ojas answers item 18.
+  it('a bump that only the lockfile node reaches still escalates the root, and tests that reach a package run through that node', () => {
+    const lock = (espree: string) =>
+      `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    devDependencies:\n      eslint:\n        specifier: ^9.0.0\n        version: 9.0.0\n\n  packages/a:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n        version: 1.0.0\n\n  packages/b: {}\n\npackages:\n\n  eslint@9.0.0:\n    resolution: {integrity: sha512-eslint}\n\n  espree@${espree}:\n    resolution: {integrity: sha512-espree${espree}}\n\n  foo@1.0.0:\n    resolution: {integrity: sha512-foo}\n\nsnapshots:\n\n  eslint@9.0.0:\n    dependencies:\n      espree: ${espree}\n\n  espree@${espree}: {}\n\n  foo@1.0.0: {}\n`;
+    const files = (espree: string): Files => ({ ...repo('pnpm', lock(espree)), 'packages/b/index.ts': '' });
+    // Only espree moves: eslint's root lookup keeps its hash, and eslint's entry changes with its dependency.
+    const selection = plan(files('1.0.0'), files('1.1.0'));
+    expect(selection.changed).not.toContain('p:npm:node_modules/eslint');
+    expect(selection.escalations).toEqual([
+      { level: 'L1', scope: '', cause: 'p:pnpm:eslint@9.0.0 changed and no test reaches it' },
+      { level: 'L1', scope: '', cause: 'p:pnpm:espree@1.0.0 changed and no test reaches it' },
+    ]);
+    expect(selection.affected.map((a) => a.test)).toEqual(['packages/a/a.test.ts']);
+    expect(selection.affected[0]!.path).toContain('p:pnpm:#lockfile');
+    expect(selection.forced.map((f) => f.test)).toEqual(['packages/b/b.test.ts']);
+    expect(selection.wouldSkip).toEqual([]);
   });
 
   it('a bump of a transitive dependency selects the tests that reach it', () => {
@@ -552,6 +663,97 @@ describe('pnpm and yarn lockfiles', () => {
     expect(selection.ignored).toEqual(['node_modules/eslint']);
     expect(selected(selection)).toEqual([]);
   });
+
+  // The lockfile node's cost (DECISIONS 45): inputs.ignore exempts only what no test reaches. A test
+  // that reaches any package reaches the eslint entry through the lockfile node, so it runs.
+  it('inputs.ignore node_modules/eslint still exempts the escalation, but a test that reaches a package runs', () => {
+    const lock = (eslint: string) =>
+      `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    devDependencies:\n      eslint:\n        specifier: ^9.0.0\n        version: ${eslint}\n\n  packages/a:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n        version: 1.0.0\n\n  packages/b: {}\n\npackages:\n\n  eslint@${eslint}:\n    resolution: {integrity: sha512-eslint${eslint}}\n\n  foo@1.0.0:\n    resolution: {integrity: sha512-foo}\n\nsnapshots:\n\n  eslint@${eslint}: {}\n\n  foo@1.0.0: {}\n`;
+    const files = (eslint: string): Files => ({ ...repo('pnpm', lock(eslint)), 'packages/b/index.ts': '' });
+    const selection = plan(files('9.0.0'), files('9.1.0'), { ignore: ['node_modules/eslint'] });
+    expect(selection.escalations).toEqual([]);
+    expect(selection.ignored).toEqual(['node_modules/eslint']);
+    expect(selection.affected.map((a) => a.test)).toEqual(['packages/a/a.test.ts']);
+    expect(selection.affected[0]!.path).toContain('p:pnpm:#lockfile');
+    expect(selection.wouldSkip).toEqual(['packages/b/b.test.ts']);
+  });
+});
+
+// The foundation review's M6, probe 6: packages/app declares lib@^1.0.0 while the workspace package
+// lib is 2.0.0, so app loads an installed copy. A lockfile-only bump of that copy must select app's
+// test through the import's edge, not through an escalation of an unreached package node.
+describe('a workspace package shadowed by an installed copy (M6, probe 6)', () => {
+  type Flavour = 'npm' | 'pnpm' | 'yarn-berry' | 'yarn-classic';
+  const lockName: Record<Flavour, string> = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', 'yarn-berry': 'yarn.lock', 'yarn-classic': 'yarn.lock' };
+
+  /** The lockfile in which packages/app's lib@^1.0.0 resolves to the registry copy `version`. */
+  function lockOf(flavour: Flavour, version: string): string {
+    switch (flavour) {
+      case 'npm':
+        return JSON.stringify({
+          lockfileVersion: 3,
+          packages: {
+            '': { name: 'root', workspaces: ['packages/*'] },
+            'node_modules/lib': { resolved: 'packages/lib', link: true },
+            'packages/app': { name: 'app', dependencies: { lib: '^1.0.0' } },
+            'packages/app/node_modules/lib': { version, integrity: `sha512-lib${version}` },
+            'packages/lib': { name: 'lib', version: '2.0.0' },
+          },
+        });
+      case 'pnpm':
+        return `lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/app:\n    dependencies:\n      lib:\n        specifier: ^1.0.0\n        version: ${version}\n\n  packages/lib: {}\n\npackages:\n\n  lib@${version}:\n    resolution: {integrity: sha512-lib${version}}\n\nsnapshots:\n\n  lib@${version}: {}\n`;
+      case 'yarn-berry': {
+        const workspace = (name: string, dir: string, deps: string) => `"${name}@workspace:${dir}":\n  version: 0.0.0-use.local\n  resolution: "${name}@workspace:${dir}"\n${deps}  languageName: unknown\n  linkType: soft\n`;
+        return [
+          '__metadata:\n  version: 8\n  cacheKey: 10c0\n',
+          workspace('app', 'packages/app', '  dependencies:\n    lib: "npm:^1.0.0"\n'),
+          `"lib@npm:^1.0.0":\n  version: ${version}\n  resolution: "lib@npm:${version}"\n  checksum: 10c0/lib${version}\n  languageName: node\n  linkType: hard\n`,
+          workspace('lib', 'packages/lib', ''),
+          workspace('root', '.', ''),
+        ].join('\n');
+      }
+      case 'yarn-classic':
+        return `# yarn lockfile v1\n\n\nlib@^1.0.0:\n  version "${version}"\n  resolved "https://registry.yarnpkg.com/lib/-/lib-${version}.tgz#x"\n  integrity sha512-lib${version}\n`;
+    }
+  }
+
+  const repo = (flavour: Flavour, version: string): Files => ({
+    'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+    ...(flavour === 'pnpm' ? { 'pnpm-workspace.yaml': 'packages:\n  - packages/*\n' } : {}),
+    [lockName[flavour]]: lockOf(flavour, version),
+    'packages/lib/package.json': '{"name":"lib","version":"2.0.0"}',
+    'packages/lib/index.ts': 'export const lib = 2;\n',
+    'packages/lib/lib.test.ts': "import './index';\n",
+    'packages/app/package.json': '{"name":"app","dependencies":{"lib":"^1.0.0"}}',
+    'packages/app/index.ts': "import 'lib';\n",
+    'packages/app/app.test.ts': "import './index';\n",
+  });
+
+  it.each(['npm', 'pnpm', 'yarn-berry', 'yarn-classic'] as const)("a bump of the copy selects app's test through the import (%s)", (flavour) => {
+    const selection = plan(repo(flavour, '1.0.0'), repo(flavour, '1.0.1'));
+    expect(selection.escalations).toEqual([]);
+    expect(selection.affected.map((a) => a.test)).toEqual(['packages/app/app.test.ts']);
+    expect(selection.wouldSkip).toEqual(['packages/lib/lib.test.ts']);
+  });
+
+  // prettier's scripts/release/run.js: the root's own name, from a package scope with no name.
+  it("a bump of the root's installed copy selects a test that imports the root's name from outside its scope", () => {
+    const lock = (version: string) =>
+      `__metadata:\n  version: 8\n  cacheKey: 10c0\n\n"app@npm:^1.0.0":\n  version: ${version}\n  resolution: "app@npm:${version}"\n  checksum: 10c0/app${version}\n  languageName: node\n  linkType: hard\n\n"app@workspace:.":\n  version: 0.0.0-use.local\n  resolution: "app@workspace:."\n  dependencies:\n    app: "npm:^1.0.0"\n  languageName: unknown\n  linkType: soft\n`;
+    const files = (version: string): Files => ({
+      'package.json': '{"name":"app","version":"2.0.0","devDependencies":{"app":"^1.0.0"}}',
+      'yarn.lock': lock(version),
+      'src/index.ts': 'export const x = 1;\n',
+      'src/index.test.ts': "import './index';\n",
+      'scripts/release/package.json': '{"type":"module"}',
+      'scripts/release/run.js': "await import('app/package.json');\n",
+      'scripts/release/run.test.js': "import './run.js';\n",
+    });
+    const selection = plan(files('1.0.0'), files('1.0.1'));
+    expect(selection.escalations).toEqual([]);
+    expect(selection.affected.map((a) => a.test)).toEqual(['scripts/release/run.test.js']);
+    expect(selection.wouldSkip).toEqual(['src/index.test.ts']);
+  });
 });
 
 // Soundness of the whole static pipeline (builder, map, Δ and selection) against an oracle that
@@ -656,5 +858,136 @@ describe('glob dialect selection', () => {
 
     const onNewX = selected(plan(GLOB_REPO, { ...GLOB_REPO, 'src/plugins/x.ts': 'export const x = 1;\n' }));
     expect(onNewX).toEqual(['test/base.test.ts', 'test/negclass.test.ts', 'test/nested.test.ts']);
+  });
+});
+
+// HANDOFF §8 item 8, DECISIONS 47: what a bump of a nested project's own lockfile reaches.
+describe('a nested project lockfile', () => {
+  const NESTED: Files = {
+    ...BASE,
+    'scripts/release/package.json': '{"private":true}',
+    'scripts/release/yarn.lock': 'lodash@4:\n  version "4.0.0"\n',
+    'scripts/release/run.js': "import _ from 'lodash';\n",
+    'test/release.test.ts': "import '../scripts/release/run.js';\n",
+  };
+
+  it("runs a test that reaches a bare import below it on every plan, and a bump of it escalates nothing", () => {
+    const bumped = { ...NESTED, 'scripts/release/yarn.lock': 'lodash@4:\n  version "4.1.0"\n' };
+    const selection = plan(NESTED, bumped);
+    expect(selection.changed).toEqual(['f:scripts/release/yarn.lock']);
+    // A test reaches the nested lockfile through run.js, so its change is no unmapped input of the root.
+    expect(selection.escalations).toEqual([]);
+    expect(selected(selection)).toEqual(['test/release.test.ts']);
+    // Uncertain, so it runs with nothing changed too, while the root lockfile's lodash is the other copy.
+    expect(selected(plan(NESTED, NESTED))).toEqual(['test/release.test.ts']);
+  });
+
+  it('a bump of the root lockfile still selects the root project only through the root lockfile', () => {
+    const selection = plan(NESTED, { ...NESTED, 'package-lock.json': LOCK('sha512-2') });
+    expect(selected(selection)).toEqual(['test/c.test.ts', 'test/release.test.ts']);
+    expect(selection.affected.find((a) => a.test === 'test/c.test.ts')!.path.at(-1)).toBe('p:npm:node_modules/lodash');
+  });
+});
+
+describe('a file: or link: dependency outside the workspace (M6, probe 5)', () => {
+  type Flavour = 'npm' | 'pnpm' | 'yarn-berry' | 'yarn-classic';
+  const locator = 'locator=app%40workspace%3Apackages%2Fapp';
+  const lockOf: Record<Flavour, [string, string]> = {
+    npm: [
+      'package-lock.json',
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          '': { name: 'root', workspaces: ['packages/*'] },
+          'node_modules/foo': { resolved: 'vendor/foo', link: true },
+          'packages/app': { name: 'app', dependencies: { foo: 'link:../../vendor/foo' } },
+          'vendor/foo': { name: 'foo', version: '1.0.0' },
+        },
+      }),
+    ],
+    pnpm: ['pnpm-lock.yaml', "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/app:\n    dependencies:\n      foo:\n        specifier: link:../../vendor/foo\n        version: link:../../vendor/foo\n"],
+    'yarn-berry': [
+      'yarn.lock',
+      `__metadata:\n  version: 8\n  cacheKey: 10c0\n\n"app@workspace:packages/app":\n  version: 0.0.0-use.local\n  resolution: "app@workspace:packages/app"\n  dependencies:\n    foo: "link:../../vendor/foo::${locator}"\n  languageName: unknown\n  linkType: soft\n\n"foo@link:../../vendor/foo::${locator}":\n  version: 0.0.0-use.local\n  resolution: "foo@link:../../vendor/foo::${locator}"\n  languageName: unknown\n  linkType: soft\n`,
+    ],
+    'yarn-classic': ['yarn.lock', '# yarn lockfile v1\n\n\n'],
+  };
+
+  const repo = (flavour: Flavour, util: string): Files => ({
+    'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+    ...(flavour === 'pnpm' ? { 'pnpm-workspace.yaml': 'packages:\n  - packages/*\n' } : {}),
+    [lockOf[flavour][0]]: lockOf[flavour][1],
+    'vendor/foo/package.json': '{"name":"foo","version":"1.0.0","main":"index.js"}',
+    'vendor/foo/index.js': "require('./util.js');\n",
+    'vendor/foo/util.js': util,
+    'packages/app/package.json': '{"name":"app","dependencies":{"foo":"link:../../vendor/foo"}}',
+    'packages/app/index.ts': "import 'foo';\n",
+    'packages/app/app.test.ts': "import './index';\n",
+    'packages/lib/package.json': '{"name":"lib"}',
+    'packages/lib/lib.test.ts': 'export {};\n',
+  });
+
+  it.each(['npm', 'pnpm', 'yarn-berry', 'yarn-classic'] as const)("an edit in the linked directory selects app's test through the import (%s)", (flavour) => {
+    const selection = plan(repo(flavour, ''), repo(flavour, 'module.exports = 1;\n'));
+    expect(selection.escalations).toEqual([]);
+    expect(selection.affected.map((a) => a.test)).toEqual(['packages/app/app.test.ts']);
+    expect(selection.wouldSkip).toEqual(['packages/lib/lib.test.ts']);
+  });
+});
+
+describe('files that an import loads and the engine does not lex (DECISIONS 48)', () => {
+  const STYLED: Files = {
+    'package.json': '{"name":"app"}',
+    'package-lock.json': LOCK('sha512-1'),
+    'src/a.ts': "import './a.scss';\n",
+    'src/a.scss': '@use "./vars";\n',
+    'src/_vars.scss': '$a: 1;\n',
+    'test/a.test.ts': "import '../src/a';\n",
+    'test/plain.test.ts': '',
+  };
+
+  it('selects the test, with no escalation, when a partial that its stylesheet uses is edited', () => {
+    const selection = plan(STYLED, { ...STYLED, 'src/_vars.scss': '$a: 2;\n' });
+    expect(selection.escalations).toEqual([]);
+    expect(selected(selection)).toEqual(['test/a.test.ts']);
+    expect(selection.affected[0]!.path).toEqual(['f:test/a.test.ts', 'r:src/a', 'f:src/a.ts', 'f:src/a.scss', 'f:src/_vars.scss']);
+  });
+
+  it('selects it, with no escalation, when a candidate that Sass would pick first appears', () => {
+    const selection = plan(STYLED, { ...STYLED, 'src/vars.scss': '$a: 3;\n' });
+    expect(selection.escalations).toEqual([]);
+    expect(selected(selection)).toEqual(['test/a.test.ts']);
+  });
+
+  it('always runs a test that loads a .vue file', () => {
+    const base: Files = { ...BASE, 'src/v.ts': "import './App.vue';\n", 'src/App.vue': '<template/>\n', 'test/v.test.ts': "import '../src/v';\n" };
+    const selection = plan(base, base);
+    expect(selected(selection)).toEqual(['test/v.test.ts']);
+    expect(selection.affected[0]!.path.at(-1)).toBe('u:src/App.vue');
+  });
+});
+
+describe('runner aliases that trommel.config.json declares (DECISIONS 49)', () => {
+  const VUE: Files = {
+    'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
+    'packages/vue/package.json': '{"name":"vue","main":"index.js"}',
+    // A lockfile, since a workspace import without one is uncertain (DECISIONS 46).
+    'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'root', workspaces: ['packages/*'] }, 'packages/vue': { name: 'vue' }, 'node_modules/vue': { resolved: 'packages/vue', link: true } } }),
+    'packages/vue/index.js': 'module.exports = {};\n',
+    'packages/vue/src/index.ts': 'export const h = 1;\n',
+    'test/h.test.ts': "import { h } from 'vue';\n",
+  };
+  const edited: Files = { ...VUE, 'packages/vue/src/index.ts': 'export const h = 2;\n' };
+
+  it('reaches the file an alias names, so an edit to it affects the test', () => {
+    const aliases = [{ find: 'vue', replacement: './packages/vue/src/index.ts' }];
+    const aliased = plan(VUE, edited, {}, { aliases });
+    expect(selected(aliased)).toEqual(['test/h.test.ts']);
+    expect(aliased.affected.map((a) => [a.test, a.path.at(-1)])).toEqual([['test/h.test.ts', 'f:packages/vue/src/index.ts']]);
+    expect(aliased.escalations).toEqual([]);
+    // Without the alias no test reaches the file: only the backstop for an unreached file runs the test.
+    const bare = plan(VUE, edited);
+    expect(bare.affected).toEqual([]);
+    expect(bare.escalations).not.toEqual([]);
   });
 });

@@ -118,16 +118,18 @@ describe('npmLockfile', () => {
     expect(lock.hash('p:npm:node_modules/a/node_modules/b')).toBe('sha512-CCC');
     expect(lock.hash('p:npm:node_modules/nothing')).toBeUndefined();
     const installed = [...lock.nodes].filter(([, hash]) => hash !== null).map(([key]) => key);
-    expect(installed).toEqual([...parse(V3).packages.keys()].map((location) => `p:npm:${location}`));
+    // and the lockfile node (DECISIONS 45), whose hash covers the list of locations
+    expect(installed).toEqual([...[...parse(V3).packages.keys()].map((location) => `p:npm:${location}`), 'p:npm:#lockfile']);
   });
 
   it('its dependencies are the resolved locations and the ⊥ nodes of missing names', () => {
     // a declares b (its own copy), shared (hoisted) and react (installed nowhere)
-    expect(lock.dependencies('p:npm:node_modules/a')).toEqual(['p:npm:node_modules/a/node_modules/b', 'p:npm:node_modules/react', 'p:npm:node_modules/shared']);
+    // and every location depends on the lockfile node (DECISIONS 45)
+    expect(lock.dependencies('p:npm:node_modules/a')).toEqual(['p:npm:#lockfile', 'p:npm:node_modules/a/node_modules/b', 'p:npm:node_modules/react', 'p:npm:node_modules/shared']);
     expect(lock.nodes.get('p:npm:node_modules/react')).toBeNull();
     expect(lock.hash('p:npm:node_modules/react')).toBeNull();
     expect(lock.dependencies('p:npm:node_modules/react')).toEqual([]);
-    expect(lock.dependencies('p:npm:node_modules/lodash')).toEqual([]);
+    expect(lock.dependencies('p:npm:node_modules/lodash')).toEqual(['p:npm:#lockfile']);
     expect(lock.dependencies('f:src/a.ts')).toEqual([]);
   });
 
