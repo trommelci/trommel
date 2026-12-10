@@ -3,6 +3,9 @@
     "<name> is not in pnpm-lock.yaml": 37,
     "<name> is unresolved (not found)": 46,
     "<name> is unresolved (virtual module)": 11,
+    "<name>: benchmarks/jsx has its own lockfile": 12,
+    "<name>: benchmarks/query-param has its own lockfile": 3,
+    "<name>: benchmarks/routers has its own lockfile": 15,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 3
   },
   "check": {
@@ -20,7 +23,7 @@
     "edges": {
       "declared": 161,
       "dynamic": 0,
-      "static": 7838
+      "static": 7863
     },
     "files": 586,
     "lexed": 458,
@@ -40,9 +43,9 @@
   "engine": "trommel-static-6",
   "goldenTree": "3470e395d0f048073645b100ebc5c0d262869239",
   "map": {
-    "jsonSha256": "08c5f68a5f3ff99d45bf070bb884ebbb8311b9caeb35b990daa8467eb3582541",
-    "smapLength": 165615,
-    "smapSha256": "18de7564ab8d27703dd0d6e10364d0e7589134eca9b811a0b4f8e3b998537f82"
+    "jsonSha256": "cf7c717a8e3b554b795d063b16e8f0bc4a248e2dbdf341cbd10a4a7d9847a3a6",
+    "smapLength": 167458,
+    "smapSha256": "3e88e69d37244ce9ebd7814c62efa881c8c47e2d054be8894ee504c826b90919"
   },
   "patterns": {
     "createRequireSites": 2,
@@ -679,40 +682,55 @@
     ],
     "u:benchmarks/jsx/src/benchmark.ts": [
       "line 1: benchmark is not in pnpm-lock.yaml",
-      "line 2: node-html-parser is not in pnpm-lock.yaml"
+      "line 2: node-html-parser is not in pnpm-lock.yaml",
+      "line 1: benchmark: benchmarks/jsx has its own lockfile",
+      "line 2: node-html-parser: benchmarks/jsx has its own lockfile"
     ],
     "u:benchmarks/jsx/src/nano.ts": [
-      "line 1: nano-jsx is not in pnpm-lock.yaml"
+      "line 1: nano-jsx is not in pnpm-lock.yaml",
+      "line 1: nano-jsx: benchmarks/jsx has its own lockfile"
     ],
     "u:benchmarks/jsx/src/preact.ts": [
       "line 1: preact is not in pnpm-lock.yaml",
-      "line 2: preact-render-to-string is not in pnpm-lock.yaml"
+      "line 2: preact-render-to-string is not in pnpm-lock.yaml",
+      "line 1: preact: benchmarks/jsx has its own lockfile",
+      "line 2: preact-render-to-string: benchmarks/jsx has its own lockfile"
     ],
     "u:benchmarks/jsx/src/react-jsx/benchmark.ts": [
       "line 1: benchmark is not in pnpm-lock.yaml",
-      "line 2: node-html-parser is not in pnpm-lock.yaml"
+      "line 2: node-html-parser is not in pnpm-lock.yaml",
+      "line 1: benchmark: benchmarks/jsx has its own lockfile",
+      "line 2: node-html-parser: benchmarks/jsx has its own lockfile"
     ],
     "u:benchmarks/jsx/src/react-jsx/nano.ts": [
-      "line 1: nano-jsx is not in pnpm-lock.yaml"
+      "line 1: nano-jsx is not in pnpm-lock.yaml",
+      "line 1: nano-jsx: benchmarks/jsx has its own lockfile"
     ],
     "u:benchmarks/jsx/src/react-jsx/preact.ts": [
-      "line 1: preact-render-to-string is not in pnpm-lock.yaml"
+      "line 1: preact-render-to-string is not in pnpm-lock.yaml",
+      "line 1: preact-render-to-string: benchmarks/jsx has its own lockfile"
     ],
     "u:benchmarks/jsx/src/react-jsx/react.ts": [
-      "line 1: react-dom is not in pnpm-lock.yaml"
+      "line 1: react-dom is not in pnpm-lock.yaml",
+      "line 1: react-dom/server: benchmarks/jsx has its own lockfile"
     ],
     "u:benchmarks/jsx/src/react.ts": [
       "line 1: react is not in pnpm-lock.yaml",
-      "line 2: react-dom is not in pnpm-lock.yaml"
+      "line 2: react-dom is not in pnpm-lock.yaml",
+      "line 1: react: benchmarks/jsx has its own lockfile",
+      "line 2: react-dom/server: benchmarks/jsx has its own lockfile"
     ],
     "u:benchmarks/query-param/src/bench.mts": [
-      "line 1: mitata is not in pnpm-lock.yaml"
+      "line 1: mitata is not in pnpm-lock.yaml",
+      "line 1: mitata: benchmarks/query-param has its own lockfile"
     ],
     "u:benchmarks/query-param/src/fast-querystring.mts": [
-      "line 1: fast-querystring is not in pnpm-lock.yaml"
+      "line 1: fast-querystring is not in pnpm-lock.yaml",
+      "line 1: fast-querystring: benchmarks/query-param has its own lockfile"
     ],
     "u:benchmarks/query-param/src/qs.mts": [
-      "line 1: qs is not in pnpm-lock.yaml"
+      "line 1: qs is not in pnpm-lock.yaml",
+      "line 1: qs: benchmarks/query-param has its own lockfile"
     ],
     "u:benchmarks/routers-deno/src/bench.mts": [
       "line 1: npm:mitata is unresolved (virtual module)"
@@ -737,37 +755,52 @@
       "line 3: find-my-way is not in pnpm-lock.yaml",
       "line 4: koa-tree-router is not in pnpm-lock.yaml",
       "line 5: mitata is not in pnpm-lock.yaml",
-      "line 6: trek-router is not in pnpm-lock.yaml"
+      "line 6: trek-router is not in pnpm-lock.yaml",
+      "line 1: @medley/router: benchmarks/routers has its own lockfile",
+      "line 3: find-my-way: benchmarks/routers has its own lockfile",
+      "line 4: koa-tree-router: benchmarks/routers has its own lockfile",
+      "line 5: mitata: benchmarks/routers has its own lockfile",
+      "line 6: trek-router: benchmarks/routers has its own lockfile"
     ],
     "u:benchmarks/routers/src/bench.mts": [
-      "line 1: mitata is not in pnpm-lock.yaml"
+      "line 1: mitata is not in pnpm-lock.yaml",
+      "line 1: mitata: benchmarks/routers has its own lockfile"
     ],
     "u:benchmarks/routers/src/express.mts": [
-      "line 1: express is not in pnpm-lock.yaml"
+      "line 1: express is not in pnpm-lock.yaml",
+      "line 1: express: benchmarks/routers has its own lockfile"
     ],
     "u:benchmarks/routers/src/find-my-way.mts": [
-      "line 2: find-my-way is not in pnpm-lock.yaml"
+      "line 2: find-my-way is not in pnpm-lock.yaml",
+      "line 2: find-my-way: benchmarks/routers has its own lockfile"
     ],
     "u:benchmarks/routers/src/koa-router.mts": [
-      "line 1: koa-router is not in pnpm-lock.yaml"
+      "line 1: koa-router is not in pnpm-lock.yaml",
+      "line 1: koa-router: benchmarks/routers has its own lockfile"
     ],
     "u:benchmarks/routers/src/koa-tree-router.mts": [
-      "line 1: koa-tree-router is not in pnpm-lock.yaml"
+      "line 1: koa-tree-router is not in pnpm-lock.yaml",
+      "line 1: koa-tree-router: benchmarks/routers has its own lockfile"
     ],
     "u:benchmarks/routers/src/medley-router.mts": [
-      "line 1: @medley/router is not in pnpm-lock.yaml"
+      "line 1: @medley/router is not in pnpm-lock.yaml",
+      "line 1: @medley/router: benchmarks/routers has its own lockfile"
     ],
     "u:benchmarks/routers/src/memoirist.mts": [
-      "line 1: memoirist is not in pnpm-lock.yaml"
+      "line 1: memoirist is not in pnpm-lock.yaml",
+      "line 1: memoirist: benchmarks/routers has its own lockfile"
     ],
     "u:benchmarks/routers/src/radix3.mts": [
-      "line 1: radix3 is not in pnpm-lock.yaml"
+      "line 1: radix3 is not in pnpm-lock.yaml",
+      "line 1: radix3: benchmarks/routers has its own lockfile"
     ],
     "u:benchmarks/routers/src/rou3.mts": [
-      "line 1: rou3 is not in pnpm-lock.yaml"
+      "line 1: rou3 is not in pnpm-lock.yaml",
+      "line 1: rou3: benchmarks/routers has its own lockfile"
     ],
     "u:benchmarks/routers/src/trek-router.mts": [
-      "line 1: trek-router is not in pnpm-lock.yaml"
+      "line 1: trek-router is not in pnpm-lock.yaml",
+      "line 1: trek-router: benchmarks/routers has its own lockfile"
     ],
     "u:benchmarks/utils/src/get-path.ts": [
       "line 1: mitata is not in pnpm-lock.yaml"

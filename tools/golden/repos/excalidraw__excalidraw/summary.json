@@ -3,6 +3,7 @@
     "<name> is not in yarn.lock": 18,
     "<name> is unresolved (not found)": 7,
     "<name> is unresolved (virtual module)": 1,
+    "<name>: dev-docs has its own lockfile": 27,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 1,
     "a require import with a non-literal specifier is unresolved (non-literal)": 7,
     "lexer jsx-syntax": 52,
@@ -12,10 +13,10 @@
   "check": {
     "accepted": 0,
     "disagreements": 0,
-    "files": 702,
+    "files": 701,
     "open": 0,
     "resolutions": 12433,
-    "sites": 4176,
+    "sites": 4175,
     "unparsed": 0
   },
   "commit": "2c3dcc06ec807e81ab9437eceb1a8f7a3c590743",
@@ -24,29 +25,29 @@
     "edges": {
       "declared": 163,
       "dynamic": 0,
-      "static": 16654
+      "static": 16663
     },
     "files": 1343,
     "lexed": 722,
     "nodes": {
       "c": 95,
       "d": 39,
-      "f": 1096,
+      "f": 1097,
       "g": 2,
       "p": 2633,
       "r": 624,
-      "u": 20
+      "u": 21
     },
     "tests": 154,
     "testsReachingUncertain": 154,
-    "uncertainFiles": 20
+    "uncertainFiles": 21
   },
   "engine": "trommel-static-6",
   "goldenTree": "b6b6f0edb8412e501608035dc71a706ec7d938bf",
   "map": {
-    "jsonSha256": "6603bf97074e8f5b7ae4d94bd342af0095c0ea31155468d42ceb768ad2d5ca12",
-    "smapLength": 277294,
-    "smapSha256": "2e64d0fdb6d7cf207b4e8c75d94809d2bf74702be87ff2c826ea071fbf8d39c8"
+    "jsonSha256": "bfabaa6f3b3e960e3a858db712c93f355ddc204e483c680ad34c6ccbda09b4ac",
+    "smapLength": 279062,
+    "smapSha256": "205f2924479b3e98f4bfeb0a9958e5f3a645c8fd3f821e51ec9ed5df206a397a"
   },
   "patterns": {
     "createRequireSites": 0,
@@ -115,6 +116,11 @@
     [
       "f:dev-docs/docusaurus.config.js",
       "u:dev-docs/docusaurus.config.js",
+      1
+    ],
+    [
+      "f:dev-docs/src/components/Highlight.js",
+      "u:dev-docs/src/components/Highlight.js",
       1
     ],
     [
@@ -348,11 +354,6 @@
       1
     ],
     [
-      "f:packages/excalidraw/index-node.ts",
-      "u:packages/excalidraw/index-node.ts",
-      1
-    ],
-    [
       "f:packages/excalidraw/renderer/interactiveScene.ts",
       "r:packages/excalidraw/renderer/roundRect",
       1
@@ -562,37 +563,66 @@
   "tree": "879e10749e4dbfb941b24e862f9ba000564ae803",
   "uncertain": {
     "u:dev-docs/babel.config.js": [
-      "line 2: @docusaurus/core is not in yarn.lock"
+      "line 2: @docusaurus/core is not in yarn.lock",
+      "line 2: @docusaurus/core/lib/babel/preset: dev-docs has its own lockfile"
     ],
     "u:dev-docs/docusaurus.config.js": [
-      "line 126: prism-react-renderer is not in yarn.lock"
+      "line 126: prism-react-renderer is not in yarn.lock",
+      "line 126: prism-react-renderer/themes/dracula: dev-docs has its own lockfile"
+    ],
+    "u:dev-docs/src/components/Highlight.js": [
+      "line 1: react: dev-docs has its own lockfile"
     ],
     "u:dev-docs/src/components/Homepage/index.js": [
       "line 9: @site/static is not in yarn.lock",
       "line 16: @site/static is not in yarn.lock",
-      "line 26: @site/static is not in yarn.lock"
+      "line 26: @site/static is not in yarn.lock",
+      "line 1: clsx: dev-docs has its own lockfile",
+      "line 2: react: dev-docs has its own lockfile",
+      "line 9: @site/static/img/undraw_innovative.svg: dev-docs has its own lockfile",
+      "line 16: @site/static/img/undraw_blank_canvas.svg: dev-docs has its own lockfile",
+      "line 26: @site/static/img/undraw_add_files.svg: dev-docs has its own lockfile"
     ],
     "u:dev-docs/src/components/Homepage/index.tsx": [
       "line 15: @site/static is not in yarn.lock",
       "line 25: @site/static is not in yarn.lock",
-      "line 35: @site/static is not in yarn.lock"
+      "line 35: @site/static is not in yarn.lock",
+      "line 1: clsx: dev-docs has its own lockfile",
+      "line 2: react: dev-docs has its own lockfile",
+      "line 15: @site/static/img/undraw_docusaurus_mountain.svg: dev-docs has its own lockfile",
+      "line 25: @site/static/img/undraw_docusaurus_tree.svg: dev-docs has its own lockfile",
+      "line 35: @site/static/img/undraw_docusaurus_react.svg: dev-docs has its own lockfile"
     ],
     "u:dev-docs/src/pages/index.tsx": [
       "line 1: @docusaurus/Link is not in yarn.lock",
       "line 2: @docusaurus/useDocusaurusContext is not in yarn.lock",
       "line 3: @site/src is not in yarn.lock",
-      "line 4: @theme/Layout is not in yarn.lock"
+      "line 4: @theme/Layout is not in yarn.lock",
+      "line 1: @docusaurus/Link: dev-docs has its own lockfile",
+      "line 2: @docusaurus/useDocusaurusContext: dev-docs has its own lockfile",
+      "line 3: @site/src/components/Homepage: dev-docs has its own lockfile",
+      "line 4: @theme/Layout: dev-docs has its own lockfile",
+      "line 5: clsx: dev-docs has its own lockfile",
+      "line 6: react: dev-docs has its own lockfile"
     ],
     "u:dev-docs/src/theme/MDXComponents.js": [
       "line 2: @site/src is not in yarn.lock",
-      "line 3: @theme-original/MDXComponents is not in yarn.lock"
+      "line 3: @theme-original/MDXComponents is not in yarn.lock",
+      "line 2: @site/src/components/Highlight: dev-docs has its own lockfile",
+      "line 3: @theme-original/MDXComponents: dev-docs has its own lockfile"
     ],
     "u:dev-docs/src/theme/ReactLiveScope/index.js": [
       "line 2: @docusaurus/ExecutionEnvironment is not in yarn.lock",
       "line 3: @site/src is not in yarn.lock",
       "line 4: @docusaurus/theme-common is not in yarn.lock",
       "line 6: @excalidraw/excalidraw/index.css is unresolved (not found)",
-      "line 10: @excalidraw/excalidraw is unresolved (not found)"
+      "line 10: @excalidraw/excalidraw is unresolved (not found)",
+      "line 1: react: dev-docs has its own lockfile",
+      "line 2: @docusaurus/ExecutionEnvironment: dev-docs has its own lockfile",
+      "line 3: @site/src/initialData: dev-docs has its own lockfile",
+      "line 4: @docusaurus/theme-common: dev-docs has its own lockfile",
+      "line 6: @excalidraw/excalidraw/index.css: dev-docs has its own lockfile",
+      "line 10: @excalidraw/excalidraw: dev-docs has its own lockfile"
     ],
     "u:examples/with-nextjs/src/excalidrawWrapper.tsx": [
       "line 2: @excalidraw/excalidraw is unresolved (not found)",
