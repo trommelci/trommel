@@ -99,6 +99,13 @@ export interface Resolution {
    * probe 6).
    */
   readonly workspace?: string;
+  /**
+   * The directories and tarballs a bare specifier's name is linked or copied from by a `file:`,
+   * `link:` or `portal:` dependency, sorted (M6, probe 5): POSIX and relative to the repository root,
+   * `../`-prefixed outside it. Each directory inside is followed as a workspace member is, a tarball
+   * is a target, and `packageNames` holds the name too.
+   */
+  readonly links?: readonly string[];
   /** Why the import is unresolved. */
   readonly reason?: string;
   /** Inputs the resolver could not read (an unparseable config): the result may be incomplete. */
@@ -164,6 +171,7 @@ class Evidence {
   readonly fromHubs = { targets: new Set<string>(), absent: new Set<string>(), dirs: new Set<string>(), configs: new Set<string>() };
   readonly packageNames = new Set<string>();
   workspace: string | undefined;
+  links: readonly string[] | undefined;
   reason: string | undefined;
   uncertain = false;
 
@@ -222,6 +230,17 @@ interface Workspaces {
   readonly uncertain: boolean;
 }
 
+/** What `file:`, `link:` and `portal:` dependencies link each name to (M6, probe 5). */
+interface Links {
+  /** Name → the directories and tarballs it is linked or copied from, sorted (`Resolution.links`). */
+  readonly byName: ReadonlyMap<string, readonly string[]>;
+  /** The package.json files read to find them, and the linked ones that are absent. */
+  readonly configs: readonly string[];
+  readonly absent: readonly string[];
+  /** A linked directory's package.json cannot be read, so its own links are unknown. */
+  readonly uncertain: boolean;
+}
+
 export class Resolver {
   private readonly vfs: Vfs;
   private readonly tsconfigCache = new Map<string, Tsconfig>();
@@ -229,9 +248,13 @@ export class Resolver {
   private workspaceCache: Workspaces | null = null;
   /** Hub evidence by key; null while a hub is being worked out. */
   private readonly hubCache = new Map<string, Evidence | null>();
+  private readonly lockfileLinks: ReadonlyMap<string, readonly string[]>;
+  private linkCache: Links | null = null;
 
-  constructor(vfs: Vfs) {
+  /** `lockfileLinks`: the lockfile's own links by name (`Lockfile.links`), which may add overrides. */
+  constructor(vfs: Vfs, lockfileLinks: ReadonlyMap<string, readonly string[]> = new Map()) {
     this.vfs = vfs;
+    this.lockfileLinks = lockfileLinks;
   }
 
   resolve(request: ResolveRequest): Resolution {
@@ -567,12 +590,109 @@ export class Resolver {
       ev.workspace = dir;
       this.packageJson(dir, ev);
       this.resolvePackage(dir, subpath, ev);
-      if (kind === 'mock' || kind === 'actual') {
-        this.rootMocks(name, from, ev);
-      }
+    }
+    this.followLinks(name, subpath, dir, ev);
+    if (dir === undefined || kind === 'mock' || kind === 'actual') {
+      this.rootMocks(name, from, ev);
+    }
+  }
+
+  /**
+   * A `file:`, `link:` or `portal:` dependency (M6, probe 5): each directory any package links `name`
+   * to is followed as a workspace member's is, a superset over importers, whether the install links
+   * or copies it. A tarball in the repository is a target. A path outside it is in `links` only: the
+   * builder makes the importer uncertain.
+   */
+  private followLinks(name: string, subpath: string, workspace: string | undefined, ev: Evidence): void {
+    const links = this.links();
+    const linked = (links.byName.get(name) ?? []).filter((path) => path !== workspace);
+    if (linked.length === 0) {
       return;
     }
-    this.rootMocks(name, from, ev);
+    ev.links = linked;
+    for (const config of links.configs) {
+      ev.configs.add(config);
+    }
+    for (const path of links.absent) {
+      ev.absent.add(path);
+    }
+    if (links.uncertain) {
+      ev.uncertain = true;
+    }
+    for (const path of linked) {
+      if (isOutsideRepository(path)) {
+        continue;
+      }
+      if (TARBALL.test(path)) {
+        (this.vfs.kind(path) === 'file' ? ev.targets : ev.absent).add(path);
+        continue;
+      }
+      if (this.vfs.kind(joinPath(path, 'package.json')!) === 'file') {
+        this.resolvePackage(path, subpath, ev);
+      } else {
+        // No package.json: Node loads the directory's index, or the subpath as a plain path.
+        this.packageJson(path, ev);
+        this.resolvePath(joinPath(path, subpath === '.' ? 'index' : subpath)!, ev);
+      }
+    }
+  }
+
+  /**
+   * Every name's links (`Links`), once: the lockfile's, and each `file:`, `link:` and `portal:`
+   * declaration in the package.json of the root, of every workspace member and, in turn, of every
+   * linked directory. The root's `resolutions`, `overrides` and `pnpm.overrides` count too.
+   */
+  private links(): Links {
+    if (this.linkCache !== null) {
+      return this.linkCache;
+    }
+    const byName = new Map<string, Set<string>>();
+    const add = (name: string, path: string): void => {
+      const paths = byName.get(name) ?? new Set<string>();
+      paths.add(path);
+      byName.set(name, paths);
+    };
+    const queue = ['', ...this.workspaces().members];
+    const seen = new Set(queue);
+    const visit = (path: string): void => {
+      if (!isOutsideRepository(path) && !TARBALL.test(path) && !seen.has(path)) {
+        seen.add(path);
+        queue.push(path);
+      }
+    };
+    for (const [name, paths] of this.lockfileLinks) {
+      for (const path of paths) {
+        add(name, path);
+        visit(path);
+      }
+    }
+    const read = new Evidence();
+    let uncertain = false;
+    for (let i = 0; i < queue.length; i++) {
+      const dir = queue[i]!;
+      const linkedDir = i > this.workspaces().members.length;
+      const scan = new Evidence();
+      const json = this.packageJson(dir, scan);
+      for (const path of scan.configs) {
+        read.configs.add(path);
+      }
+      if (linkedDir) {
+        for (const path of scan.absent) {
+          read.absent.add(path);
+        }
+        uncertain ||= scan.uncertain;
+      }
+      for (const [name, spec] of declaredLinks(json, dir === '')) {
+        const path = linkTarget(dir, spec);
+        if (path !== null) {
+          add(name, path);
+          visit(path);
+        }
+      }
+    }
+    const sorted = new Map([...byName].map(([name, paths]) => [name, [...paths].sort(compareStrings)] as const));
+    this.linkCache = { byName: sorted, configs: [...read.configs].sort(compareStrings), absent: [...read.absent].sort(compareStrings), uncertain };
+    return this.linkCache;
   }
 
   /** `#name` from the nearest package.json's `imports`; targets may themselves be packages. */
@@ -1269,13 +1389,15 @@ function finish(ev: Evidence, isGlob: boolean): Resolution {
   const packageNames = [...ev.packageNames].sort(compareStrings);
   const packageName = packageNames[0];
   // A workspace import that finds no file is unresolved, never external: its member's files decide.
+  // So does an import of a name linked to a directory in the repository (M6, probe 5).
+  const linkedDir = (ev.links ?? []).some((path) => !isOutsideRepository(path) && !TARBALL.test(path));
   const kind: ResolutionKind = isGlob
     ? ev.reason === undefined
       ? 'file'
       : 'unresolved'
     : targets.length > 0
       ? 'file'
-      : packageName !== undefined && ev.workspace === undefined && ev.reason === undefined
+      : packageName !== undefined && ev.workspace === undefined && !linkedDir && ev.reason === undefined
         ? 'external'
         : 'unresolved';
   return {
@@ -1287,6 +1409,7 @@ function finish(ev: Evidence, isGlob: boolean): Resolution {
     globs: [...ev.globs].sort(([a], [b]) => compareStrings(a, b)).map(([key, glob]) => ({ key, ...glob })),
     ...(packageName === undefined ? {} : { packageName, packageNames }),
     ...(ev.workspace === undefined ? {} : { workspace: ev.workspace }),
+    ...(ev.links === undefined ? {} : { links: ev.links }),
     ...(kind === 'unresolved' ? { reason: ev.reason ?? 'not found' } : ev.uncertain && ev.reason !== undefined ? { reason: ev.reason } : {}),
     ...(ev.uncertain ? { uncertain: true as const } : {}),
     hubs: [...ev.hubs].sort(compareStrings),
@@ -1302,6 +1425,97 @@ function finish(ev: Evidence, isGlob: boolean): Resolution {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A `file:` dependency on a packed tarball, not a directory. */
+const TARBALL = /\.(?:tgz|tar\.gz|tar)$/;
+
+/** A link path (`Resolution.links`) that leaves the repository: `../`-prefixed, or absolute. */
+export function isOutsideRepository(path: string): boolean {
+  return path === '..' || path.startsWith('../') || path.startsWith('/') || /^[A-Za-z]:/.test(path);
+}
+
+/**
+ * The path a `file:`, `link:` or `portal:` specifier names from the declaring package's directory:
+ * POSIX, relative to the repository root, `../`-prefixed outside it, as given when absolute; null
+ * for any other specifier.
+ */
+function linkTarget(dir: string, spec: string): string | null {
+  const match = /^(?:file|link|portal):(?:\/\/)?(.*)$/.exec(spec.trim());
+  if (match === null) {
+    return null;
+  }
+  const relative = match[1]!.replace(/\\/g, '/');
+  if (relative.startsWith('/') || /^[A-Za-z]:/.test(relative)) {
+    return relative;
+  }
+  const out: string[] = [];
+  for (const segment of `${dir}/${relative}`.split('/')) {
+    if (segment === '' || segment === '.') {
+      continue;
+    }
+    if (segment === '..' && out.length > 0 && out[out.length - 1] !== '..') {
+      out.pop();
+    } else {
+      out.push(segment);
+    }
+  }
+  return out.join('/');
+}
+
+/** The fields of a package.json whose values are specifiers by dependency name. */
+const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const;
+
+/**
+ * Every declared (name, specifier) pair of a package.json that may be a link: its dependency
+ * fields, and for the root its `resolutions`, `overrides` and `pnpm.overrides`, whose keys are
+ * selectors (`a>b`, `a/b`, `**\/b`, `b@1`) that name the overridden package last.
+ */
+function declaredLinks(json: Record<string, unknown> | null, root: boolean): [string, string][] {
+  const out: [string, string][] = [];
+  if (json === null) {
+    return out;
+  }
+  for (const field of DEPENDENCY_FIELDS) {
+    const deps = json[field];
+    if (isRecord(deps)) {
+      for (const [name, spec] of Object.entries(deps)) {
+        if (typeof spec === 'string') {
+          out.push([name, spec]);
+        }
+      }
+    }
+  }
+  if (root) {
+    const pnpm = json['pnpm'];
+    const overrides = [json['resolutions'], json['overrides'], isRecord(pnpm) ? pnpm['overrides'] : undefined];
+    const walk = (value: unknown, parent: string): void => {
+      if (!isRecord(value)) {
+        return;
+      }
+      for (const [key, spec] of Object.entries(value)) {
+        const name = key === '.' ? parent : selectorName(key);
+        if (typeof spec === 'string') {
+          out.push([name, spec]);
+        } else {
+          walk(spec, name);
+        }
+      }
+    };
+    for (const value of overrides) {
+      walk(value, '');
+    }
+  }
+  return out;
+}
+
+/** The package an override's selector names last: `a>b@1` and `**\/a/@s/b` give `b` and `@s/b`. */
+function selectorName(key: string): string {
+  const last = key.split('>').pop()!.trim();
+  const parts = last.split('/');
+  const tail = parts.length >= 2 && parts[parts.length - 2]!.startsWith('@') ? `${parts[parts.length - 2]}/${parts[parts.length - 1]}` : parts[parts.length - 1]!;
+  const at = tail.indexOf('@', 1);
+  return at === -1 ? tail : tail.slice(0, at);
 }
 
 /** Drops a Vite query (`?raw`) or hash; a leading `#` is a subpath import, not a hash. */

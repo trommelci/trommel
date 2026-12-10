@@ -27,7 +27,7 @@ import { parsePnpmLockfile } from '../lockfile/pnpm.ts';
 import { parseYarnBerryLockfile } from '../lockfile/yarn-berry.ts';
 import { parseYarnClassicLockfile, type ClassicWorkspace } from '../lockfile/yarn-classic.ts';
 import { matchGlobs } from '../resolve/glob.ts';
-import { dirname, Resolver, type Hub, type Resolution, type Vfs } from '../resolve/resolver.ts';
+import { dirname, isOutsideRepository, Resolver, type Hub, type Resolution, type Vfs } from '../resolve/resolver.ts';
 import { DECLARED, STATIC } from './graph.ts';
 
 /** The version of this in-memory model and of its canonical JSON. The file format has its own number (../smap/container.ts). */
@@ -347,8 +347,8 @@ class MapBuilder {
 
 export function buildStaticMap(input: StaticInput): TrommelMap {
   const { index, vfs } = input;
-  const resolver = new Resolver(vfs);
   const lockfile = readLockfile(vfs);
+  const resolver = new Resolver(vfs, lockfile.kind === 'parsed' ? lockfile.lockfile.links?.() : undefined);
   const b = new MapBuilder(index, resolver);
   const files = vfs.files();
 
@@ -491,6 +491,12 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
   if (names.length === 0) {
     return;
   }
+  for (const link of resolution.links ?? []) {
+    if (isOutsideRepository(link)) {
+      // Its files are not in the tree, so no edge can reach them (M6, probe 5).
+      b.uncertain(path, `${where}: ${names.join(', ')} is linked outside the repository (${link})`);
+    }
+  }
   // A bare specifier may load from node_modules even when tsconfig paths also found a file, or a
   // workspace package of that name: a nearer installed copy can shadow its link (M6, probe 6).
   const onlyPackage = resolution.kind === 'external';
@@ -519,8 +525,8 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
     for (const lock of lockfile.paths) {
       b.edge(from, b.file(lock), STATIC);
     }
-  } else if (onlyPackage || resolution.workspace !== undefined) {
-    // With no lockfile, which copy of a workspace name is nearest is unknowable (M6, probe 6).
+  } else if (onlyPackage || resolution.workspace !== undefined || resolution.links !== undefined) {
+    // With no lockfile, which copy of a workspace or linked name is nearest is unknowable (M6, probes 5, 6).
     for (const name of names) {
       b.uncertain(path, `${where}: ${name}: there is no lockfile`);
     }

@@ -48,7 +48,65 @@ const ROOT_LOOKUP = 'p:npm:node_modules/';
  * `entries`. Readers own untrusted input and enforce it; this function does not check it.
  */
 export function lockfileFromModel(kind: 'pnpm' | 'yarn-berry' | 'yarn-classic', path: string, model: ResolvedModel): Lockfile {
-  return new ModelLockfile(kind, path, model);
+  return Object.assign(new ModelLockfile(kind, path, model), { links: () => modelLinks(model) });
+}
+
+/**
+ * `Lockfile.links` for a model (M6, probe 5): every link reference, and every entry whose id is a
+ * `file:`, `link:` or `portal:` resolution. pnpm writes that path from the lockfile's directory, and
+ * Berry from the directory of the workspace its `locator` names. A Berry locator that is not a
+ * workspace (a dependency's own link) is skipped: its package's declarations are read instead.
+ */
+function modelLinks(model: ResolvedModel): ReadonlyMap<string, readonly string[]> {
+  const links = new Map<string, Set<string>>();
+  const add = (name: string, path: string): void => {
+    links.set(name, (links.get(name) ?? new Set<string>()).add(path));
+  };
+  for (const declared of [...model.importers.values(), ...[...model.entries.values()].map((entry) => entry.dependencies)]) {
+    for (const [name, ref] of declared) {
+      if (ref.kind === 'link') {
+        add(name, ref.dir);
+      }
+    }
+  }
+  for (const [id, entry] of model.entries) {
+    const match = id.startsWith(`${entry.name}@`) ? /^(?:file|link|portal):([^#:(]+)/.exec(id.slice(entry.name.length + 1)) : null;
+    if (match === null) {
+      continue;
+    }
+    let base = '';
+    const locator = /::(?:.*&)?locator=([^&]+)/.exec(id);
+    if (locator !== null) {
+      let workspace: RegExpExecArray | null;
+      try {
+        workspace = /@workspace:(.*)$/.exec(decodeURIComponent(locator[1]!));
+      } catch {
+        workspace = null; // a malformed escape
+      }
+      if (workspace === null) {
+        continue;
+      }
+      base = workspace[1] === '.' ? '' : workspace[1]!;
+    }
+    add(entry.name, normalizeLinkPath(`${base}/${match[1]!}`));
+  }
+  return new Map([...links].map(([name, paths]) => [name, [...paths].sort()] as const));
+}
+
+/** `a/./b/../c` as `a/c`; a `..` that leaves the root stays, so a path outside starts with `../`. */
+function normalizeLinkPath(path: string): string {
+  const out: string[] = [];
+  for (const segment of path.split('/')) {
+    if (segment === '' || segment === '.') {
+      continue;
+    }
+    if (segment === '..' && out.length > 0 && out[out.length - 1] !== '..') {
+      out.pop();
+    } else {
+      out.push(segment);
+    }
+  }
+  return out.join('/');
 }
 
 /** A reason the model breaks lockfileFromModel's preconditions, or null. Every reader returns Unparseable with this reason when it is not null. */

@@ -19,6 +19,12 @@ export interface Lockfile {
   dependencies(key: string): readonly string[];
   /** Spec §6.4: a lookup key, a name-node key, or null. `dir` is POSIX, '' for the root. */
   locate(name: string, dir: string): string | null;
+  /**
+   * By the name each is installed under: the directories and tarballs this lockfile links or copies
+   * (`link:`, `portal:` and `file:` dependencies, workspace links included), POSIX and relative to
+   * the repository root, `../`-prefixed outside it. The resolver follows them (M6, probe 5).
+   */
+  links?(): ReadonlyMap<string, readonly string[]>;
 }
 
 /**
