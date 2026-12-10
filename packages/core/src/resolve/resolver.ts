@@ -732,7 +732,7 @@ export class Resolver {
     const absent = [...followed.absent];
     let uncertain = followed.target === null;
     if (followed.target !== null && seen.has(followed.target)) {
-      return { files, absent, baseUrl: null, paths: null, pathsBase: dir, uncertain: true };
+      return { files, absent, baseUrl: null, paths: null, pathsBase: dir, jsxImportSource: null, uncertain: true };
     }
     let json: Record<string, unknown> = {};
     if (followed.target !== null) {
