@@ -3,11 +3,17 @@
 // (§6.3): a lookup hashes the reference it resolves to, an entry its content and the references
 // of its dependencies and peers, and a name node every copy of its name, every declaration of it
 // and every dependency on it. A planner that compares hashes then sees every edge that moved.
+//
+// The lockfile node (DECISIONS 45, golden-graphs spec §8.2): every entry also depends on one node,
+// `<prefix>#lockfile`, which has an edge to the name node of every name the lockfile mentions and
+// hashes that list. An installed package may load a name it does not declare (a phantom dependency,
+// found by hoisting, through pnpm's .pnpm/node_modules or Plug'n'Play's fallback), which no lockfile
+// records; through this node it reaches every copy of every name, and the causes of where each lands.
 
 import { createHash } from 'node:crypto';
 
 import { canonicalJson } from '../canonical-json.ts';
-import type { Lockfile } from './lockfile.ts';
+import { lockfileNodeKey, type Lockfile } from './lockfile.ts';
 
 /**
  * What a declared name resolves to. An entry's id is a key of `ResolvedModel.entries`: a reader
@@ -35,6 +41,8 @@ export interface ResolvedModel {
 
 /** pnpm's own document (§6.8): one node with no edges in or out. */
 const ENV_KEY = 'p:pnpm:#env';
+/** An entry id that would collide with the lockfile node's key (DECISIONS 45). */
+const LOCKFILE_ID = '#lockfile';
 /** A name node's key is `<prefix><name>@*`; `@*` cannot occur in an id (§6.1). */
 const ANY = '@*';
 const NONE: readonly string[] = Object.freeze([]);
@@ -43,7 +51,8 @@ const ROOT_LOOKUP = 'p:npm:node_modules/';
 
 /**
  * Builds the lockfile a model stands for. Precondition: `modelProblem(model)` is null, so that no id
- * contains `@*` or is `#env` (they would collide with name nodes and the env node), no importer
+ * contains `@*` or is `#env` or `#lockfile` (they would collide with name nodes, the env node and the
+ * lockfile node), no importer
  * directory is `.` or has a leading, trailing or doubled `/`, and every `entry` reference names a key of
  * `entries`. Readers own untrusted input and enforce it; this function does not check it.
  */
@@ -54,8 +63,8 @@ export function lockfileFromModel(kind: 'pnpm' | 'yarn-berry' | 'yarn-classic', 
 /** A reason the model breaks lockfileFromModel's preconditions, or null. Every reader returns Unparseable with this reason when it is not null. */
 export function modelProblem(model: ResolvedModel): string | null {
   for (const id of model.entries.keys()) {
-    if (id.includes(ANY) || id === '#env') {
-      return `the id ${JSON.stringify(id)} contains "@*" or is "#env"`;
+    if (id.includes(ANY) || id === '#env' || id === LOCKFILE_ID) {
+      return `the id ${JSON.stringify(id)} contains "@*" or is "#env" or "${LOCKFILE_ID}"`;
     }
   }
   for (const dir of model.importers.keys()) {
@@ -121,7 +130,7 @@ class ModelLockfile implements Lockfile {
   private readonly prefix: string;
   /** Importer directory → the names it declares. */
   private readonly declares = new Map<string, Set<string>>();
-  /** The edges of every lookup, entry and #env. Name nodes are in `named`. */
+  /** The edges of every lookup, entry, #env and the lockfile node. Name nodes are in `named`. */
   private readonly edges = new Map<string, readonly string[]>();
   private readonly lists = new Map<string, NameLists>();
   /** Name nodes computed so far, by name. */
@@ -131,8 +140,9 @@ class ModelLockfile implements Lockfile {
     this.kind = kind;
     this.path = path;
     this.prefix = kind === 'pnpm' ? 'p:pnpm:' : 'p:yarn:';
+    const lockfileKey = lockfileNodeKey(kind);
     const hashes = new Map<string, string | null>();
-    /** Names whose name node an unresolved reference or a peer points at. */
+    /** Names whose name node an unresolved reference or a peer points at, and in the end every name. */
     const pointed = new Set<string>();
 
     for (const [dir, declared] of model.importers) {
@@ -178,6 +188,8 @@ class ModelLockfile implements Lockfile {
       const key = this.prefix + id;
       // Object.fromEntries defines own properties, so a dependency named __proto__ is hashed like any other.
       hashes.set(key, sha256(canonicalJson({ content: entry.content, dependencies: Object.fromEntries(dependencies), peers })));
+      // Every entry depends on the lockfile node. The edge never moves, so the entry's hash need not cover it.
+      out.add(lockfileKey);
       this.edges.set(key, sortedUnique(out));
     }
 
@@ -186,10 +198,19 @@ class ModelLockfile implements Lockfile {
       this.edges.set(ENV_KEY, NONE);
     }
 
-    // Every list is complete now, so a name node computed from here on is final.
+    // Every list is complete now, so a name node computed from here on is final. Every name the
+    // lockfile mentions gets its name node, and the lockfile node an edge to each, hashed as a hub's
+    // edges are (DECISIONS 32): a name that appears or disappears changes it, and what a name node
+    // covers changes that name node.
+    for (const name of this.lists.keys()) {
+      pointed.add(name);
+    }
     for (const name of pointed) {
       hashes.set(this.nameKey(name), this.nameNode(name).hash);
     }
+    const names = sortedUnique(new Set([...pointed].map((name) => this.nameKey(name))));
+    hashes.set(lockfileKey, sha256(canonicalJson(names)));
+    this.edges.set(lockfileKey, names);
     this.nodes = new Map([...hashes].sort(([a], [b]) => compareStrings(a, b)));
   }
 

@@ -3,7 +3,10 @@
 // and `link:<dir>` for workspace links (whose files are already `f:` nodes). Formats this module
 // cannot read are reported as unparseable, which escalates to L3 (§3.5) instead of guessing.
 
-import type { Lockfile } from './lockfile.ts';
+import { createHash } from 'node:crypto';
+
+import { canonicalJson } from '../canonical-json.ts';
+import { lockfileNodeKey, type Lockfile } from './lockfile.ts';
 
 export interface LockedPackage {
   readonly location: string;
@@ -104,11 +107,16 @@ const NPM = 'p:npm:';
 /**
  * An npm lockfile as the one `Lockfile` interface (spec 2026-11-15-pnpm-yarn-lockfiles §8.1). Its
  * nodes are the install locations with their hashes and the ⊥ node of every name some package
- * declares but nothing installs, exactly what the builder has always added.
+ * declares but nothing installs, exactly what the builder has always added, and the lockfile node
+ * (DECISIONS 45): every install location depends on it, and it has an edge to every install location,
+ * hashing that list. A package that loads a name it does not declare finds whatever is hoisted, so
+ * through it each package reaches every other; a new location changes the list, as npm's shadow rule
+ * also marks.
  */
 export function npmLockfile(parsed: NpmLockfile, path: string): Lockfile {
   const nodes = new Map<string, string | null>();
   const edges = new Map<string, readonly string[]>();
+  const lockfileKey = lockfileNodeKey('npm');
   for (const [location, pkg] of parsed.packages) {
     nodes.set(NPM + location, pkg.hash);
   }
@@ -122,8 +130,13 @@ export function npmLockfile(parsed: NpmLockfile, path: string): Lockfile {
         nodes.set(key, null);
       }
     }
+    out.add(lockfileKey);
     edges.set(NPM + location, Object.freeze([...out].sort(compareStrings)));
   }
+  // The ⊥ node of a missing name is no install location: it loads nothing.
+  const locations = Object.freeze([...parsed.packages.keys()].map((location) => NPM + location).sort(compareStrings));
+  nodes.set(lockfileKey, createHash('sha256').update(canonicalJson(locations)).digest('hex'));
+  edges.set(lockfileKey, locations);
   return {
     kind: 'npm',
     path,
