@@ -1,6 +1,6 @@
 {
   "causes": {
-    "<name> is unresolved (not found)": 48,
+    "<name> is unresolved (not found)": 50,
     "a .html file that is imported is not lexed, so its own imports are unknown": 1,
     "a .md file that is imported is not lexed, so its own imports are unknown": 1,
     "a .vue file that is imported is not lexed, so its own imports are unknown": 2,
@@ -14,19 +14,19 @@
   "check": {
     "accepted": 0,
     "disagreements": 0,
-    "files": 472,
+    "files": 471,
     "open": 0,
-    "resolutions": 9090,
-    "sites": 1725,
+    "resolutions": 9084,
+    "sites": 1724,
     "unparsed": 0
   },
   "commit": "7de9e41b61b2d890fd4be408068da75cbeb05709",
-  "config": "47333e637959394ec8a7d08efb26d2dd075a2a57",
+  "config": "c897f96ef27ef6e7b602d8f0bfe0519239fa6489",
   "counts": {
     "edges": {
       "declared": 204,
       "dynamic": 0,
-      "static": 8295
+      "static": 8735
     },
     "files": 705,
     "lexed": 517,
@@ -36,19 +36,19 @@
       "f": 736,
       "g": 4,
       "p": 753,
-      "r": 274,
-      "u": 49
+      "r": 276,
+      "u": 50
     },
     "tests": 198,
     "testsReachingUncertain": 198,
-    "uncertainFiles": 49
+    "uncertainFiles": 50
   },
   "engine": "trommel-static-5",
-  "goldenTree": "413e47a9138fe26968bbc5e1f57b213e164d02f6",
+  "goldenTree": "ad75077456e060a72470096b323ac0546c987390",
   "map": {
-    "jsonSha256": "3fb943d120947511e41ebf5f81d4803cd3fda87b283ceae7d01355f48805e39b",
-    "smapLength": 124559,
-    "smapSha256": "89d9a2a296c8440c5a05f530db677c71fc0eb1775498596b22cf377bbc249336"
+    "jsonSha256": "5822acb7c6e4655d36f80ce1dd4f25830f8af3605b48eb27c1039304a531d27f",
+    "smapLength": 125782,
+    "smapSha256": "d8deed5471faa8b486741aef6c6260ec3eecf1451871c79efbbf6f46ad2245f9"
   },
   "patterns": {
     "createRequireSites": 8,
@@ -107,11 +107,6 @@
     [
       "c:packages/vue/src",
       "f:tsconfig.json",
-      1
-    ],
-    [
-      "f:packages-private/dts-test/component.test-d.ts",
-      "f:package.json",
       1
     ],
     [
@@ -305,6 +300,16 @@
       1
     ],
     [
+      "f:packages/runtime-core/src/apiComputed.ts",
+      "f:packages/reactivity/src/index.ts",
+      1
+    ],
+    [
+      "f:packages/runtime-core/src/compat/instanceChildren.ts",
+      "f:packages/shared/src/index.ts",
+      1
+    ],
+    [
       "f:packages/runtime-core/src/componentOptions.ts",
       "r:packages/shared/src",
       1
@@ -382,11 +387,6 @@
     [
       "f:rollup.config.js",
       "d:",
-      1
-    ],
-    [
-      "f:rollup.config.js",
-      "f:packages/compiler-core/__tests__/transforms/vFor.spec.ts",
       1
     ],
     [
@@ -666,7 +666,11 @@
       "line 2: ./App.vue is unresolved (not found)"
     ],
     "u:packages-private/sfc-playground/src/vue-dev-proxy-prod.ts": [
-      "line 2: vue/dist/vue.runtime.esm-browser.prod.js is unresolved (not found)"
+      "line 2: vue/dist/vue.runtime.esm-browser.prod.js is unresolved (not found)",
+      "line 2: ../../../packages/vue/src/index.ts/dist/vue.runtime.esm-browser.prod.js is unresolved (not found)"
+    ],
+    "u:packages-private/sfc-playground/src/vue-server-renderer-dev-proxy.ts": [
+      "line 2: ../../../packages/vue/src/index.ts/server-renderer is unresolved (not found)"
     ],
     "u:packages-private/vite-debug/App.vue": [
       "a .vue file that is imported is not lexed, so its own imports are unknown"
