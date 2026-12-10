@@ -28,6 +28,7 @@ import { parseYarnBerryLockfile } from '../lockfile/yarn-berry.ts';
 import { parseYarnClassicLockfile, type ClassicWorkspace } from '../lockfile/yarn-classic.ts';
 import { matchGlobs } from '../resolve/glob.ts';
 import { dirname, Resolver, type Hub, type Resolution, type Vfs } from '../resolve/resolver.ts';
+import { aliasRecords, type RunnerAlias } from './alias.ts';
 import { DECLARED, STATIC } from './graph.ts';
 import { loadedKind, stylesheetImports, unlexedCause } from './loaded.ts';
 
@@ -200,6 +201,8 @@ export interface StaticInput {
   readonly global?: readonly string[];
   readonly declared?: readonly DeclaredRule[];
   readonly config?: string | null;
+  /** The runner aliases that trommel.config.json declares (DECISIONS 49). */
+  readonly aliases?: readonly RunnerAlias[];
 }
 
 export function sha256(text: string): string {
@@ -408,6 +411,7 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
       if (record.kind !== 'url') {
         resolution.targets.forEach((target) => loaded.add(target));
       }
+      addAliased(b, from, path, record, input.aliases ?? [], resolver, lockfile, loaded); // DECISIONS 49
     }
   }
   addLoaded(b, input, resolver, lockfile, loaded);
@@ -526,6 +530,22 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
     for (const name of names) {
       b.uncertain(path, `${where}: ${name}: there is no lockfile`);
     }
+  }
+}
+
+/**
+ * What the runner aliases make of a record (DECISIONS 49), resolved on top of its own resolution:
+ * every matching alias adds its edges, and a rewrite that names nothing makes the importer uncertain.
+ */
+function addAliased(b: MapBuilder, from: string, path: string, record: ImportRecord, aliases: readonly RunnerAlias[], resolver: Resolver, lockfile: LockfileState, loaded: Set<string>): void {
+  for (const item of aliases.length === 0 && record.kind !== 'glob' ? [] : aliasRecords(record, path, aliases)) {
+    if ('cause' in item) {
+      b.uncertain(path, `line ${record.line}: ${item.cause}`);
+      continue;
+    }
+    const resolution = resolver.resolve({ from: path, specifier: item.specifier, kind: item.kind, patterns: item.patterns ?? null, ...(item.base === undefined ? {} : { base: item.base }) });
+    addResolution(b, from, path, item, resolution, lockfile);
+    resolution.targets.forEach((target) => loaded.add(target));
   }
 }
 

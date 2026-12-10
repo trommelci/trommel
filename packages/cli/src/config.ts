@@ -1,6 +1,6 @@
 // trommel.config.json (architecture §5.1): parsed with JSON.parse and checked by hand, since the CLI
 // has no runtime dependencies. Unknown keys are errors, so a typo never silently changes selection.
-import { matchGlobs, type DeclaredRule } from '@trommel/core';
+import { matchGlobs, type DeclaredRule, type RunnerAlias } from '@trommel/core';
 
 export const CONFIG_FILE = 'trommel.config.json';
 
@@ -35,6 +35,8 @@ export interface TrommelConfig {
   readonly selection?: { readonly mode?: Mode; readonly auditRate?: number; readonly alwaysRun?: readonly string[]; readonly trustPullRequestsFrom?: 'writers' };
   readonly quarantine?: { readonly enabled?: boolean; readonly strict?: boolean; readonly sprt?: { readonly p0: number; readonly p1: number; readonly alpha: number; readonly beta: number } };
   readonly sharding?: { readonly max?: number; readonly targetMinutes?: number };
+  /** The runner's module aliases (Vite `resolve.alias`, Jest `moduleNameMapper`), which Trommel cannot read before M2 (DECISIONS 49). */
+  readonly aliases?: readonly RunnerAlias[];
 }
 
 export class ConfigError extends Error {
@@ -105,6 +107,7 @@ function validate(value: unknown, problems: string[]): void {
       sharding: (v, path, out) => {
         object({ max: (n, p, o) => (Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 256 ? undefined : o.push(`${p}: must be an integer from 1 to 256`)), targetMinutes: numberIn(Number.MIN_VALUE, Infinity, 'a positive number') }, [], v, path, out);
       },
+      aliases: arrayOf(alias),
     },
     ['version'],
     value,
@@ -200,6 +203,35 @@ function repoPath(value: unknown, path: string, problems: string[]): void {
   }
 }
 
+/** A runner alias: `find` is a prefix, or a regular expression with `regex`; `replacement` is `./` and a repository path, or a package specifier. */
+function alias(value: unknown, path: string, problems: string[]): void {
+  object(
+    {
+      find: (v, p, o) => {
+        if (typeof v !== 'string' || v === '') o.push(`${p}: must be a non-empty string`);
+      },
+      replacement: (v, p, o) => {
+        const inside = (rest: string) => rest !== '' && rest.split('/').every((part) => part !== '..');
+        const ok = typeof v === 'string' && !v.includes('\\') && (v.startsWith('./') ? inside(v.slice(2)) || v === './' : v !== '' && !v.startsWith('/') && !v.startsWith('.'));
+        if (!ok) o.push(`${p}: must be ./ and a path inside the repository, or a package specifier`);
+      },
+      regex: boolean,
+    },
+    ['find', 'replacement'],
+    value,
+    path,
+    problems,
+  );
+  const find = isRecord(value) && value['regex'] === true ? value['find'] : undefined;
+  if (typeof find === 'string') {
+    try {
+      new RegExp(find);
+    } catch {
+      problems.push(`${path}.find: must be a valid regular expression`);
+    }
+  }
+}
+
 function oneOf(values: readonly string[]): Check {
   return (value, path, problems) => {
     if (typeof value !== 'string' || !values.includes(value)) {
@@ -252,6 +284,7 @@ export interface Rules {
   readonly alwaysRun: readonly string[];
   readonly shards: number;
   readonly mode: Mode;
+  readonly aliases: readonly RunnerAlias[];
 }
 
 /** The config with defaults applied. Declared global inputs add to the defaults; the rest replace them. */
@@ -263,5 +296,6 @@ export function rulesOf(config: TrommelConfig): Rules {
     alwaysRun: config.selection?.alwaysRun ?? [],
     shards: config.sharding?.max ?? 1,
     mode: config.selection?.mode ?? 'shadow',
+    aliases: config.aliases ?? [],
   };
 }
