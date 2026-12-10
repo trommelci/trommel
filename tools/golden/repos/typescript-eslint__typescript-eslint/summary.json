@@ -27,7 +27,7 @@
     "edges": {
       "declared": 360,
       "dynamic": 0,
-      "static": 28087
+      "static": 34493
     },
     "files": 7400,
     "lexed": 2814,
@@ -36,7 +36,7 @@
       "d": 78,
       "f": 7420,
       "g": 5,
-      "p": 2416,
+      "p": 4236,
       "r": 999,
       "u": 550
     },
@@ -44,12 +44,12 @@
     "testsReachingUncertain": 332,
     "uncertainFiles": 550
   },
-  "engine": "trommel-static-5",
+  "engine": "trommel-static-6",
   "goldenTree": "5952ac0b200c74bfc9c99be5b1dd6958f6ed765d",
   "map": {
-    "jsonSha256": "5198d55716735131fd724b55995ddc6c2a99c6f0007650dafc4056dc41e617a9",
-    "smapLength": 978734,
-    "smapSha256": "d282bc1971d2c2bfd8e713aa33874fbb52b4670bde9e47586ae37a6425033b6a"
+    "jsonSha256": "383795a525876ef44178ccfaa8d4517965e7ad46e3bb60448e7861f6906c4197",
+    "smapLength": 1063085,
+    "smapSha256": "ed4d055308d0f92fae3814d8a1308ecce8099162e0df6e3e71bdfd29abce83ed"
   },
   "patterns": {
     "createRequireSites": 1,
@@ -266,6 +266,11 @@
       1
     ],
     [
+      "f:packages/parser/src/parser.ts",
+      "p:npm:packages/parser/node_modules/@typescript-eslint/scope-manager",
+      1
+    ],
+    [
       "f:packages/parser/tests/lib/services.test.ts",
       "g:workspaces",
       1
@@ -358,11 +363,6 @@
     [
       "f:packages/typescript-estree/src/ts-estree/index.ts",
       "r:packages/typescript-estree/src/ts-estree/estree-to-ts-node-types",
-      1
-    ],
-    [
-      "f:packages/typescript-estree/tests/lib/useProgramFromProjectService.test.ts",
-      "p:npm:packages/typescript-estree/node_modules/typescript",
       1
     ],
     [
@@ -471,16 +471,6 @@
       4
     ],
     [
-      "p:pnpm:@babel/helper-compilation-targets@8.0.7",
-      "p:pnpm:verkit@0.5.0",
-      1
-    ],
-    [
-      "p:pnpm:@babel/plugin-syntax-unicode-sets-regex@7.18.6(@babel/core@7.29.7(supports-color@8.1.1))",
-      "p:pnpm:@babel/core@7.29.7(supports-color@8.1.1)",
-      1
-    ],
-    [
       "p:pnpm:@cspell/cspell-bundled-dicts@10.4.0",
       "p:pnpm:@cspell/dict-en_us@4.4.41",
       1
@@ -491,13 +481,28 @@
       1
     ],
     [
-      "p:pnpm:@microsoft/api-extractor@7.60.1(@types/node@24.19.0)",
-      "p:pnpm:@typescript/typescript6@6.0.2",
+      "p:pnpm:autoprefixer@10.5.4(postcss@8.5.26)",
+      "p:pnpm:#lockfile",
       1
     ],
     [
       "p:pnpm:cacheable@2.5.0",
       "p:pnpm:hookified@1.15.1",
+      1
+    ],
+    [
+      "p:pnpm:cheerio-select@*",
+      "p:pnpm:cheerio-select@2.1.0",
+      1
+    ],
+    [
+      "p:pnpm:deepmerge@4.3.1",
+      "p:pnpm:#lockfile",
+      1
+    ],
+    [
+      "p:pnpm:normalize-url@8.1.1",
+      "p:pnpm:#lockfile",
       1
     ],
     [
@@ -508,11 +513,6 @@
     [
       "p:pnpm:vitest@5.1.0(@types/node@24.19.0)(@vitest/coverage-v8@5.1.0)(vite@7.3.6(@types/node@24.19.0)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.50.0)(tsx@4.23.12)(yaml@2.9.1))",
       "p:pnpm:@vitest/mocker@5.1.0(vite@7.3.6(@types/node@24.19.0)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.50.0)(tsx@4.23.12)(yaml@2.9.1))",
-      1
-    ],
-    [
-      "p:pnpm:webpack-dev-server@5.2.6(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(webpack@5.109.2(@swc/core@1.16.1)(@swc/html@1.15.47)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.26))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.26))",
-      "p:pnpm:ipaddr.js@2.5.0",
       1
     ],
     [
