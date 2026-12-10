@@ -112,7 +112,7 @@
   - Each lockfile has one node, `p:npm:#lockfile`, `p:pnpm:#lockfile` or `p:yarn:#lockfile`, that every entry and every npm install location depends on, with an edge to every name node (npm: every install location). So any change to the resolved lockfile reruns every test that reaches a package. §8's item 5 is done, and es-toolkit's Finding 2 with it.
   - The planner judges unmapped inputs without following the node, so every escalation is unchanged and §10 item 18 stays open.
   - **The engine is `trommel-static-6`,** and every golden hash and summary moved. Expect one run-all plan per cache until a push to `main` caches a `trommel-static-6` map.
-  - On the last 70 commits of this repository the plans are identical to those of the CLI on `main`: 541 of 4,037 test-file runs. 1,303 tests pass in 61 files.
+  - On the last 70 commits of this repository the plans are identical to those of the CLI on `main`: 629 of 4,238 test-file runs. 1,377 tests pass in 61 files.
 
 **First four things to do (next session):**
 1. Note `.github/workflows/golden.yml` (#38) and items 4 and 6 of §8 (plus triage entries 51 and 53–56) are done. Seven §8 items remain open (1, 2, 3, 5, 7, 8, 9 — including `prettier/prettier`'s one `open` check disagreement); a parallel set of companion `fix/*` branches (`DECISIONS` 44–50 reserved) targets those items when reviewed and landed.
