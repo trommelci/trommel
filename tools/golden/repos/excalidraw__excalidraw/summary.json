@@ -24,14 +24,14 @@
     "edges": {
       "declared": 163,
       "dynamic": 0,
-      "static": 12879
+      "static": 13573
     },
     "files": 1343,
     "lexed": 722,
     "nodes": {
       "c": 95,
       "d": 39,
-      "f": 1096,
+      "f": 1128,
       "g": 2,
       "p": 1509,
       "r": 624,
@@ -44,9 +44,9 @@
   "engine": "trommel-static-5",
   "goldenTree": "b6b6f0edb8412e501608035dc71a706ec7d938bf",
   "map": {
-    "jsonSha256": "297d79702f9176a98c37cbf203d1125a8a875eb8c6b410511ef9fb42e4fa45c3",
-    "smapLength": 225571,
-    "smapSha256": "a9c6d1356405029d61119fdaa13428c3088be24a65ae1da6fea82d6be7f3a3ab"
+    "jsonSha256": "514ac9b2e804b480ea1cc49809736c0bd0bab3570d1875488584e829a2c77abf",
+    "smapLength": 227352,
+    "smapSha256": "4a723045eea5c8a21f91bef6b98f0f7489a8e1854a0ac88018f00dbba52340fc"
   },
   "patterns": {
     "createRequireSites": 0,

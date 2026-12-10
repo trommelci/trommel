@@ -1,6 +1,9 @@
 {
   "causes": {
     "<name> is unresolved (not found)": 48,
+    "a .html file that is imported is not lexed, so its own imports are unknown": 1,
+    "a .md file that is imported is not lexed, so its own imports are unknown": 1,
+    "a .vue file that is imported is not lexed, so its own imports are unknown": 2,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 1,
     "a require import with a non-literal specifier is unresolved (non-literal)": 7,
     "a url import with a non-literal specifier is unresolved (non-literal)": 2,
@@ -23,7 +26,7 @@
     "edges": {
       "declared": 204,
       "dynamic": 0,
-      "static": 8291
+      "static": 8295
     },
     "files": 705,
     "lexed": 517,
@@ -34,18 +37,18 @@
       "g": 4,
       "p": 753,
       "r": 274,
-      "u": 45
+      "u": 49
     },
     "tests": 198,
     "testsReachingUncertain": 198,
-    "uncertainFiles": 45
+    "uncertainFiles": 49
   },
   "engine": "trommel-static-5",
   "goldenTree": "413e47a9138fe26968bbc5e1f57b213e164d02f6",
   "map": {
-    "jsonSha256": "59fdafeffe53c65c04f93ed8d377c7fe8522402828b2a706b83f8f834e6196ed",
-    "smapLength": 124191,
-    "smapSha256": "2683f05a7f4e45eea77a01fbd6ef4f72f2f59bf4a3ed9c2992b8e9e3ab3bd9ab"
+    "jsonSha256": "3fb943d120947511e41ebf5f81d4803cd3fda87b283ceae7d01355f48805e39b",
+    "smapLength": 124559,
+    "smapSha256": "89d9a2a296c8440c5a05f530db677c71fc0eb1775498596b22cf377bbc249336"
   },
   "patterns": {
     "createRequireSites": 8,
@@ -129,6 +132,11 @@
     [
       "f:packages-private/dts-test/tsx.test-d.tsx",
       "u:packages-private/dts-test/tsx.test-d.tsx",
+      1
+    ],
+    [
+      "f:packages-private/sfc-playground/src/download/template/index.html",
+      "u:packages-private/sfc-playground/src/download/template/index.html",
       1
     ],
     [
@@ -369,11 +377,6 @@
     [
       "f:packages/vue/compiler-sfc/index.browser.js",
       "g:workspaces",
-      1
-    ],
-    [
-      "f:packages/vue/index.js",
-      "u:packages/vue/index.js",
       1
     ],
     [
@@ -650,11 +653,23 @@
     "u:packages-private/dts-test/watch.test-d.ts": [
       "line 13: ./utils is unresolved (not found)"
     ],
+    "u:packages-private/sfc-playground/src/App.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:packages-private/sfc-playground/src/download/template/README.md": [
+      "a .md file that is imported is not lexed, so its own imports are unknown"
+    ],
+    "u:packages-private/sfc-playground/src/download/template/index.html": [
+      "a .html file that is imported is not lexed, so its own imports are unknown"
+    ],
     "u:packages-private/sfc-playground/src/download/template/main.js": [
       "line 2: ./App.vue is unresolved (not found)"
     ],
     "u:packages-private/sfc-playground/src/vue-dev-proxy-prod.ts": [
       "line 2: vue/dist/vue.runtime.esm-browser.prod.js is unresolved (not found)"
+    ],
+    "u:packages-private/vite-debug/App.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
     ],
     "u:packages/compiler-core/index.js": [
       "line 4: ./dist/compiler-core.cjs.prod.js is unresolved (not found)",

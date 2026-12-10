@@ -1,13 +1,13 @@
 # prettier/prettier: review (first pass)
 
 - **Pin:** commit `ed0887e1b7dc9be28195e792c51a4be3f8bc9cd9`, tree `e7db59ff4307c41a077dd2f46130d96933470d63`. The golden commit `e833394c5fc3d1de95c7d7d24280b939952a8965` (tree `b4e3e899a545da18e377b59241fa4fdbb3bef947`) adds only `trommel.config.json`.
-- **Engine:** `trommel-static-4`.
+- **Engine:** `trommel-static-5`.
 - **The map:** 9,806 files, 6,057 lexed, 1,610 tests, 13,871 nodes, 79,011 edges (77,396 static, 1,615 declared), 515 uncertain files, 1,610 tests that reach one.
 - **The check:** 4,921 files, 622 unparsed, 2,575 sites, 42,863 resolutions, 1 disagreement. `accepted.json` holds it as its one `open` entry (Finding 1).
 - **Who:** the builder wrote this first pass on 2026-12-04. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:** Finding 8's "Worth knowing" now names the fixtures that the default `inputs.ignore` would exempt. An outside review of the six first passes found the omission, and the counts were checked again at the pin.
 - **Corrected on 2026-12-07:** `causeClass` was fixed, so `summary.json`'s `causes` has 13 keys, not 15. Uncertain causes, its table, two class headings and sample 49 use the new keys. The counts were computed again from the map.
-- **Corrected on 2026-12-07:** Finding 4 is fixed (DECISIONS 48): `website/playground/header.vue` has an uncertain node of its own, and the two `index.module.css` files are scanned and load nothing. The map line, Uncertain causes, its table and Precision costs item 1 count 515 uncertain files, and `causes` has 14 keys. Every test ran already, so none is forced. The sample did not move.
+- **Corrected on 2026-12-07:** Finding 4 is fixed (DECISIONS 48): `website/playground/header.vue` has an uncertain node of its own, and the two `index.module.css` files are scanned and load nothing. Uncertain causes, its table and Precision costs item 1 add that file to the first pass's counts. Every test ran already, so none is forced, and the sample did not move. The map and engine lines now give `summary.json` at `trommel-static-5`, which also counts DECISIONS 51 to 57 (#42); the rest of this review does not show those yet.
 - **How:** every source was read at the pin with `git -C .trommel/golden/prettier__prettier show ed0887e:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge, and resolved the two `moduleNameMapper` keys with the same resolver over the golden tree. It also ran the check's own TypeScript scan over every picked file, for the unparsed files, the unlexed imports and the `createRequire` sites, and walked TypeScript's syntax tree of every picked file for each use of the identifier `require`. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global` ("by own imports"). The root tsconfig's file list is TypeScript's own reading of it (`parseJsonSourceFileConfigFileContent` over the tree). Lockfile edges were read in `yarn.lock`.
 
 ## Config

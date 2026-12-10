@@ -1,12 +1,12 @@
 # vuejs/core: review (first pass)
 
 - **Pin:** commit `7de9e41b61b2d890fd4be408068da75cbeb05709`, tree `9476c4bea6f1f7ab22e9cb00a24dfbef35035fd3`. The golden commit `f0025bddf3a633ab2107111ffa48a74a901d067d` (tree `413e47a9138fe26968bbc5e1f57b213e164d02f6`) adds only `trommel.config.json`.
-- **Engine:** `trommel-static-4`.
-- **The map:** 705 files, 517 lexed, 198 tests, 1,915 nodes, 8,498 edges (8,294 static, 204 declared), 48 uncertain files, 198 tests that reach one.
+- **Engine:** `trommel-static-5`.
+- **The map:** 705 files, 517 lexed, 198 tests, 1,916 nodes, 8,499 edges (8,295 static, 204 declared), 49 uncertain files, 198 tests that reach one.
 - **The check:** 473 files, 0 unparsed, 1,727 sites, 9,095 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-12-04. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:** the date in "Who" said 2026-11-24. The first pass was committed on 2026-12-04 (`999dd91`, 00:20 +0530), the same convention the other five reviews' dates follow.
-- **Corrected on 2026-12-07:** Finding 2 is fixed (DECISIONS 48): each `.vue`, `.md` or `.html` file that an import loads has an uncertain node of its own. The map line, Uncertain causes and its table have 4 more uncertain files, which no test reaches. In the sample, `packages/vue/index.js`'s edge to its uncertain node (64) left and `download/template/index.html`'s came in (16), so samples 16 to 63 are now 17 to 64, and the references to them moved with them.
+- **Corrected on 2026-12-07:** Finding 2 is fixed (DECISIONS 48): each `.vue`, `.md` or `.html` file that an import loads has an uncertain node of its own, 4 files that no test reaches. Uncertain causes adds them to the first pass's counts. In the sample, `packages/vue/index.js`'s edge to its uncertain node (64) left and `download/template/index.html`'s came in (16), so samples 16 to 63 are now 17 to 64, and the references to them moved with them. The map and engine lines now give `summary.json` at `trommel-static-5`, which also counts DECISIONS 51 to 57 (#42); the rest of this review does not show those yet.
 - **How:** every source was read at the pin with `git -C .trommel/golden/vuejs__core show 7de9e41:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. For the runner aliases it took every import site that the check's own TypeScript scan finds, applied the aliases as Vite 8.3.8 does, and looked for the alias's file among what the importer reaches in the map. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global` ("by own imports"). Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config

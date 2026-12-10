@@ -1,8 +1,8 @@
 # typescript-eslint/typescript-eslint: review (first pass)
 
 - **Pin:** commit `c4bddb15e6c019470db5ac00eed6a0a5bcff7996`, tree `95d36bfde42f7697becb15916d44426c7267263f`. The golden commit `676c693af45f0a08cefe551539cf09ac01134ba1` (tree `5952ac0b200c74bfc9c99be5b1dd6958f6ed765d`) adds only `trommel.config.json`.
-- **Engine:** `trommel-static-4`.
-- **The map:** 7,400 files, 2,814 lexed, 332 tests, 12,829 nodes, 28,247 edges (27,887 static, 360 declared), 550 uncertain files, 332 tests that reach one.
+- **Engine:** `trommel-static-5`.
+- **The map:** 7,400 files, 2,814 lexed, 332 tests, 12,834 nodes, 28,261 edges (27,901 static, 360 declared), 550 uncertain files, 332 tests that reach one.
 - **The check:** 2,213 files, 51 unparsed, 2,067 sites, 9,952 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-12-05. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:**
@@ -11,7 +11,7 @@
   - Precision costs, item 1, warns that its narrowing would make that test's would-skip live.
   - An outside review of the six first passes found the omission, and each fact was checked again at the pin.
 - **Corrected on 2026-12-07:** `causeClass` was fixed, so `summary.json`'s `causes` has 11 keys, not 13. Uncertain causes, its table and two class headings use the new keys. The counts were computed again from the map.
-- **Corrected on 2026-12-07:** Finding 2 is fixed (DECISIONS 48): each stylesheet that an import loads is scanned and what it loads is followed, which adds one static edge, from `packages/website/src/css/custom.css` to `prism.css`. The map line has the new count. No uncertain file was added, and the sample did not move.
+- **Corrected on 2026-12-07:** Finding 2 is fixed (DECISIONS 48): each stylesheet that an import loads is scanned and what it loads is followed, which adds one static edge, from `packages/website/src/css/custom.css` to `prism.css`. No uncertain file is added, and the sample did not move. The map and engine lines now give `summary.json` at `trommel-static-5`, which also counts DECISIONS 51 to 57 (#42); the rest of this review does not show those yet.
 - **How:** every source was read at the pin with `git -c core.longpaths=true -C .trommel/golden/typescript-eslint__typescript-eslint show c4bddb1:<path>` (some fixture paths are too long for Windows without `core.longpaths`). A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. It also ran the check's own TypeScript scan over every picked file, for the unparsed files, the unlexed imports and the `createRequire` sites, and walked TypeScript's syntax tree of every picked file for each use of the identifier `require`. Tests per uncertain class were counted with `forwardReach` on the map, once as it is and once without each test's edge to `g:inputs.global` ("by own imports"). Escalations were sized as `packages/core/src/select/plan.ts` computes them. Lockfile edges were read in `pnpm-lock.yaml`.
 
 ## Config
