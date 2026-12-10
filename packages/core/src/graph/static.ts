@@ -29,7 +29,7 @@ import { parsePnpmLockfile } from '../lockfile/pnpm.ts';
 import { parseYarnBerryLockfile } from '../lockfile/yarn-berry.ts';
 import { parseYarnClassicLockfile, type ClassicWorkspace } from '../lockfile/yarn-classic.ts';
 import { matchGlobs } from '../resolve/glob.ts';
-import { dirname, Resolver, type Hub, type Resolution, type Vfs } from '../resolve/resolver.ts';
+import { dirname, isOutsideRepository, Resolver, type Hub, type Resolution, type Vfs } from '../resolve/resolver.ts';
 import { DECLARED, STATIC } from './graph.ts';
 
 /** The version of this in-memory model and of its canonical JSON. The file format has its own number (../smap/container.ts). */
@@ -41,7 +41,9 @@ export const MAP_VERSION = 1;
  * `trommel-static-4` reads pnpm and yarn lockfiles, whose maps have new `p:` nodes (DECISIONS 37).
  * `trommel-static-5` keys `g:glob:` nodes by the SHA-256 of canonical JSON of their pattern lists (L2).
  * `trommel-static-6` has a lockfile node that every entry and npm install location depends on, and
- * every name node, for phantom dependencies (DECISIONS 45).
+ * every name node, for phantom dependencies (DECISIONS 45); and it gives a bare import of a workspace
+ * package the edge of the lockfile's lookup too, since a nearer installed copy can shadow the member
+ * (DECISIONS 46). One bump covers both.
  */
 export const ENGINE = 'trommel-static-6';
 
@@ -349,8 +351,8 @@ class MapBuilder {
 
 export function buildStaticMap(input: StaticInput): TrommelMap {
   const { index, vfs } = input;
-  const resolver = new Resolver(vfs);
   const lockfile = readLockfile(vfs);
+  const resolver = new Resolver(vfs, lockfile.kind === 'parsed' ? lockfile.lockfile.links?.() : undefined);
   const b = new MapBuilder(index, resolver);
   const files = vfs.files();
 
@@ -532,7 +534,14 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
   if (names.length === 0) {
     return;
   }
-  // A bare specifier may load from node_modules even when tsconfig paths also found a file.
+  for (const link of resolution.links ?? []) {
+    if (isOutsideRepository(link)) {
+      // Its files are not in the tree, so no edge can reach them (M6, probe 5).
+      b.uncertain(path, `${where}: ${names.join(', ')} is linked outside the repository (${link})`);
+    }
+  }
+  // A bare specifier may load from node_modules even when tsconfig paths also found a file, or a
+  // workspace package of that name: a nearer installed copy can shadow its link (M6, probe 6).
   const onlyPackage = resolution.kind === 'external';
   if (lockfile.kind === 'parsed') {
     const lock = lockfile.lockfile;
@@ -559,7 +568,8 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
     for (const lock of lockfile.paths) {
       b.edge(from, b.file(lock), STATIC);
     }
-  } else if (onlyPackage) {
+  } else if (onlyPackage || resolution.workspace !== undefined || resolution.links !== undefined) {
+    // With no lockfile, which copy of a workspace or linked name is nearest is unknowable (M6, probes 5, 6).
     for (const name of names) {
       b.uncertain(path, `${where}: ${name}: there is no lockfile`);
     }

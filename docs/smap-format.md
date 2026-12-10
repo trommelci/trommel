@@ -334,8 +334,8 @@ UNCT
    411  01  0f "line 1: lexer E"                           node 5: 1 cause, 15 bytes
 
 trailer
-   428  5c 10 35 28 d8 1b 71 54 58 1a 36 ad f5 3d 30 61
-        c2 8d a8 a5 ae 7c 9a 53 84 a8 13 f6 07 c0 5e 25    SHA-256 of bytes 0 to 427
+   428  09 32 9d e3 31 21 68 e5 44 d6 2d f1 13 bd ca 7e
+        57 07 f9 1d 81 89 2e 30 ae b9 f3 3f 0a 13 96 04    SHA-256 of bytes 0 to 427
 ```
 
 Its layer addresses are `38f18a7d6a2595be651d1daf28fea5272f2bf23028500a371f5d8132b7c33672` (snapshot) and `66a19e1eb16598521e2fdf4815cf99a15074c0e589f69ec3787811be8c6e4e66` (static).
@@ -348,13 +348,13 @@ The repository of `packages/core/test/graph/golden-fixture.ts`: 69 nodes of ever
 
 | | |
 |---|---|
-| Length | 3,943 bytes. The canonical JSON of the same map is 11,171 |
-| SHA-256 of the file | `cd7fc635c8bac0de51d12cd4a07bb432f79bd715d885af6c4ce948a82a0ec6d8` |
+| Length | 3,945 bytes. The canonical JSON of the same map is 11,198 |
+| SHA-256 of the file | `720f2d554faf79a395110cbc827ab2a06516732815952f7cb7f32c3e7faa1e66` |
 | Snapshot layer | `363d585752cce5e318523488e4434ae399c9cbdee216a39349b6e78e89e8f9e8` |
-| Static layer | `bfa62c8ce67de97a0b88526329fe674f9e8316df3796c1e68e58dfca4861fae4` |
-| SHA-256 of the map as canonical JSON | `d18092d63b0f5dd47e13ec3ac55620b37e5f2fc3237718df43906a2b79ec8a65` |
+| Static layer | `61bd33f168a6b85a40b6163317e069dcf503a23f38f3c47612e18f1194e99a01` |
+| SHA-256 of the map as canonical JSON | `1ad4d8686d81b58b7cd0cbf8939746890f0a40e270631dc75171e970f0fc45b3` |
 
-Its sections are `SNAP` 1,276 bytes, `META` 60, `KEYS` 880, `EDGE` 270, `HASH` 1,032, `GLOB` 95, `TEST` 5 and `UNCT` 134.
+Its sections are `SNAP` 1,276 bytes, `META` 60, `KEYS` 880, `EDGE` 272, `HASH` 1,032, `GLOB` 95, `TEST` 5 and `UNCT` 134.
 
 ### 6.3 Vector 3: a SHA-256 repository
 
