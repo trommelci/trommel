@@ -1,12 +1,12 @@
 # excalidraw/excalidraw: review (first pass)
 
 - **Pin:** commit `2c3dcc06ec807e81ab9437eceb1a8f7a3c590743`, tree `879e10749e4dbfb941b24e862f9ba000564ae803`. The golden commit `39d3f8ffe6beca5b14e5b593c59bad376be3da24` (tree `b6b6f0edb8412e501608035dc71a706ec7d938bf`) adds only `trommel.config.json`.
-- **Engine:** `trommel-static-4`.
-- **The map:** 1,343 files, 722 lexed, 154 tests, 3,416 nodes, 13,731 edges (13,568 static, 163 declared), 20 uncertain files, 154 tests that reach one.
+- **Engine:** `trommel-static-5`.
+- **The map:** 1,343 files, 722 lexed, 154 tests, 3,417 nodes, 13,736 edges (13,573 static, 163 declared), 20 uncertain files, 154 tests that reach one.
 - **The check:** 702 files, 0 unparsed, 4,176 sites, 12,433 resolutions, 0 disagreements. `accepted.json` is empty.
 - **Who:** the builder wrote this first pass on 2026-11-24. Ojas's approval to merge the pull request is the sign-off (spec §10).
 - **Corrected on 2026-12-06:** Finding 4 added, with a pointer to it under Uncertain causes. An outside review of the six first passes found it, and it was checked again at the pin. This pass was written before prettier's review ruled that a nested project's lockfile is unsafe to ignore. Each claim that something is absent now names the command that found nothing. This review was written before that rule bound the six; every claim held when re-run.
-- **Corrected on 2026-12-07:** Finding 2 is fixed (DECISIONS 48): Trommel now scans each stylesheet that an import loads and follows its `@use`, `@import` and `url()`. The map line has the new counts, 694 more static edges, all from stylesheets, and 32 more file nodes. No uncertain file was added, and the sample did not move.
+- **Corrected on 2026-12-07:** Finding 2 is fixed (DECISIONS 48): Trommel now scans each stylesheet that an import loads and follows its `@use`, `@import` and `url()`. That adds 694 static edges, all from stylesheets, and 32 file nodes; no uncertain file is added, and the sample did not move. The map and engine lines now give `summary.json` at `trommel-static-5`, which also counts DECISIONS 51 to 57 (#42); the rest of this review does not show those yet.
 - **How:** every source was read at the pin with `git -C .trommel/golden/excalidraw__excalidraw show 2c3dcc0:<path>`. A scratch script rebuilt the map through the CLI (same SHA-256 as `summary.json`), then re-ran the lexer and the resolver on each importer to find the import line behind each edge. For the runner aliases it took every import site that the check's own TypeScript scan finds, applied each alias as Vite does, and looked for the alias's file among what the importer reaches in the map. Lockfile edges were read in `yarn.lock`.
 
 ## Config

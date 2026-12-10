@@ -745,7 +745,7 @@ These are honest limits, not bugs. Most err towards running more tests; the lock
 | 42 | A `new URL(…, import.meta.url)` with a computed path is a non-literal record; every comma at the call's depth is tried; the engine stays `trommel-static-4` |
 | 43 | Golden graphs: the bar, item 17 answered (phantom dependencies fixed coarse and sound), the foundation review's known gaps fixed in M1, approach A, the spec's own calls, `tools/golden` (pins, golden commit, oracle, five checks, accepted classes, summaries, commands), the six summaries, Task 10's triage and its one `open` entry, the fixes M1 waits for |
 | 44–47 | *(Reserved for companion `fix/*` workstream addressing remaining §8 items so decision IDs stay disjoint across parallel branches)* |
-| 48 | A file that an import loads and the engine does not lex: data is a dependency by its bytes, a stylesheet is scanned and what it loads followed to every candidate, anything else gets a `u:` node of its own; the engine stays `trommel-static-4` |
+| 48 | A file that an import loads and the engine does not lex: data is a dependency by its bytes, a stylesheet is scanned and what it loads followed to every candidate, anything else gets a `u:` node of its own; the engine stays `trommel-static-5` |
 | 49–50 | *(Reserved for companion `fix/*` workstream addressing remaining §8 items so decision IDs stay disjoint across parallel branches)* |
 | 51 | Lexer call forms (`<T>`, `vitest`, `?.`, ASI blocks, `require.resolve` 2nd arg, `dontMock`/`deepUnmock`/`unstable_mockModule`) and `import.meta.glob` `caseSensitive: false` |
 | 52 | `require` used as a value (`const r = require`, `foo(require)`, `load = require`, `module.require`, `require.main.require`) emits a non-literal `require` record (closes §8 item 6) |

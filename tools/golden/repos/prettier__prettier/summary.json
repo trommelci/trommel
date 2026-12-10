@@ -4,6 +4,7 @@
     "<name> is unresolved (invalid package name)": 4,
     "<name> is unresolved (not found)": 216,
     "<name> is unresolved (remote module)": 1,
+    "a .vue file that is imported is not lexed, so its own imports are unknown": 1,
     "a dynamic import with a non-literal specifier is unresolved (non-literal)": 48,
     "a meta-resolve import with a non-literal specifier is unresolved (non-literal)": 1,
     "a require import with a non-literal specifier is unresolved (non-literal)": 17,
@@ -29,7 +30,7 @@
     "edges": {
       "declared": 1615,
       "dynamic": 0,
-      "static": 77395
+      "static": 77396
     },
     "files": 9806,
     "lexed": 6057,
@@ -40,18 +41,18 @@
       "g": 19,
       "p": 1388,
       "r": 259,
-      "u": 514
+      "u": 515
     },
     "tests": 1610,
     "testsReachingUncertain": 1610,
-    "uncertainFiles": 514
+    "uncertainFiles": 515
   },
   "engine": "trommel-static-5",
   "goldenTree": "b4e3e899a545da18e377b59241fa4fdbb3bef947",
   "map": {
-    "jsonSha256": "f399c525fd5ad4f05b6e3f61ed1f4dc2f937b19ef5643916ae0d2cf40c61875a",
-    "smapLength": 1137018,
-    "smapSha256": "3b44db0c3db36c54e7345c86c7e9fc7e0a7c74d2c2a1294238ac4ccd1ebcff74"
+    "jsonSha256": "d41b5f6bdc2f837667857921289145047d3765bd25a6ce48f5734377fe1a256a",
+    "smapLength": 1137109,
+    "smapSha256": "99f53e2cc6ff4f6a90a3ffa3f5d1272af910fbb2a131b88498666ae80a56b8e5"
   },
   "patterns": {
     "createRequireSites": 22,
@@ -2889,6 +2890,9 @@
     ],
     "u:website/playground/composables/use-version.js": [
       "line 1: vue is not in yarn.lock"
+    ],
+    "u:website/playground/header.vue": [
+      "a .vue file that is imported is not lexed, so its own imports are unknown"
     ],
     "u:website/playground/index.jsx": [
       "line 3: vue is not in yarn.lock"

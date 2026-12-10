@@ -960,7 +960,9 @@ describe('cross-lane integrations (A1 + A4 + A5 + A6 + A7)', () => {
           "export const mods = import.meta.glob('./[!a-c].ts', { base: '/SRC/Plugins', caseSensitive: false, eager: true });\n",
       }),
     );
-    expect(map.uncertain).toEqual({});
+    // `D.TS` is not lexed (extensions are matched case-sensitively), so the glob that loads it makes it
+    // uncertain (DECISIONS 48).
+    expect(map.uncertain).toEqual({ 'u:packages/app/src/Plugins/D.TS': ['a .TS file that is imported is not lexed, so its own imports are unknown'] });
     expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/D.TS']).toBe(STATIC);
     expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/e.ts']).toBe(STATIC);
     expect(edgesFrom(map, 'f:packages/app/test/glob.test.ts')['f:packages/app/src/Plugins/A.TS']).toBeUndefined();
