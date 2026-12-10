@@ -414,7 +414,7 @@ Each spec covers input, output, algorithm, complexity, the safety or correctness
   - Static extraction results.
   - Recorded dynamic dependencies from trusted runs.
   - Declared config.
-  - Runner-reported resolution config (Vite `resolve.alias`, Jest `moduleNameMapper`), exported by the plugin at record time so the static resolver never evaluates config JavaScript.
+  - Runner-reported resolution config (Vite `resolve.alias`, Jest `moduleNameMapper`), exported by the plugin at record time so the static resolver never evaluates config JavaScript. Until then, the aliases that `trommel.config.json` declares (DECISIONS 49): every alias that matches a record adds its resolution on top of the record's own, and a glob pattern that is neither relative nor root-relative and matches no declared alias makes its file uncertain.
 - **Output.** G_S = (V, E) in CSR form with forward and reverse adjacency. Each edge carries a provenance bitmask: static, dynamic, declared.
 - **Static edges (CLI, zero-dep lexers).**
   - Import extraction covers `import`/`export … from`, `import()`, `require`, side-effect imports, `import.meta.glob` (→ `g:` node) and `?raw`/`?url` assets. It uses a hand-written state-machine lexer that tracks strings, template literals (with an interpolation stack), regex vs division, and comments.
@@ -732,6 +732,7 @@ Notes on the schema, as the M1 CLI implements it ([DECISIONS.md](../DECISIONS.md
 - Unknown keys are errors, and every problem is reported with its path (`projects[0].runner: …`).
 - A project may also give `include` and `exclude`, test-file globs relative to its `root`. Without them, Vitest projects use Vitest's default include and Jest projects Jest's default `testMatch`, both without `**/node_modules/**` and `**/fixtures/**`. Trommel plans Vitest and Jest projects; the others (and `results-only` ones) are listed in the summary as not planned.
 - `inputs.global` adds to the conventional global inputs (root `package.json`, `.env*`, Vite, Vitest and Jest configs, and `vitest.setup.*`/`jest.setup.*`); `inputs.ignore` replaces the default ignore list of §3.5, so a repository that adds patterns repeats the defaults it wants to keep.
+- `aliases` (not in the example) lists the runner's module aliases until the M2 plugin reports them ([DECISIONS.md](../DECISIONS.md) entry 49): `[{ "find": "vue", "replacement": "./packages/vue/src/index.ts" }, { "find": "^@/(.*)$", "replacement": "./src/$1", "regex": true }]`. A string `find` matches the whole specifier or a prefix that a `/` follows, as Vite's does; with `regex` it is a regular expression, as Vite's RegExp `find` and Jest's mapper keys. A `replacement` is `./` and a path from the repository root, or a package specifier.
 - In M1 the CLI validates `server`, `generated`, `quarantine`, `auditRate` and `trustPullRequestsFrom` (only `writers` is defined), but does not use them yet.
 - `env.track` is validated and not used either. Tracked variables are environment components, which belong to a record and not to the map (§3.1), so their first reader is the M2 recorder ([DECISIONS.md](../DECISIONS.md) entry 28).
 

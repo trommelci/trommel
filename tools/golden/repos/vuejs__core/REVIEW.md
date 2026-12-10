@@ -332,7 +332,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Why unsafe in general:** for a module that Vitest loads, the alias's file is the one that runs. A graph without an edge to it has a wrong target (spec §2, §10). No oracle sees it: the check resolves without the runner's aliases, and reports nothing, so there is no `accepted.json` entry.
 - **The planned fix:** §8.1, "A runner alias that the graph gets wrong": an engine feature with a short design of its own, since Trommel cannot read runner configs until M2.
 - **Now:** the config declares the 15 aliases (DECISIONS 49), and the builder adds each match's resolution to the import's own. `dts-built-test/src/index.ts:1` and `vite-debug/main.ts:1` now also reach `packages/vue/src/index.ts`. The proxy's `vue/server-renderer` matches both `vue` and `vue/server-renderer`: the first names `packages/vue/src/index.ts/server-renderer`, no file, so the proxy is uncertain, and the second reaches `packages/server-renderer/src/index.ts`. `vue-dev-proxy-prod.ts` gains a second `not found` reason. The map has 440 more static edges, from the 459 sites the aliases match, and no test newly reaches an uncertain file.
-- **Status:** `fixed in 7c8d232` (DECISIONS 49), with the aliases in `trommel.config.json`.
+- **Status:** `fixed in 145a0c0` (DECISIONS 49), with the aliases in `trommel.config.json`.
 
 ### 2. `.vue` files' own imports are not followed (M6, probe 3)
 
