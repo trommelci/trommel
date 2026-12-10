@@ -1723,6 +1723,8 @@ describe('runner aliases that trommel.config.json declares (DECISIONS 49)', () =
   const VUE: Record<string, string> = {
     'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}',
     'packages/vue/package.json': '{"name":"vue","main":"index.js"}',
+    // A lockfile, since a workspace import without one is uncertain (DECISIONS 46).
+    'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'root', workspaces: ['packages/*'] }, 'packages/vue': { name: 'vue' }, 'node_modules/vue': { resolved: 'packages/vue', link: true } } }),
     'packages/vue/index.js': "module.exports = require('./dist/vue.cjs.js');\n",
     'packages/vue/src/index.ts': 'export const h = 1;\n',
     'packages/vue/server-renderer/index.js': '',
