@@ -400,7 +400,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Why unsafe in general:** a file kind that can import, whose imports are never followed and never flagged. A runner that compiles such files loads files that the graph does not link.
 - **The planned fix:** §8.1, "File kinds that can import but are not lexed" (M6, probe 3), which names `.vue` and stylesheets. The review recommends making the importer uncertain. Here that adds no uncertain file and forces no test.
 - **Now:** `header.vue` has an uncertain node of its own, which `website/playground/index.jsx` reaches; the two `index.module.css` files are scanned and load nothing; `./SomeCSSFile.css` is uncertain already, and `react-tweet/theme.css` stays a package edge (DECISIONS 48). Every test reaches the new node through the root URLs of Precision costs, item 1, and two (`node-version-check.js` and `syntax-transform.js`) by their own imports, but every test ran already, so no test is forced.
-- **Status:** `fixed in 43c94b0 and 915c5de` (DECISIONS 48).
+- **Status:** `fixed in d6e55d8 and e152c77` (DECISIONS 48).
 
 ### 5. `createRequire` not bound to `require` (M6, probe 7)
 

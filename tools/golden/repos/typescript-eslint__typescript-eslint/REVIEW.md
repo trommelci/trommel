@@ -378,7 +378,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Why unsafe in general:** a file kind that can import, whose imports are never followed and never flagged. A runner that compiles such files loads files that the graph does not link.
 - **The planned fix:** §8.1, "File kinds that can import but are not lexed" (M6, probe 3). The review recommends making the importer uncertain; for stylesheets the fix may instead follow `@import`. Here neither forces a test: making the importers uncertain adds 22 uncertain files, and following `@import` adds one edge, from `custom.css` to `prism.css`.
 - **Now:** each stylesheet that an import or `require.resolve` names is scanned, and what it loads is followed (DECISIONS 48): one edge, from `custom.css` to `prism.css`, as the review predicted. No import loads an `.mdx` or `.vue` file, so none is uncertain, and no test is forced.
-- **Status:** `fixed in 43c94b0 and 915c5de` (DECISIONS 48).
+- **Status:** `fixed in d6e55d8 and e152c77` (DECISIONS 48).
 
 ### 3. `createRequire` not bound to `require` (M6, probe 7)
 
