@@ -481,6 +481,7 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
  * each such import makes its file uncertain, and the file depends on the project's lockfiles, so a
  * change to them reaches its tests. The edges the import got from the root lockfile stay: they
  * cost nothing, and an uncertain file always runs. Only the files below a project are lexed again.
+ * An import the engine adds or follows (entries 44, 48, 49) is judged by its edges to root lockfile packages.
  */
 function addNestedProjects(b: MapBuilder, input: StaticInput, resolver: Resolver, files: readonly string[]): void {
   const projects = nestedProjects(files, resolver.workspaces().members);
@@ -488,12 +489,12 @@ function addNestedProjects(b: MapBuilder, input: StaticInput, resolver: Resolver
     return;
   }
   for (const path of files) {
-    const project = isLexed(path) ? projectOf(path, projects) : null;
+    const project = projectOf(path, projects);
     if (project === null) {
       continue;
     }
-    let linked = false;
-    for (const record of lexImportsFromBytes(input.sources.get(path)!, dialectOf(path)).imports) {
+    const causes: string[] = [];
+    for (const record of isLexed(path) ? lexImportsFromBytes(input.sources.get(path)!, dialectOf(path)).imports : []) {
       const { specifier } = record;
       if (record.typeOnly === true || specifier === null || record.kind === 'url' || record.kind === 'glob' || !loadsFromNodeModules(specifier)) {
         continue;
@@ -501,13 +502,20 @@ function addNestedProjects(b: MapBuilder, input: StaticInput, resolver: Resolver
       if (resolver.resolve({ from: path, specifier, kind: record.kind, patterns: null }).kind === 'builtin') {
         continue;
       }
-      b.uncertain(path, `line ${record.line}: ${specifier}: ${project.dir} has its own lockfile`);
-      if (!linked) {
-        linked = true;
-        for (const lock of project.lockfiles) {
-          b.edge(`f:${path}`, b.file(lock), STATIC);
-        }
-      }
+      causes.push(`line ${record.line}: ${specifier}: ${project.dir} has its own lockfile`);
+    }
+    // An import the engine adds or follows is no record of the file's own: the JSX automatic runtime's
+    // (DECISIONS 44), a loaded stylesheet's (DECISIONS 48) or a runner alias's (DECISIONS 49). Its edge
+    // to a package of the root lockfile says that the root's install gave it, which this project's may not.
+    if (causes.length === 0) {
+      const packages = [...(b.edges.get(`f:${path}`)?.keys() ?? [])].filter((key) => key.startsWith('p:')).sort(compareStrings);
+      causes.push(...packages.map((key) => `${key}: ${project.dir} has its own lockfile`));
+    }
+    for (const cause of causes) {
+      b.uncertain(path, cause);
+    }
+    for (const lock of causes.length > 0 ? project.lockfiles : []) {
+      b.edge(`f:${path}`, b.file(lock), STATIC);
     }
   }
 }
