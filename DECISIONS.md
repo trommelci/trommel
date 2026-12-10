@@ -1277,6 +1277,25 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - The 70-commit planner replay on the base `e0afef9`: 629 of 4,238 possible test-file runs, identical to the base's CLI.
 - **Not done.** The oracle still links every member for the whole repository, so the check cannot show a shadowed member as a disagreement (HANDOFF §11). The map has the edge regardless.
 
+## 50. A `file:`, `link:` or `portal:` dependency is followed to its directory (2026-12-10)
+
+- **Context.** The foundation review's M6 (entry 27), probe 5: a dependency linked or copied from a directory that is not a workspace member got a `p:` node, with the hash `link:<dir>` or the entry's content, and no edge to that directory's files. An edit there reached no importer, so it escalated the root (entry 29) instead of selecting the tests that load it. It is HANDOFF §8 item 2. `fileLinks` is 0 on the six, so no review found it.
+- **Decision.**
+  - **Where the links come from.** The resolver gathers, once, every directory or tarball a name is linked or copied from: each `file:`, `link:` and `portal:` declaration in the package.json of the root, of every workspace member and, in turn, of every linked directory, the root's `resolutions`, `overrides` and `pnpm.overrides` included (an override's selector names its package last); and the lockfile's own links, through one optional accessor, `Lockfile.links`. npm gives its link entries' `resolved` directories; a model gives its link references and its `file:`, `link:` and `portal:` entries, pnpm's path from the lockfile's directory and Berry's from the workspace its `locator` names. So an override that only the lockfile shows is followed too. Paths are POSIX from the repository root, `../`-prefixed outside it.
+  - **Followed as a workspace member is.** A bare import of such a name resolves into each directory, a superset over importers, whether the install links it (npm, pnpm and Berry `link:`, Berry `portal:`) or copies it (pnpm and Berry `file:`, classic yarn): the copy is made from the directory, so the same edges are sound. A directory with no package.json gives its index, or the subpath as a plain path, as Node does. The package.json files read are configs of the import.
+  - **The import keeps its package name,** so the lockfile's edge stays. With no lockfile it is uncertain, as a workspace import is (entry 46). When the linked directory gives no file it is unresolved, never external.
+  - **A tarball in the repository** (`file:x.tgz`) is a target, so the import has an edge to its `f:` node; an absent one is a ⊥ node.
+  - **A path outside the repository** makes the importer uncertain (`<name> is linked outside the repository (<path>)`): no edge can reach files that are not in the tree.
+  - **Classic yarn's `file:` entry** has neither `integrity` nor `resolved`, and its reader refuses it, so such a lockfile is unparseable (L3 when it changes). The declaration is still followed. Reading that entry is the reader's change, not this one.
+  - **No engine change of its own:** the golden fixture has no such dependency, so no pin moves from entry 46's, and this ships under entry 46's id, `trommel-static-6`, or `trommel-static-7` if entry 46 merges second (entry 46).
+- **Evidence.**
+  - 18 new tests, each failing before the fix: 14 in `test/graph/static.test.ts` (npm's link entry, and one no declaration shows; pnpm's `link:`, a copied `file:` directory and a link only the lockfile has; Berry's `link:`, `portal:` and `file:`; classic yarn's `file:` and `link:`; a directory outside the repository; a tarball in the repository; a directory with no package.json; one where nothing resolves) and 4 in `test/select/plan.test.ts` (an edit in the linked directory selects the importer's test with no escalation, on each format).
+  - Hand mutants, each caught: the package.json branch never taken (9 tests fail), no uncertainty for an outside path (1), the model's links empty (1), npm's links empty (1), and `external` for a linked directory that gives no file (1).
+  - `npm test` (1,381 tests in 61 files), `lint`, `typecheck`, `check:deps` and `scripts/check-dco.ts` pass.
+  - Golden graphs: `update` changes no summary, and `check` exits 0 on all six: none has such a dependency.
+  - The 70-commit planner replay on the base `e0afef9`: 629 of 4,238 possible test-file runs, identical to the base's CLI.
+- **Not done.** The links are a superset over importers: an importer that does not declare the name also follows the directory. The classic yarn reader's refusal of `file:` entries stays.
+
 ## 51. Lexer call forms, `vitest` receiver, and `import.meta.glob` `caseSensitive: false` (2026-12-07)
 
 - **Context.** Triage of the lexer and resolver review (batch B1 plus F3c and X2, and decisions D2, D3, D4, D6, D7) identified silent drops in `packages/core/src/lex/ts.ts`:
