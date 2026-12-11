@@ -129,3 +129,27 @@ The clones are at `~/Projects/trommel-clones` (HANDOFF §12). [results/2026-11-2
 | prettier | 552 of 552 | 292 | 292 | 292 | 0 |
 
 Before the fixes, 888 of the 979 versions read and all 548 plans ran every test, 48 of them as L3.
+
+## Golden graphs: `node bench/golden-graph.ts [--cache <dir>] [--runs <n>] [--only <name>]`
+
+This measures T6 on the six golden-graph repositories of [tools/golden](../tools/golden/README.md). For each pin it times three fresh `trommel` processes per run, in the pin's cache repository:
+- **cold:** `graph --rev <golden> --out <file>`, the map of the golden commit, the pinned tree plus its golden config. Cold means a fresh process with no Trommel cache; the OS file cache is warm, as in the static-graph rows above.
+- **incremental:** the same at a commit one edit later. Extraction is not cached yet, so this is a full rebuild ([TARGETS.md](TARGETS.md), amendment of 2026-12-11). The edit appends `// trommel-golden edit` to the lexed file, not uncertain, that the most tests reach, and the run stops unless the edit leaves the map's nodes and edges as they were.
+- **plan:** `plan --mode shadow --static` from the golden map to the edit.
+
+Each figure is the median of 5 runs. The script reads the verified trees of `.trommel/golden` only and never fetches: fill the cache with `node tools/golden/src/main.ts fetch --from ~/Projects/trommel-clones`. A missing tree stops it with exit status 2.
+
+| Date | Repository | Files | Lexed | Nodes | Edges | Tests | Uncertain | Cold | Incremental | Plan | Edited file (tests reaching) | Selected |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-11 | prettier/prettier | 9,806 | 6,057 | 14,895 | 83,038 | 1,610 | 661 | **1,397 ms** | **1,395 ms** | 500 ms | `.yarn/plugins/plugin-prepare.cjs` (1,610) | 1,610 |
+| | typescript-eslint/typescript-eslint | 7,400 | 2,814 | 14,654 | 34,853 | 332 | 550 | 1,019 ms | 1,012 ms | 511 ms | `packages/ast-spec/src/ast-node-types.ts` (332) | 332 |
+| | toss/es-toolkit | 4,880 | 2,027 | 8,557 | 26,322 | 712 | 34 | 957 ms | 952 ms | 399 ms | `tests/browser-compat/fixtures/native/vite.config.mjs` (712) | 712 |
+| | excalidraw/excalidraw | 1,343 | 722 | 4,548 | 18,703 | 154 | 21 | 743 ms | 739 ms | 348 ms | `examples/with-script-in-browser/vite.config.mts` (154) | 154 |
+| | vuejs/core | 705 | 517 | 2,494 | 11,218 | 198 | 50 | 575 ms | 585 ms | 318 ms | `packages-private/sfc-playground/src/download/template/vite.config.js` (198) | 198 |
+| | honojs/hono | 586 | 458 | 3,047 | 8,189 | 147 | 84 | 549 ms | 546 ms | 343 ms | `adapters/aws-lambda/vite.config.ts` (147) | 147 |
+
+On Windows 11, Ryzen AI 7 350, Node 26.4 and git 2.55, with engine `trommel-static-6` at `db7bc27`. The raw output, with every sample, is in [results/2026-12-11-golden-graph-win32.json](results/2026-12-11-golden-graph-win32.json).
+- **T6 is met on all six.** The slowest cold build is prettier's, 1.4 s against 30 s. The slowest incremental build is also prettier's, 1.4 s against 3 s. Incremental equals cold within noise, as the amendment says it must while it is a full rebuild.
+- **None of the six has 10,000 files.** prettier, at 9,806, is the nearest. The synthetic 10,000-file repository above, 1.8 s cold on 2026-11-15, stands beside it.
+- **Every test reaches the edited file,** in all six. The file is one that the global inputs lead to: a Vite config that the default `inputs.global` names, or a file behind the setup files that a golden config names. So the plan selects every test, its worst case. The plan's time is at most 0.51 s, against M3's target of 1 s at 10,000 files.
+- **The first full run is not recorded.** It reported its own results file as uncommitted work, because the shell creates that file before the script starts. The dirty flag now ignores untracked files.
