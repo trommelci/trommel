@@ -145,7 +145,8 @@ async function main(): Promise<void> {
     benchmark: 'golden-graph',
     engine: ENGINE,
     environment: { node: process.version, os: `${platform()} ${release()}`, cpu: cpus()[0]?.model ?? 'unknown', git: gitText(ROOT, ['--version']) },
-    trommel: { commit: gitText(ROOT, ['rev-parse', 'HEAD']), dirty: gitText(ROOT, ['status', '--porcelain']) !== '' },
+    // Untracked files are not the code under test, and the results file this run writes is one of them.
+    trommel: { commit: gitText(ROOT, ['rev-parse', 'HEAD']), dirty: gitText(ROOT, ['status', '--porcelain', '--untracked-files=no']) !== '' },
     runs,
     repos,
   };
