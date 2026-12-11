@@ -158,7 +158,7 @@ Importers are:
 
 The same move reaches an unmet Berry peer in a hoisted layout: a peer that the package's parent does not provide. Node finds it by position, so when the package moves, it can reach another copy of its peer while no input of the peer's name node changes. §9.2's property found this on Berry's `node-modules` layout: 0 to 3 times in 700 runs.
 
-Both are a known gap (ruling R9, 2026-11-16, made within Ojas's decision on second-order hoisting moves and awaiting his confirmation), recorded in HANDOFF §11. An exact fix would make the peer depend on the whole hoisting layout, which is approach C. M2's records, which see the file a test actually loaded, close it.
+Both are a known gap (ruling R9, 2026-11-16, made within Ojas's decision on second-order hoisting moves and awaiting his confirmation), recorded in HANDOFF §11. An exact fix would make the peer depend on the whole hoisting layout, which is approach C. M2's records, which see the file a test actually loaded, close it. *(2026-12-11: the lockfile node of DECISIONS 45 covers both cases for every test that reaches a package, so R9 is superseded rather than confirmed, DECISIONS 60.)*
 
 **What case 2 costs.** A name node changes more often than one lookup would: when any copy of N is bumped, added or removed, or a package depending on N is bumped. On pnpm monorepos whose tests import a root-declared vitest, a bump of a `@vitest/*` package then reruns those tests. That usually comes with a vitest bump anyway. §11 names the refinement that would win it back.
 
@@ -307,7 +307,7 @@ The selector's soundness property (`select/plan.test.ts`, 2,000 runs) gains lock
   - the copy of a name the test's own workspace package does not declare changed, while that name's node did not;
   - in a hoisted Berry layout, an unmet peer that Node finds by position reached another copy, while the peer's name node did not change.
 
-  The property counts each case separately, and a test exempt only by a mix of the two as a third, mixed case (ruling R11, which awaits Ojas's confirmation). It fails on any other miss.
+  The property counts each case separately, and a test exempt only by a mix of the two as a third, mixed case (ruling R11, which awaits Ojas's confirmation). It fails on any other miss. *(2026-12-11: since DECISIONS 45 the property allows no miss, so R11 is superseded, and Ojas confirmed R10, the hoister's rule for provided peers, DECISIONS 60.)*
 - **What the property cannot see:** the exemption reads the name-node hash from the system under test. A mutant that weakens that hash is classed as a residual, and the model's own tests (`model.test.ts`) catch it instead. Likewise, pointing a file straight at an entry is covered by the escalation of changed packages that no test reaches, and the planner's example tests catch it.
 - **Hand mutants** include:
   - dropping a dependency from an entry's hash;
