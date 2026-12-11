@@ -1325,7 +1325,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - **Merged with entries 46 to 50** on `fix/handoff8-combined` (2026-12-11), onto `main` at `0b64b83`. The pins were regenerated once for the combined builder: `graph/golden.test.ts`'s hash `1ad4d868…` (`p:` nodes 7), and vector 2 of `docs/smap-format.md` (3,945 bytes). 1,507 tests pass in 63 files. `tools/golden`'s `update` then `check` exit 0 on all six, with no disagreement and no `open` entry. This repository's last 70 non-merge commits up to `0b64b83`, planned by that `main`'s CLI and by the combined branch, select the same tests on all 70: 678 of 4,256 test-file runs.
 - **Not done.**
   - **Precision.** Any lockfile change reruns every test that reaches a package, which on the six is every test. Under entry 29 nearly every real bump already did (entry 40), and the name node's own cost (HANDOFF §11) folds into this one. M2's records narrow it.
-  - **A phantom require of a workspace package's name.** A third-party package that loads a workspace member by a name it does not declare loads repository files, and a workspace link's name node has no edge to them. It is coarse to close (every member's files) and not seen on the six.
+  - **A phantom require of a workspace package's name.** A third-party package that loads a workspace member by a name it does not declare loads repository files, and a workspace link's name node has no edge to them. It is coarse to close (every member's files) and not seen on the six. Suspended to M2 by Ojas on 2026-12-11 (entry 59).
 
 ## 46. A bare import of a workspace name also gets the edge of the lockfile's lookup (2026-12-07)
 
@@ -1351,7 +1351,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
 ## 47. Nested project lockfiles: a bare import below one is uncertain (2026-12-10)
 
 - **Context.** HANDOFF §8 item 8, ruled during prettier's review (its Finding 2) and widened by excalidraw's Finding 4. Only the root lockfile is read. A directory that holds its own lockfile is a project of its own once someone installs there: Node walks up from the importer and finds that project's `node_modules` before the root's, so a bare import below it can load a copy the root lockfile does not describe. In prettier's `scripts/release`, 24 imports in 14 files linked the root's copies of five packages; in excalidraw's `dev-docs`, `src/components/Highlight.js` linked the root's `react@19.0.0` while `dev-docs/yarn.lock` installs 18.2.0. excalidraw's `examples/with-nextjs/yarn.lock` is the contrast: a stale lockfile of a workspace member, which Yarn 1 ignores.
-- **Decision** (coarse and sound; for Ojas to confirm).
+- **Decision** (coarse and sound; confirmed by Ojas on 2026-12-11, entry 59).
   - **A nested project** is a directory, not the root, that holds a file with a lockfile name the root's detection knows (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`) and is no workspace member directory (`core/lockfile/nested.ts`).
   - **Below it,** in the deepest such directory, each bare or `#` import that is no builtin, of any runtime kind but `url` and `glob`, makes its file uncertain, with the reason `<specifier>: <dir> has its own lockfile`. The file also gets an edge to each of the project's lockfiles. The edges the import got from the root lockfile stay.
   - **The cases the item named:**
@@ -1378,6 +1378,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
 - **Not done.**
   - **Precision.** A file below a nested project always runs its tests, even where the project installs nothing, and a tsconfig `paths` alias below one counts as bare.
   - **pnpm's `shared-workspace-lockfile=false`,** set in `.npmrc`, which Trommel does not read, gives each member its own lockfile, which this rule ignores.
+  - **An alternative for M4** (entry 59): keep the edge to the project's lockfiles and drop the uncertainty, so the file's tests run only when such a lockfile changes.
 
 ## 48. A file that an import loads and the engine does not lex is followed or uncertain (2026-12-07)
 
@@ -1405,7 +1406,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - **Golden graphs.** `check` exits 0 on all six with no new disagreement. Against `main` at `trommel-static-5`, five summaries moved, as above; hono's did not. The vuejs/core and es-toolkit samples moved (edges to new `u:` nodes entered each), and their reviews' sample tables and references were renumbered to the summaries.
   - **This repository's last 70 non-merge commits** (to `e0afef9`), planned by `main`'s CLI and by this branch's, select the same tests on all 70: 629 of 4,238 test-file runs each. This repository loads no stylesheet and no unlexed file by import.
 - **Not done.**
-  - **Runner config for stylesheets.** Sass load paths, Less `paths` and bundler aliases are not read, like the runner aliases of HANDOFF §11: a configured load path that would win over the relative candidates and the lockfile is not seen.
+  - **Runner config for stylesheets.** Sass load paths, Less `paths` and bundler aliases are not read, like the runner aliases of HANDOFF §11: a configured load path that would win over the relative candidates and the lockfile is not seen. Suspended to M2 by Ojas on 2026-12-11 (entry 59).
   - **Tailwind `@source` and v3's `content` globs** are not followed: they read files as text to build CSS.
   - **Precision.** A `?raw` or `?url` import of a code-kind file is uncertain, though Vite reads it as text. A `.vue` file's `<script>` could be lexed instead of the whole file being uncertain; M4 may do that.
   - **Not yet seen in CI.**
@@ -1427,7 +1428,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - **Golden graphs.** `check` exits 0 on all six. Only vuejs/core's summary moved: 440 more static edges and 2 more `r:` hubs from the 459 sites the aliases match, 1 more uncertain file (`packages-private/sfc-playground/src/vue-server-renderer-dev-proxy.ts`, whose `vue/server-renderer` the `vue` alias turns into `packages/vue/src/index.ts/server-renderer`, no file) and one more `not found` reason in `vue-dev-proxy-prod.ts`. The check reads one file fewer, since it does not read an uncertain file, and the config's blob and the golden tree changed. No test newly reaches an uncertain file. Two sampled edges left and two alias edges came in; the review's table is renumbered.
   - **This repository's last 70 non-merge commits** (to `e0afef9`), planned by `main`'s CLI and by this branch's, select the same tests on all 70: 629 of 4,238 test-file runs each, the same as with DECISIONS 48 alone. This repository declares no aliases and has no aliased glob.
 - **Not done.**
-  - **Undeclared aliases** on a specifier that also resolves without them, until M2 exports the runner's resolution config.
+  - **Undeclared aliases** on a specifier that also resolves without them, until M2 exports the runner's resolution config. Suspended to M2 by Ojas on 2026-12-11 (entry 59).
   - **A Vite `customResolver`, an alias that a plugin adds, and Sass or Less load paths** are not expressible in `aliases`.
   - **Not yet seen in CI.**
 
@@ -1603,3 +1604,19 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - **Tests.** 19 in `tools/golden/test/t6.test.ts`, offline, on hand-built maps and small repositories, one of them a map the CLI built. Three hand mutations were each caught: dropping the `u:` check failed 3 tests, dropping `withoutGitVariables` failed 1, and dropping the `isLexed` check failed 3. The 19th came from the whole-branch review: an L3 plan is refused. It failed before its fix. 1,526 tests pass in 64 files on Windows. `npm run lint`, `npm run typecheck` and `npm run check:deps` are clean. No engine change, so no golden summary moved.
   - **The first run is not the recorded one.** The first full run recorded its own results file as uncommitted work (`dirty: true`), because the shell creates that file before the script starts. The flag now ignores untracked files (`db7bc27`), and the run was repeated. The first run's raw output is kept in [results/2026-12-11-golden-graph-first-run-win32.json](bench/results/2026-12-11-golden-graph-first-run-win32.json). Its medians differ from the recorded run's by at most 35 ms, except typescript-eslint's, where three cold samples and two of each other kind ran slow (up to 1.5 s cold and 1.9 s incremental) and the medians were 1,209 ms cold and 1,099 ms incremental. Every median of both runs is under both targets.
 - **Implication.** M1's exit criteria are met except the final sign-off of the six reviews (HANDOFF §8). Incremental builds stay full rebuilds until extraction is cached (architecture §3.2, entry 15). Measuring again then is part of that work.
+
+## 59. Ojas's rulings: entry 47 confirmed, three gaps of entries 45, 48 and 49 suspended to M2 (2026-12-11)
+
+- **Context.** HANDOFF §1 left the designs of entries 45 to 50 for Ojas to confirm before M1's final sign-off. Each was built coarse and sound under the bar of golden-graphs spec §2, but three of them left a gap that can still skip a test, each named under its entry's "Not done":
+  - **Entry 45:** a third-party package that requires a workspace package's name it does not declare loads repository files, and the workspace link's name node has no edge to them.
+  - **Entry 48:** a Sass or Less load path, or a bundler alias in a stylesheet, that wins over the relative candidates and the lockfile is not seen.
+  - **Entry 49:** an alias that `trommel.config.json` does not declare, on a specifier that also resolves without it, lands on another file than the one that runs.
+- **Decision.**
+  - **The three gaps are suspended to M2** (Ojas, 2026-12-11). In each, a runner's or a tool's config decides what loads, and the static graph cannot read that config before M2. M2's records, which see the files a test loaded, are where each is decided. The bar's default closes a gap in the milestone that finds it; this departs from it by Ojas's explicit call. The only coarse fix found for entry 45's gap costs nearly all selection (Evidence), and entries 48 and 49 have none that does not read runner configs. They are HANDOFF §10 item 19, and each stays a limit in HANDOFF §11.
+  - **Entry 47 is confirmed as built** (Ojas, 2026-12-11). A bare or `#` import below a nested project makes its file uncertain, and the file depends on the project's lockfiles.
+  - **Its alternative is left to M4:** keep the file's edge to the project's lockfiles and drop the uncertainty, so its tests run only when such a lockfile changes. The argument that it is sound: an install there follows that lockfile and the folder's `package.json`, and the file already depends on both. Any other config there (`.npmrc`, `.yarnrc.yml`, `.pnp.cjs`) is a file that no import reaches, so a change to it escalates its owning package (entry 29). Only precision changes, so it waits for M4, which must prove it sound and measure it on the corpus first. On the six it frees no test: every prettier test reaches an uncertain file already, no test reaches excalidraw's `dev-docs`, and hono's files below nested projects are uncertain for other reasons.
+  - **Still waiting on Ojas:** the designs of entries 45, 46, 48, 49 and 50, apart from the suspended gaps, and rulings R9 to R11 (entry 37, HANDOFF §10 item 16).
+- **Evidence.**
+  - **What entry 45's coarse fix would cost.** It would give each workspace link's name node an edge to its member's files. In this repository's tree at `1e866d3`, a reverse reach from `p:npm:#lockfile` in the map that `trommel graph` builds reaches all 64 test files, and the lockfile node reaches every name node. So nearly any edit to a workspace package would run all 64. Today the planner replay of the last 70 commits selects 678 of 4,256 test-file runs (entry 45).
+  - **No code changed,** so no test, golden summary or fixture pin moved.
+- **Implication.** M1's final sign-off can go ahead with these gaps open and named. M2's design must take up HANDOFF §10 item 19, and M4's precision work gets entry 47's alternative.
