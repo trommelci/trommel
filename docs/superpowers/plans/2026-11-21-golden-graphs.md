@@ -489,6 +489,8 @@ it('reads a one-line minified bundle', () => {
 
 ### Task 13: T6 on the golden repositories
 
+> **Done on 2026-12-11 (DECISIONS 58)** by its own plan, [2026-12-11-t6-golden-graphs.md](2026-12-11-t6-golden-graphs.md), which refreshed this task against `main` at `35f3633`.
+
 **Files:**
 - Create: `bench/golden-graph.ts` and `bench/results/<date>-golden-graph-win32.json`
 - Modify: `bench/TARGETS.md` (a dated note), `bench/README.md`
@@ -497,13 +499,13 @@ it('reads a one-line minified bundle', () => {
 - Consumes: `fetchPin`, `goldenCommit` and the pins.
 - Produces: `node bench/golden-graph.ts [--cache <dir>] [--runs 5]`, which prints canonical JSON of the shape `{ <name>: { files, coldMs, incrementalMs, planMs, runs } }`, each a median.
 
-- [ ] **Step 1: Write the script.**
+- [x] **Step 1: Write the script.**
   - **The edit:** in the cache repository only, never a clone, make a commit on top of the golden commit that appends `\n// trommel-golden edit\n` to the lexed file with the most dependents, found with `reverseReach` on the golden map.
   - **Cold:** the wall time of a fresh `node packages/cli/src/main.ts graph --rev <golden> --out <tmp>` process.
   - **Incremental:** the same at the edit commit, which is a full rebuild while extraction is not cached.
   - **Plan:** the wall time of `plan --mode shadow --static --map <pin map dir> --head <edit>`.
-- [ ] **Step 2: Run it.** Run: `node bench/golden-graph.ts > bench/results/<date>-golden-graph-win32.json`. Expected: prettier's `coldMs` and `incrementalMs` are under 30,000 and 3,000.
-- [ ] **Step 3: Record it.** Add the dated note of §11 to `bench/TARGETS.md` before the numbers, and a row to `bench/README.md`. Commit. Message: `feat(bench): T6 on the golden-graph repositories`.
+- [x] **Step 2: Run it.** Run: `node bench/golden-graph.ts > bench/results/<date>-golden-graph-win32.json`. Expected: prettier's `coldMs` and `incrementalMs` are under 30,000 and 3,000.
+- [x] **Step 3: Record it.** Add the dated note of §11 to `bench/TARGETS.md` before the numbers, and a row to `bench/README.md`. Commit. Message: `feat(bench): T6 on the golden-graph repositories`.
 
 ---
 

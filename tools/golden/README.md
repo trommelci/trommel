@@ -18,6 +18,10 @@ Exit codes: 0 clean; 1 drift, an unaccepted disagreement or a stale entry; 2 a u
 
 Every git the commands run, the engine's and the oracle's included, runs without the caller's `GIT_` variables, so a hook's `GIT_DIR` cannot point them at another repository. The user's and the system's git config files still apply, because a fetch from GitHub may need their proxy or TLS settings. They cannot change what is checked: git checks each fetched object against its id, the tool checks the pinned tree, and the golden commit pins its commit encoding.
 
+## T6
+
+`src/t6.ts` serves `bench/golden-graph.ts`, which measures T6 on the six trees in the cache (see [bench/README.md](../../bench/README.md)). It picks the file to edit, makes the edit commit on top of the golden commit, and checks that the edit left the graph's structure alone. It never fetches, and its git runs without the caller's `GIT_` variables too.
+
 ## Changing the engine
 
 When a change touches lexing, resolution or the map, run `fetch --from ~/Projects/trommel-clones`, then `update`, then `check`. Explain each summary diff in the pull request: say whether it is the intended effect of the change, and whether the engine id moves.

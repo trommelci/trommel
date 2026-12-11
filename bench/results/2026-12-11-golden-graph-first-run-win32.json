@@ -1,0 +1,263 @@
+{
+  "benchmark": "golden-graph",
+  "engine": "trommel-static-6",
+  "environment": {
+    "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+    "git": "git version 2.55.0.windows.2",
+    "node": "v26.4.0",
+    "os": "win32 10.0.26300"
+  },
+  "repos": {
+    "excalidraw/excalidraw": {
+      "coldMs": 769,
+      "edges": 18703,
+      "edit": "dbb31b3c053cb75123f5b795edc4532bf6e5cfb2",
+      "editedFile": "examples/with-script-in-browser/vite.config.mts",
+      "files": 1343,
+      "golden": "39d3f8ffe6beca5b14e5b593c59bad376be3da24",
+      "incrementalMs": 767,
+      "lexedFiles": 722,
+      "mapBytes": 283568,
+      "nodes": 4548,
+      "planMs": 364,
+      "runs": 5,
+      "samplesMs": {
+        "cold": [
+          770,
+          769,
+          756,
+          794,
+          767
+        ],
+        "incremental": [
+          758,
+          791,
+          745,
+          767,
+          804
+        ],
+        "plan": [
+          365,
+          364,
+          361,
+          364,
+          368
+        ]
+      },
+      "selected": 154,
+      "tests": 154,
+      "testsReaching": 154,
+      "uncertainFiles": 21
+    },
+    "honojs/hono": {
+      "coldMs": 553,
+      "edges": 8189,
+      "edit": "f2ca368c2e444e391c0a1335139277277615819a",
+      "editedFile": "adapters/aws-lambda/vite.config.ts",
+      "files": 586,
+      "golden": "4576c6860b096c2f2c79657f64bef98aa467b9f3",
+      "incrementalMs": 561,
+      "lexedFiles": 458,
+      "mapBytes": 169763,
+      "nodes": 3047,
+      "planMs": 347,
+      "runs": 5,
+      "samplesMs": {
+        "cold": [
+          548,
+          549,
+          558,
+          559,
+          553
+        ],
+        "incremental": [
+          551,
+          554,
+          561,
+          573,
+          565
+        ],
+        "plan": [
+          350,
+          378,
+          346,
+          347,
+          347
+        ]
+      },
+      "selected": 147,
+      "tests": 147,
+      "testsReaching": 147,
+      "uncertainFiles": 84
+    },
+    "prettier/prettier": {
+      "coldMs": 1375,
+      "edges": 83038,
+      "edit": "cf2dc5fb2c98cc1d8bdec743e9fb4a95eb12f664",
+      "editedFile": ".yarn/plugins/plugin-prepare.cjs",
+      "files": 9806,
+      "golden": "e833394c5fc3d1de95c7d7d24280b939952a8965",
+      "incrementalMs": 1369,
+      "lexedFiles": 6057,
+      "mapBytes": 1204662,
+      "nodes": 14895,
+      "planMs": 485,
+      "runs": 5,
+      "samplesMs": {
+        "cold": [
+          1375,
+          1426,
+          1389,
+          1365,
+          1359
+        ],
+        "incremental": [
+          1369,
+          1381,
+          1375,
+          1363,
+          1338
+        ],
+        "plan": [
+          511,
+          485,
+          484,
+          485,
+          490
+        ]
+      },
+      "selected": 1610,
+      "tests": 1610,
+      "testsReaching": 1610,
+      "uncertainFiles": 661
+    },
+    "toss/es-toolkit": {
+      "coldMs": 990,
+      "edges": 26322,
+      "edit": "1fa7bde22b841e74fe68d1cc689772fa354d03d8",
+      "editedFile": "tests/browser-compat/fixtures/native/vite.config.mjs",
+      "files": 4880,
+      "golden": "283f17a43926feee67be4489205d5c9c0ad80010",
+      "incrementalMs": 987,
+      "lexedFiles": 2027,
+      "mapBytes": 462658,
+      "nodes": 8557,
+      "planMs": 406,
+      "runs": 5,
+      "samplesMs": {
+        "cold": [
+          994,
+          956,
+          973,
+          1003,
+          990
+        ],
+        "incremental": [
+          946,
+          987,
+          989,
+          998,
+          969
+        ],
+        "plan": [
+          401,
+          426,
+          406,
+          416,
+          396
+        ]
+      },
+      "selected": 712,
+      "tests": 712,
+      "testsReaching": 712,
+      "uncertainFiles": 34
+    },
+    "typescript-eslint/typescript-eslint": {
+      "coldMs": 1209,
+      "edges": 34853,
+      "edit": "21ec059dae5e91b30d1f2b13a06b063498564618",
+      "editedFile": "packages/ast-spec/src/ast-node-types.ts",
+      "files": 7400,
+      "golden": "676c693af45f0a08cefe551539cf09ac01134ba1",
+      "incrementalMs": 1099,
+      "lexedFiles": 2814,
+      "mapBytes": 1063085,
+      "nodes": 14654,
+      "planMs": 527,
+      "runs": 5,
+      "samplesMs": {
+        "cold": [
+          986,
+          988,
+          1209,
+          1503,
+          1276
+        ],
+        "incremental": [
+          1033,
+          986,
+          1911,
+          1715,
+          1099
+        ],
+        "plan": [
+          493,
+          527,
+          1054,
+          883,
+          519
+        ]
+      },
+      "selected": 332,
+      "tests": 332,
+      "testsReaching": 332,
+      "uncertainFiles": 550
+    },
+    "vuejs/core": {
+      "coldMs": 604,
+      "edges": 11218,
+      "edit": "71b5c66512491da4729f8724cdbd1367486e1df8",
+      "editedFile": "packages-private/sfc-playground/src/download/template/vite.config.js",
+      "files": 705,
+      "golden": "8074e1b410ea1d3146e5357bd40cc1d5a4676e05",
+      "incrementalMs": 612,
+      "lexedFiles": 517,
+      "mapBytes": 153231,
+      "nodes": 2494,
+      "planMs": 341,
+      "runs": 5,
+      "samplesMs": {
+        "cold": [
+          597,
+          606,
+          598,
+          627,
+          604
+        ],
+        "incremental": [
+          611,
+          612,
+          629,
+          612,
+          608
+        ],
+        "plan": [
+          341,
+          342,
+          353,
+          341,
+          335
+        ]
+      },
+      "selected": 198,
+      "tests": 198,
+      "testsReaching": 198,
+      "uncertainFiles": 50
+    }
+  },
+  "runs": 5,
+  "trommel": {
+    "commit": "67e2b150eb2e92503af2124b0787410633268e6b",
+    "dirty": true
+  }
+}
