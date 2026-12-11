@@ -20,7 +20,7 @@ import { parseArgs } from 'node:util';
 import { canonicalJsonPretty, decodeSmap, ENGINE, isLexed, repoRoot } from '@trommel/core';
 import type { Smap } from '@trommel/core';
 
-import { dirName, parsePins } from '../tools/golden/src/pins.ts';
+import { dirName, parsePins, PinError } from '../tools/golden/src/pins.ts';
 import type { Pin } from '../tools/golden/src/pins.ts';
 import { removeDir } from '../tools/golden/src/remove.ts';
 import { editCommit, pickEditTarget, planSelected, sameStructure, T6Error } from '../tools/golden/src/t6.ts';
@@ -156,10 +156,12 @@ async function main(): Promise<void> {
 try {
   await main();
 } catch (error) {
-  // A TreeError names its repository already (goldenCommit's message starts with it).
-  if (!(error instanceof BenchError || error instanceof TreeError)) {
+  // A TreeError names its repository already (goldenCommit's message starts with it). Bad arguments
+  // and a malformed repos.json are usage errors, as in tools/golden/src/main.ts.
+  const usage = (error as NodeJS.ErrnoException).code?.startsWith('ERR_PARSE_ARGS') === true || error instanceof PinError;
+  if (!(usage || error instanceof BenchError || error instanceof TreeError)) {
     throw error;
   }
-  process.stderr.write(`golden-graph: ${error.message}\n`);
+  process.stderr.write(`golden-graph: ${(error as Error).message}\n`);
   process.exitCode = 2;
 }

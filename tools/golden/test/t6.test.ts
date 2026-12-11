@@ -243,6 +243,14 @@ describe('planSelected', () => {
     expect(() => planSelected(out)).toThrow(/trommel-static-5/);
   });
 
+  it('refuses a plan that runs every test at L3, and keeps one with an L1 escalation', () => {
+    // selectStatic's runAll: a changed trommel.config.json, a lockfile of another kind, an undecodable path.
+    const l3 = '{"escalations": [{"level": "L3", "cause": "a path in the repository is not valid UTF-8"}], "wouldRun": 5}';
+    expect(() => planSelected(l3)).toThrow(T6Error);
+    expect(() => planSelected(l3)).toThrow(/not valid UTF-8/);
+    expect(planSelected('{"escalations": [{"level": "L1", "scope": "", "cause": "x changed and no test reaches it"}], "wouldRun": 5}')).toBe(5);
+  });
+
   it('refuses output that is not a plan report', () => {
     expect(() => planSelected('trommel plan: oops')).toThrow(/not a plan report/);
     expect(() => planSelected('{"wouldSkip": []}')).toThrow(/not a plan report/);
