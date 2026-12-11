@@ -120,7 +120,7 @@
   - `bench/TARGETS.md` has its first amendment, committed before any number: "incremental" is a full rebuild while extraction is not cached.
   - **T6 is met.** Medians of 5: prettier (9,806 files) 1,397 ms cold, 1,395 ms incremental and 500 ms to plan. The other five build in 0.55 to 1.02 s. See [bench/README.md](bench/README.md).
   - The edited file is reached by every test in all six, through the global inputs, so each plan selects every test: its worst case.
-  - `tools/golden/src/t6.ts` picks the file and makes the edit commit, with 18 tests. 1,525 tests pass in 64 files. No engine change, so no golden summary moved.
+  - `tools/golden/src/t6.ts` picks the file and makes the edit commit, with 19 tests. 1,526 tests pass in 64 files. No engine change, so no golden summary moved.
 
 **First three things to do (next session):**
 1. Note that `.github/workflows/golden.yml` (#38) and all nine §8 items are done (DECISIONS 44–50, 52 and 57, with triage entries 51 and 53–56), that no golden repository has an `open` entry, and that T6 is met (DECISIONS 58). The designs of DECISIONS 45 to 50 wait for Ojas to confirm them.

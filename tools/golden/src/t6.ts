@@ -126,7 +126,8 @@ export function sameStructure(a: Pick<TrommelMap, 'nodes' | 'edges'>, b: Pick<Tr
 }
 
 /** How many tests the plan's static reachability would run, from `trommel plan`'s stdout. A plan
- * that fell back to running every test is refused: its time is not a plan's. */
+ * that fell back to running every test, without a map or at L3 (selectStatic's runAll), is
+ * refused: its time is not a plan's. */
 export function planSelected(stdout: string): number {
   let report: unknown;
   try {
@@ -137,9 +138,13 @@ export function planSelected(stdout: string): number {
   if (typeof report !== 'object' || report === null) {
     throw new T6Error(`not a plan report: ${stdout.slice(0, 80)}`);
   }
-  const { fallback, wouldRun } = report as { fallback?: unknown; wouldRun?: unknown };
+  const { fallback, escalations, wouldRun } = report as { fallback?: unknown; escalations?: unknown; wouldRun?: unknown };
   if (typeof fallback === 'string') {
     throw new T6Error(`the plan could not use the map (${fallback}), so it ran every test`);
+  }
+  const l3 = Array.isArray(escalations) ? (escalations as { level?: unknown; cause?: unknown }[]).find((escalation) => escalation.level === 'L3') : undefined;
+  if (l3 !== undefined) {
+    throw new T6Error(`the plan ran every test at L3 (${String(l3.cause)})`);
   }
   if (typeof wouldRun !== 'number' || !Number.isInteger(wouldRun)) {
     throw new T6Error(`not a plan report: it has no wouldRun count`);
