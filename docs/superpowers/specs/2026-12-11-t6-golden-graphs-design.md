@@ -1,7 +1,7 @@
 # T6 on the golden-graph repositories: design
 
 - **Written:** 2026-12-11, at `main` = `35f3633` (#44 merged; engine `trommel-static-6`).
-- **Status:** approved by Ojas on 2026-12-11. A short design: it refreshes [golden-graphs spec](2026-11-21-golden-graphs-design.md) §11 and its plan's Task 13 against today's `main`, and records the calls made since. The plan is [docs/superpowers/plans/2026-12-11-t6-golden-graphs.md](../plans/2026-12-11-t6-golden-graphs.md).
+- **Status:** approved by Ojas on 2026-12-11. A short design: it refreshes [golden-graphs spec](2026-11-21-golden-graphs-design.md) §11 and its plan's Task 13 against today's `main`, and records the calls made since. The plan is [docs/superpowers/plans/2026-12-11-t6-golden-graphs.md](../plans/2026-12-11-t6-golden-graphs.md). Built on `claude/m1-task-13-planning-297ec0` (DECISIONS 58): T6 is met. The build made two calls this design did not: the edited file may be one that every test reaches through the global inputs, such as a runner config, as it is in all six; and `trommel.dirty` ignores untracked files.
 - **Decided already, and not reopened here:** what T6 asks, and that it is measured on the six golden repositories (bench/TARGETS.md); "incremental" is the map of a commit one edit after the pin, a full rebuild while extraction is not cached, and the edit appends a comment line to the lexed file with the most dependents (spec §11, DECISIONS 43); timing runs apart from correctness (TARGETS.md protocol, architecture §7.3).
 
 ## Intent
