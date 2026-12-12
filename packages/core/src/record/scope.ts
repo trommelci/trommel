@@ -22,7 +22,12 @@ export interface Scoped {
 }
 
 function compareWindows(a: Window, b: Window): number {
-  return a.pid - b.pid || a.threadId - b.threadId || compareStrings(canonicalJson(a), canonicalJson(b));
+  return (
+    compareStrings(a.worker, b.worker) ||
+    a.pid - b.pid ||
+    a.threadId - b.threadId ||
+    compareStrings(canonicalJson(a), canonicalJson(b))
+  );
 }
 
 function repoTestPath(root: string, location: string): string {
@@ -62,24 +67,23 @@ export function scopeEvidence(run: RunEvidence): Scoped {
   const projectWindows = new Map<string, Window[]>();
   const namedNonIsolated = new Set<string>();
   const isolatedByTest = new Map<string, Window[]>();
-  const isolatedWorkers = new Map<string, Set<string>>();
+  const seenWorkers = new Map<string, { readonly project: string; readonly isolated: boolean }>();
 
   for (const window of run.windows) {
     const project = projects.get(window.project);
     if (project === undefined) {
       throw new EvidenceError(`window names unknown project ${JSON.stringify(window.project)}`);
     }
+    const prev = seenWorkers.get(window.worker);
+    if (prev !== undefined && (prev.isolated || project.isolated)) {
+      const isolatedProject = project.isolated ? project.name : prev.project;
+      throw new EvidenceError(
+        `isolated project ${JSON.stringify(isolatedProject)} received multiple windows from worker ${JSON.stringify(window.worker)}`,
+      );
+    }
+    seenWorkers.set(window.worker, { project: project.name, isolated: prev?.isolated === true || project.isolated });
     const testPaths = window.testFiles.map((file) => repoTestPath(run.root, file));
     if (project.isolated) {
-      const workers = isolatedWorkers.get(project.name) ?? new Set<string>();
-      const workerKey = `${window.pid}/${window.threadId}`;
-      if (workers.has(workerKey)) {
-        throw new EvidenceError(
-          `isolated project ${JSON.stringify(project.name)} received multiple windows from worker ${workerKey}`,
-        );
-      }
-      workers.add(workerKey);
-      isolatedWorkers.set(project.name, workers);
       for (const testPath of new Set(testPaths)) {
         const key = `${project.name}\0${testPath}`;
         const list = isolatedByTest.get(key) ?? [];

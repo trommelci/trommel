@@ -170,8 +170,8 @@ describe('scopeEvidence', () => {
   });
 
   it('refuses two windows from one worker in an isolated project', () => {
-    const w1 = makeWindow({ project: 'unit', testFiles: ['/repo/test/a.test.ts'], pid: 7, threadId: 1 });
-    const w2 = makeWindow({ project: 'unit', testFiles: ['/repo/test/b.test.ts'], pid: 7, threadId: 1 });
+    const w1 = makeWindow({ project: 'unit', testFiles: ['/repo/test/a.test.ts'], pid: 7, threadId: 1, worker: 'worker-7' });
+    const w2 = makeWindow({ project: 'unit', testFiles: ['/repo/test/b.test.ts'], pid: 8, threadId: 1, worker: 'worker-7' });
 
     let caught: unknown;
     try {
@@ -191,7 +191,42 @@ describe('scopeEvidence', () => {
 
     expect(caught).toBeInstanceOf(EvidenceError);
     expect((caught as Error).message).toContain('unit');
-    expect((caught as Error).message).toContain('7/1');
+    expect((caught as Error).message).toContain('worker-7');
+  });
+
+  it('refuses a worker that sent windows to two projects when either is isolated', () => {
+    const sharedWin = makeWindow({ project: 'shared', testFiles: ['/repo/test/a.test.ts'], worker: 'w1' });
+    const isoWin = makeWindow({ project: 'unit', testFiles: ['/repo/test/b.test.ts'], worker: 'w1' });
+    const projects = [
+      makeProject({ name: 'shared', isolated: false }),
+      makeProject({ name: 'unit', isolated: true }),
+    ];
+    const outcomes = [
+      { project: 'shared', test: '/repo/test/a.test.ts', state: 'pass' as const },
+      { project: 'unit', test: '/repo/test/b.test.ts', state: 'pass' as const },
+    ];
+
+    expect(() => scopeEvidence(makeRun({ projects, windows: [sharedWin, isoWin], outcomes }))).toThrow(EvidenceError);
+    expect(() => scopeEvidence(makeRun({ projects, windows: [isoWin, sharedWin], outcomes }))).toThrow(EvidenceError);
+  });
+
+  it('accepts a reused process id with a new worker id', () => {
+    const w1 = makeWindow({ project: 'unit', testFiles: ['/repo/test/a.test.ts'], pid: 4100, threadId: 0, worker: 'w1' });
+    const w2 = makeWindow({ project: 'unit', testFiles: ['/repo/test/b.test.ts'], pid: 4100, threadId: 0, worker: 'w2' });
+    const scoped = scopeEvidence(
+      makeRun({
+        projects: [makeProject({ name: 'unit', isolated: true })],
+        windows: [w1, w2],
+        outcomes: [
+          { project: 'unit', test: '/repo/test/a.test.ts', state: 'pass' },
+          { project: 'unit', test: '/repo/test/b.test.ts', state: 'pass' },
+        ],
+      }),
+    );
+    expect(scoped.held).toEqual([
+      { project: 'unit', test: 'test/a.test.ts', windows: [w1] },
+      { project: 'unit', test: 'test/b.test.ts', windows: [w2] },
+    ]);
   });
 
   it('refuses a passing test with no window', () => {
