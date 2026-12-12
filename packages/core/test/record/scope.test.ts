@@ -36,6 +36,8 @@ function makeProject(overrides: Partial<ProjectEvidence> = {}): ProjectEvidence 
 }
 
 function makeWindow(overrides: Partial<Window> = {}): Window {
+  const pid = overrides.pid ?? 1;
+  const threadId = overrides.threadId ?? 1;
   return {
     project: '',
     testFiles: ['/repo/test/a.test.ts'],
@@ -45,8 +47,9 @@ function makeWindow(overrides: Partial<Window> = {}): Window {
     children: [],
     envRead: [],
     environment: { runtime: envHash('node 22.18.0') },
-    pid: 1,
-    threadId: 1,
+    pid,
+    threadId,
+    worker: `${pid}/${threadId}`,
     ...overrides,
   };
 }

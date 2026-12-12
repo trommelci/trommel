@@ -169,6 +169,32 @@ describe('mapLocation', () => {
     });
   });
 
+  it('ignores a bookkeeping prefix that holds a tracked file', () => {
+    const ctx = makeContext(
+      { 'package-lock.json': NPM_LOCK, 'src/a.ts': 'export const a = 1;' },
+      { bookkeeping: ['/repo/src'] },
+    );
+    expect(mapLocation('/repo/src/a.ts', 'read', ctx)).toEqual({
+      kind: 'nodes',
+      nodes: ['f:src/a.ts'],
+    });
+  });
+
+  it('matches bookkeeping prefixes only on segment boundaries', () => {
+    const ctx = makeContext(
+      { 'package-lock.json': NPM_LOCK, 'src/a.ts': 'export const a = 1;' },
+      { bookkeeping: ['/repo/.cache'] },
+    );
+    expect(mapLocation('/repo/.cache/x.json', 'read', ctx)).toEqual({
+      kind: 'none',
+      why: 'bookkeeping',
+    });
+    expect(mapLocation('/repo/.cache-fixtures/data.json', 'read', ctx)).toEqual({
+      kind: 'nodes',
+      nodes: ['f:.cache-fixtures/data.json'],
+    });
+  });
+
   it('marks virtual and data: ids as unmapped without their query', () => {
     expect(mapLocation('\0virtual:x', 'run', npmCtx)).toEqual({ kind: 'unmapped', detail: '\0virtual:x' });
     expect(mapLocation('virtual:x?v=1', 'run', npmCtx)).toEqual({ kind: 'unmapped', detail: 'virtual:x' });

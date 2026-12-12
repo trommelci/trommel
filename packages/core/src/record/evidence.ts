@@ -1,18 +1,32 @@
 import type { JsonValue, ReportedConfig } from './types.ts';
 
+/**
+ * File operation kinds observed by the recorder (DECISIONS 64 item 5):
+ * - A `write` or `remove` is logged only when the call succeeded and created, replaced, or removed the entry.
+ * - A write that keeps old contents (an append, an `open` with `a`, `a+`, or `r+`, a positional write, or a
+ *   truncate to a non-zero length) also logs a `read` of the path, timed before it.
+ * - A rename, copy, or link from `A` to `P` also logs a `read` of `A`.
+ * - `mkdir` of an existing directory, `chmod`, and `utimes` are not writes.
+ */
 export type FileOp = 'read' | 'stat' | 'list' | 'write' | 'remove';
 
 export interface FileEvent {
   readonly op: FileOp;
   /** The path as the program named it, absolute. */
   readonly path: string;
-  /** Its realpath; null when nothing was there. */
+  /**
+   * The realpath of `path`. For a miss, it is the realpath of the deepest ancestor that exists, joined with
+   * the rest; `null` only when no ancestor of the path is under the root (DECISIONS 64 item 5).
+   */
   readonly real: string | null;
   /** What was there when the call returned; null for a miss. For write and remove, what the call left. */
   readonly found: 'file' | 'dir' | null;
   /** list only: the names the listing returned. */
   readonly names?: readonly string[];
-  /** performance.timeOrigin + performance.now() in the process that saw it (DECISIONS 64). */
+  /**
+   * `performance.timeOrigin + performance.now()` in the process that saw it, taken before the call for
+   * `read`, `stat`, and `list`, and after it for `write` and `remove` (DECISIONS 64 item 5).
+   */
   readonly t: number;
 }
 
@@ -31,7 +45,10 @@ export interface ChildStart {
 export interface Window {
   readonly project: string;
   readonly testFiles: readonly string[];
-  /** Script URLs, Vite ids or paths in which a function ran. */
+  /**
+   * Absolute paths or `file:` URLs in which a function ran, realpathed like `FileEvent.real`; `/@fs/` ids
+   * and root-relative module URLs are resolved by the recorder (DECISIONS 64 item 5).
+   */
   readonly scripts: readonly string[];
   readonly files: readonly FileEvent[];
   readonly resolutions: readonly ObservedResolution[];
@@ -41,6 +58,8 @@ export interface Window {
   readonly environment: Readonly<Record<string, string | null>>;
   readonly pid: number;
   readonly threadId: number;
+  /** The worker's id, unique in the run (DECISIONS 64 item 3). */
+  readonly worker: string;
 }
 
 export interface ProjectEvidence {
@@ -65,6 +84,7 @@ export interface Outcome {
 }
 
 export interface RunEvidence {
+  /** The repository's top directory, as `fs.realpathSync.native` gives it (DECISIONS 64 item 5). */
   readonly root: string;
   readonly startedAt: string;
   readonly runner: string;
@@ -79,6 +99,9 @@ export interface RunEvidence {
   readonly children: readonly ChildStart[];
   readonly windows: readonly Window[];
   readonly outcomes: readonly Outcome[];
-  /** Absolute path prefixes of the runner's bookkeeping. */
+  /**
+   * Absolute path prefixes naming only Vitest's results cache, Vite's `cacheDir`, and the recorder's own
+   * output (DECISIONS 64 item 5).
+   */
   readonly bookkeeping: readonly string[];
 }

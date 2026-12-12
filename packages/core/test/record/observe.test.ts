@@ -213,6 +213,19 @@ describe('observe', () => {
     expect(modified.flags).toEqual([['modified-read', 'src/a.json']]);
   });
 
+  it('a read through a symlinked root maps through real', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [readEvent('/work/repo/src/a.json', { real: '/repo/src/a.json' })],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set(['f:src/a.json']));
+    expect(res.flags).toEqual([]);
+    expect(res.fsRead).toEqual(new Set(['src/a.json']));
+    expect(res.external).toEqual([]);
+  });
+
   it('a read of a package file', () => {
     const ctx = makeObserveContext();
     const res = observe([readEvent('/repo/node_modules/lodash/package.json')], [], ctx);
