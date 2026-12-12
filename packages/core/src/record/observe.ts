@@ -2,6 +2,8 @@
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { lockfileNodeKey } from '../lockfile/lockfile.ts';
+import { projectOf } from '../lockfile/nested.ts';
 import type { FileEvent } from './evidence.ts';
 import { compareStrings } from './file.ts';
 import { mapLocation, type Mapped, type MappingContext } from './map-path.ts';
@@ -225,6 +227,29 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
     };
   };
 
+  const handleUnmapped = (detail: string, op: FileEvent['op'], found: 'file' | 'dir' | null): void => {
+    if (found !== null) {
+      addFlag('untracked-read', detail);
+      return;
+    }
+    nodes.add(`${op === 'list' ? 'd:' : 'f:'}${detail}`);
+    if (ctx.index.entry(detail) !== undefined) {
+      addFlag('modified-read', op === 'list' ? `d:${detail}` : detail);
+    }
+    const nested = projectOf(detail, ctx.nested);
+    if (nested !== null) {
+      for (const lock of nested.lockfiles) {
+        nodes.add(`f:${lock}`);
+      }
+      return;
+    }
+    if (ctx.lockfile.kind === 'parsed') {
+      nodes.add(lockfileNodeKey(ctx.lockfile.lockfile.kind));
+      return;
+    }
+    addFlag('untracked-read', detail);
+  };
+
   for (const event of events) {
     if (event.op === 'write' || event.op === 'remove' || isOutput(event)) {
       continue;
@@ -235,11 +260,11 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
     const pathMapped = endpointFromMapped(event.path, pathLoc, !realInside);
     const realMapped = realLoc === null ? { repoPath: null, nodes: [] } : endpointFromMapped(event.real!, realLoc, true);
 
-    if (pathMapped.unmapped !== undefined && event.found !== null) {
-      addFlag('untracked-read', pathMapped.unmapped);
+    if (pathMapped.unmapped !== undefined) {
+      handleUnmapped(pathMapped.unmapped, event.op, event.found);
     }
-    if (realMapped.unmapped !== undefined && event.found !== null) {
-      addFlag('untracked-read', realMapped.unmapped);
+    if (realMapped.unmapped !== undefined) {
+      handleUnmapped(realMapped.unmapped, event.op, event.found);
     }
 
     const repoPath = pathMapped.repoPath;

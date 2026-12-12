@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { readLockfile } from '../../src/graph/static.ts';
+import { nestedProjects } from '../../src/lockfile/nested.ts';
 import type { FileEvent } from '../../src/record/evidence.ts';
 import { observe, type ObserveContext } from '../../src/record/observe.ts';
 import { fakeRepo } from '../graph/fake-repo.ts';
@@ -269,6 +270,55 @@ describe('observe', () => {
     expect(res.nodes).toEqual(new Set());
     expect(res.flags).toEqual([['untracked-read', 'node_modules/nobody/x.json']]);
     expect(res.fsRead).toEqual(new Set());
+  });
+
+  it('a miss in node_modules that no node owns depends on the lockfile', () => {
+    const rootCtx = makeObserveContext();
+    const rootMiss = observe(
+      [{ op: 'read', path: '/repo/node_modules/nobody/x.js', real: '/repo/node_modules/nobody/x.js', found: null, t: 1 }],
+      [],
+      rootCtx,
+    );
+    expect(rootMiss.nodes).toEqual(new Set(['f:node_modules/nobody/x.js', 'p:npm:#lockfile']));
+    expect(rootMiss.flags).toEqual([]);
+
+    const nestedRepo = fakeRepo({
+      'package-lock.json': NPM_LOCK,
+      'tools/x/package-lock.json': NPM_LOCK,
+    });
+    const nestedCtx: ObserveContext = {
+      root: '/repo',
+      index: nestedRepo.index,
+      lockfile: readLockfile(nestedRepo.vfs),
+      nested: nestedProjects(nestedRepo.vfs.files(), []),
+      bookkeeping: [],
+      worktreeOid: () => null,
+      ignored: () => false,
+    };
+    const nestedMiss = observe(
+      [{ op: 'read', path: '/repo/tools/x/node_modules/nobody/x.js', real: '/repo/tools/x/node_modules/nobody/x.js', found: null, t: 1 }],
+      [],
+      nestedCtx,
+    );
+    expect(nestedMiss.nodes).toEqual(new Set(['f:tools/x/node_modules/nobody/x.js', 'f:tools/x/package-lock.json']));
+    expect(nestedMiss.flags).toEqual([]);
+
+    const noLockRepo = fakeRepo({ 'src/a.json': '{"a":1}' });
+    const noLockCtx: ObserveContext = {
+      root: '/repo',
+      index: noLockRepo.index,
+      lockfile: readLockfile(noLockRepo.vfs),
+      nested: [],
+      bookkeeping: [],
+      worktreeOid: () => null,
+      ignored: () => false,
+    };
+    const noLockMiss = observe(
+      [{ op: 'read', path: '/repo/node_modules/nobody/x.js', real: '/repo/node_modules/nobody/x.js', found: null, t: 1 }],
+      [],
+      noLockCtx,
+    );
+    expect(noLockMiss.flags).toEqual([['untracked-read', 'node_modules/nobody/x.js']]);
   });
 
   it('a read outside the repository', () => {
