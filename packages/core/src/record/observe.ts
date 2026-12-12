@@ -7,7 +7,7 @@ import { projectOf } from '../lockfile/nested.ts';
 import type { FileEvent } from './evidence.ts';
 import { compareStrings } from './file.ts';
 import { mapLocation, type Mapped, type MappingContext } from './map-path.ts';
-import { toRepoPath } from './path.ts';
+import { isAbsolutePathForRoot, toRepoPath } from './path.ts';
 import type { Flag, FlagKind } from './types.ts';
 
 export interface ObserveContext extends MappingContext {
@@ -278,8 +278,9 @@ export function observe(
     };
   };
 
-  const handleUnmapped = (detail: string, op: FileEvent['op'], found: 'file' | 'dir' | null): void => {
-    if (found !== null) {
+  const handleUnmapped = (detail: string, location: string, op: FileEvent['op'], found: 'file' | 'dir' | null): void => {
+    if (found !== null || !isAbsolutePathForRoot(ctx.root, location)) {
+      // A relative location with a `node_modules` segment is no place under the root, so it names no package.
       addFlag('untracked-read', detail);
       return;
     }
@@ -352,10 +353,10 @@ export function observe(
     }
 
     if (pathMapped.unmapped !== undefined) {
-      handleUnmapped(pathMapped.unmapped, event.op, event.found);
+      handleUnmapped(pathMapped.unmapped, event.path, event.op, event.found);
     }
     if (realMapped.unmapped !== undefined) {
-      handleUnmapped(realMapped.unmapped, event.op, event.found);
+      handleUnmapped(realMapped.unmapped, event.real!, event.op, event.found);
     }
 
     if (event.found === null) {
