@@ -60,6 +60,7 @@ export function scopeEvidence(run: RunEvidence): Scoped {
   }
 
   const projectWindows = new Map<string, Window[]>();
+  const namedNonIsolated = new Set<string>();
   const isolatedByTest = new Map<string, Window[]>();
   const isolatedWorkers = new Map<string, Set<string>>();
 
@@ -89,6 +90,9 @@ export function scopeEvidence(run: RunEvidence): Scoped {
       const list = projectWindows.get(project.name) ?? [];
       list.push(window);
       projectWindows.set(project.name, list);
+      for (const testPath of testPaths) {
+        namedNonIsolated.add(`${project.name}\0${testPath}`);
+      }
     }
   }
 
@@ -122,7 +126,9 @@ export function scopeEvidence(run: RunEvidence): Scoped {
 
     const windows = project.isolated
       ? (isolatedByTest.get(outcomeKey) ?? [])
-      : (projectWindows.get(outcome.project) ?? []);
+      : namedNonIsolated.has(outcomeKey)
+        ? (projectWindows.get(outcome.project) ?? [])
+        : [];
     if (windows.length === 0) {
       throw new EvidenceError(
         `passing test ${JSON.stringify(test)} in project ${JSON.stringify(outcome.project)} has no window`,
