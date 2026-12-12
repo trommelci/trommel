@@ -1,0 +1,233 @@
+import { describe, expect, it } from 'vitest';
+
+import { envHash } from '../../src/environment.ts';
+import type { ProjectEvidence, RunEvidence, Window } from '../../src/record/evidence.ts';
+import { EvidenceError, scopeEvidence } from '../../src/record/scope.ts';
+import type { ReportedConfig } from '../../src/record/types.ts';
+
+const REPORTED: ReportedConfig = {
+  configFile: null,
+  configImports: [],
+  setupFiles: [],
+  globalSetup: [],
+  environment: 'node',
+  runner: null,
+  alias: [],
+  conditions: [],
+  deps: {},
+  pool: 'forks',
+  isolate: true,
+  include: ['**/*.test.ts'],
+  exclude: [],
+  testNamePattern: null,
+  plugins: [],
+  outside: 0,
+};
+
+function makeProject(overrides: Partial<ProjectEvidence> = {}): ProjectEvidence {
+  return {
+    name: '',
+    mode: 'node',
+    isolated: true,
+    reported: REPORTED,
+    options: {},
+    ...overrides,
+  };
+}
+
+function makeWindow(overrides: Partial<Window> = {}): Window {
+  return {
+    project: '',
+    testFiles: ['/repo/test/a.test.ts'],
+    scripts: [],
+    files: [],
+    resolutions: [],
+    children: [],
+    envRead: [],
+    environment: { runtime: envHash('node 22.18.0') },
+    pid: 1,
+    threadId: 1,
+    ...overrides,
+  };
+}
+
+function makeRun(overrides: Partial<RunEvidence> = {}): RunEvidence {
+  return {
+    root: '/repo',
+    startedAt: '2026-12-12T00:00:00Z',
+    runner: 'vitest 3.0.6',
+    preload: true,
+    clearing: true,
+    rootOptions: {},
+    projects: [makeProject()],
+    files: [],
+    resolutions: [],
+    transformed: [],
+    children: [],
+    windows: [],
+    outcomes: [],
+    bookkeeping: [],
+    ...overrides,
+  };
+}
+
+describe('scopeEvidence', () => {
+  it('gives a test in an isolated project its own windows only', () => {
+    const wA = makeWindow({ testFiles: ['/repo/test/a.test.ts'], pid: 10, threadId: 1 });
+    const wB = makeWindow({ testFiles: ['/repo/test/b.test.ts'], pid: 11, threadId: 1 });
+    const scoped = scopeEvidence(
+      makeRun({
+        windows: [wB, wA],
+        outcomes: [
+          { project: '', test: '/repo/test/b.test.ts', state: 'pass' },
+          { project: '', test: '/repo/test/a.test.ts', state: 'pass' },
+        ],
+      }),
+    );
+
+    expect(scoped.unrecorded).toEqual([]);
+    expect(scoped.held).toEqual([
+      { project: '', test: 'test/a.test.ts', windows: [wA] },
+      { project: '', test: 'test/b.test.ts', windows: [wB] },
+    ]);
+  });
+
+  it('gives every test of a project that is not isolated the union of that project\'s windows', () => {
+    const wA = makeWindow({ project: 'shared', testFiles: ['/repo/test/a.test.ts'], pid: 10, threadId: 1 });
+    const wB = makeWindow({ project: 'shared', testFiles: ['/repo/test/b.test.ts'], pid: 10, threadId: 1 });
+    const wOther = makeWindow({ project: 'other', testFiles: ['/repo/test/c.test.ts'], pid: 20, threadId: 1 });
+
+    const scoped = scopeEvidence(
+      makeRun({
+        projects: [
+          makeProject({ name: 'shared', isolated: false }),
+          makeProject({ name: 'other', isolated: true }),
+        ],
+        windows: [wA, wB, wOther],
+        outcomes: [
+          { project: 'shared', test: '/repo/test/a.test.ts', state: 'pass' },
+          { project: 'shared', test: '/repo/test/b.test.ts', state: 'pass' },
+          { project: 'other', test: '/repo/test/c.test.ts', state: 'pass' },
+        ],
+      }),
+    );
+
+    expect(scoped.held).toEqual([
+      { project: 'shared', test: 'test/a.test.ts', windows: [wA, wB] },
+      { project: 'shared', test: 'test/b.test.ts', windows: [wA, wB] },
+      { project: 'other', test: 'test/c.test.ts', windows: [wOther] },
+    ]);
+  });
+
+  it('gives a window that names two test files to both', () => {
+    const wBoth = makeWindow({ testFiles: ['/repo/test/a.test.ts', '/repo/test/b.test.ts'], pid: 5, threadId: 1 });
+    const scoped = scopeEvidence(
+      makeRun({
+        windows: [wBoth],
+        outcomes: [
+          { project: '', test: '/repo/test/a.test.ts', state: 'pass' },
+          { project: '', test: '/repo/test/b.test.ts', state: 'pass' },
+        ],
+      }),
+    );
+
+    expect(scoped.held).toEqual([
+      { project: '', test: 'test/a.test.ts', windows: [wBoth] },
+      { project: '', test: 'test/b.test.ts', windows: [wBoth] },
+    ]);
+  });
+
+  it('lists failed, skipped, browser and typecheck test files as unrecorded', () => {
+    const wPass = makeWindow({ project: 'unit', testFiles: ['/repo/test/ok.test.ts'], pid: 1, threadId: 1 });
+    const scoped = scopeEvidence(
+      makeRun({
+        projects: [
+          makeProject({ name: 'unit', isolated: true }),
+          makeProject({ name: 'web', mode: 'browser', isolated: true }),
+          makeProject({ name: 'types', mode: 'typecheck', isolated: true }),
+        ],
+        windows: [wPass],
+        outcomes: [
+          { project: 'unit', test: '/repo/test/ok.test.ts', state: 'pass' },
+          { project: 'unit', test: '/repo/test/fail.test.ts', state: 'fail' },
+          { project: 'unit', test: '/repo/test/skip.test.ts', state: 'skip' },
+          { project: 'web', test: '/repo/test/ui.test.ts', state: 'pass' },
+          { project: 'types', test: '/repo/test/types.test-d.ts', state: 'pass' },
+        ],
+      }),
+    );
+
+    expect(scoped.held).toEqual([{ project: 'unit', test: 'test/ok.test.ts', windows: [wPass] }]);
+    expect(scoped.unrecorded).toEqual([
+      { project: 'unit', test: 'test/fail.test.ts', reason: 'failed' },
+      { project: 'unit', test: 'test/skip.test.ts', reason: 'skipped' },
+      { project: 'types', test: 'test/types.test-d.ts', reason: 'typecheck' },
+      { project: 'web', test: 'test/ui.test.ts', reason: 'browser' },
+    ]);
+  });
+
+  it('refuses two windows from one worker in an isolated project', () => {
+    const w1 = makeWindow({ project: 'unit', testFiles: ['/repo/test/a.test.ts'], pid: 7, threadId: 1 });
+    const w2 = makeWindow({ project: 'unit', testFiles: ['/repo/test/b.test.ts'], pid: 7, threadId: 1 });
+
+    let caught: unknown;
+    try {
+      scopeEvidence(
+        makeRun({
+          projects: [makeProject({ name: 'unit', isolated: true })],
+          windows: [w1, w2],
+          outcomes: [
+            { project: 'unit', test: '/repo/test/a.test.ts', state: 'pass' },
+            { project: 'unit', test: '/repo/test/b.test.ts', state: 'pass' },
+          ],
+        }),
+      );
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(EvidenceError);
+    expect((caught as Error).message).toContain('unit');
+    expect((caught as Error).message).toContain('7/1');
+  });
+
+  it('refuses a passing test with no window', () => {
+    expect(() =>
+      scopeEvidence(
+        makeRun({
+          windows: [],
+          outcomes: [{ project: '', test: '/repo/test/a.test.ts', state: 'pass' }],
+        }),
+      ),
+    ).toThrow(EvidenceError);
+  });
+
+  it('refuses a test outside the repository', () => {
+    expect(() =>
+      scopeEvidence(
+        makeRun({
+          windows: [makeWindow({ testFiles: ['/elsewhere/a.test.ts'] })],
+          outcomes: [{ project: '', test: '/elsewhere/a.test.ts', state: 'pass' }],
+        }),
+      ),
+    ).toThrow(EvidenceError);
+  });
+
+  it('does not depend on the order of windows or outcomes', () => {
+    const w1 = makeWindow({ project: 'shared', testFiles: ['/repo/test/a.test.ts'], pid: 10, threadId: 1 });
+    const w2 = makeWindow({ project: 'shared', testFiles: ['/repo/test/b.test.ts'], pid: 10, threadId: 2 });
+    const projects = [makeProject({ name: 'shared', isolated: false })];
+    const outcomes = [
+      { project: 'shared', test: '/repo/test/a.test.ts', state: 'pass' as const },
+      { project: 'shared', test: '/repo/test/b.test.ts', state: 'pass' as const },
+      { project: 'shared', test: '/repo/test/c.test.ts', state: 'fail' as const },
+      { project: 'shared', test: '/repo/test/d.test.ts', state: 'skip' as const },
+    ];
+
+    const forward = scopeEvidence(makeRun({ projects, windows: [w1, w2], outcomes }));
+    const backward = scopeEvidence(
+      makeRun({ projects, windows: [w2, w1], outcomes: [...outcomes].reverse() }),
+    );
+    expect(backward).toEqual(forward);
+  });
+});
