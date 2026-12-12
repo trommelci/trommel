@@ -64,10 +64,15 @@ function bfs(
 }
 
 function nodeHash(key: string, dynamic: DynamicGraph, ctx: ClosureContext): string | null {
+  const inMap = Object.hasOwn(ctx.map.nodes, key);
   if (dynamic.nodes.has(key)) {
-    return dynamic.nodes.get(key) ?? null;
+    const own = dynamic.nodes.get(key) ?? null;
+    if (inMap && (ctx.map.nodes[key] ?? null) !== own) {
+      throw new Error(`closure: the record's hash for node ${JSON.stringify(key)} contradicts the map's`);
+    }
+    return own;
   }
-  if (Object.hasOwn(ctx.map.nodes, key)) {
+  if (inMap) {
     return ctx.map.nodes[key] ?? null;
   }
   if (key.startsWith('f:')) {
@@ -77,7 +82,10 @@ function nodeHash(key: string, dynamic: DynamicGraph, ctx: ClosureContext): stri
     return listingHash(ctx.index, key.slice(2));
   }
   if (key.startsWith('p:')) {
-    return ctx.lockfile.kind === 'parsed' ? (ctx.lockfile.lockfile.hash(key) ?? null) : null;
+    if (ctx.lockfile.kind !== 'parsed') {
+      throw new Error(`closure: cannot hash package node ${JSON.stringify(key)} without a parsed lockfile`);
+    }
+    return ctx.lockfile.lockfile.hash(key) ?? null;
   }
   throw new Error(`closure: cannot hash node ${JSON.stringify(key)}`);
 }
