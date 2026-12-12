@@ -1,0 +1,303 @@
+import { describe, expect, it } from 'vitest';
+
+import { PairResolver, readLockfile, type CauseKind } from '../../src/graph/static.ts';
+import { nestedProjects } from '../../src/lockfile/nested.ts';
+import type { ObservedResolution } from '../../src/record/evidence.ts';
+import type { MappingContext } from '../../src/record/map-path.ts';
+import {
+  clearedCauses,
+  isCleared,
+  judgeResolutions,
+  unexplainedLoads,
+  type ClearingInput,
+  type Judged,
+} from '../../src/record/resolution.ts';
+import { fakeRepo } from '../graph/fake-repo.ts';
+
+const LOCK = JSON.stringify({
+  name: 'repo',
+  lockfileVersion: 3,
+  packages: {
+    '': { name: 'repo', dependencies: { lodash: '^4.17.21' } },
+    'node_modules/lodash': { version: '4.17.21', integrity: 'sha512-lodash' },
+  },
+});
+
+function makeEnv(extraFiles: Record<string, string> = {}) {
+  const repo = fakeRepo({
+    'package-lock.json': LOCK,
+    'src/a.ts': "import './b';\n",
+    'src/b.ts': 'export const b = 1;\n',
+    ...extraFiles,
+  });
+  const lockfile = readLockfile(repo.vfs);
+  const ctx: MappingContext = {
+    root: '/repo',
+    index: repo.index,
+    lockfile,
+    nested: nestedProjects(repo.vfs.files(), []),
+    bookkeeping: [],
+  };
+  const pairs = new PairResolver(repo);
+  return { repo, ctx, pairs };
+}
+
+describe('judgeResolutions', () => {
+  it('agrees when the target is a static target', () => {
+    const { ctx, pairs } = makeEnv();
+    const judged = judgeResolutions(
+      [{ importer: '/repo/src/a.ts', specifier: './b', target: '/repo/src/b.ts', via: 'vite' }],
+      pairs,
+      ctx,
+    );
+    expect(judged.differ.size).toBe(0);
+    expect(judged.agree.get('src/a.ts')).toHaveLength(1);
+    expect(judged.agree.get('src/a.ts')![0]!.targets).toEqual(['src/b.ts']);
+    expect(judged.targets).toEqual(new Set(['src/b.ts']));
+  });
+
+  it('agrees on a package by name', () => {
+    const { ctx, pairs } = makeEnv();
+    const judged = judgeResolutions(
+      [{ importer: '/repo/src/a.ts', specifier: 'lodash', target: '/repo/node_modules/lodash/lodash.js', via: 'vite' }],
+      pairs,
+      ctx,
+    );
+    expect(judged.differ.size).toBe(0);
+    expect(judged.agree.get('src/a.ts')).toHaveLength(1);
+    expect(judged.agree.get('src/a.ts')![0]!.packages).toEqual(['lodash']);
+    expect(judged.targets).toEqual(new Set());
+  });
+
+  it('agrees when both are builtins, and when both fail', () => {
+    const { ctx, pairs } = makeEnv();
+    const judged = judgeResolutions(
+      [
+        { importer: '/repo/src/a.ts', specifier: 'node:fs', target: 'node:fs', via: 'vite' },
+        { importer: '/repo/src/a.ts', specifier: 'data:text/javascript,1', target: null, via: 'vite' },
+      ],
+      pairs,
+      ctx,
+    );
+    expect(judged.differ.size).toBe(0);
+    expect(judged.agree.get('src/a.ts')).toHaveLength(2);
+
+    // An unresolved literal specifier raises an uncertainty cause in PairResolver, so under DECISIONS 64 item 7 it differs.
+    const unresolved = judgeResolutions(
+      [{ importer: '/repo/src/a.ts', specifier: './missing', target: null, via: 'vite' }],
+      pairs,
+      ctx,
+    );
+    expect(unresolved.agree.size).toBe(0);
+    expect(unresolved.differ.get('src/a.ts')).toEqual([
+      { importer: '/repo/src/a.ts', specifier: './missing', target: null, via: 'vite' },
+    ]);
+  });
+
+  it('differs when Vite found what the static resolver did not', () => {
+    const { ctx, pairs } = makeEnv();
+    const pair: ObservedResolution = {
+      importer: '/repo/src/a.ts',
+      specifier: '@/b',
+      target: '/repo/src/b.ts',
+      via: 'vite',
+    };
+    const judged = judgeResolutions([pair], pairs, ctx);
+    expect(judged.agree.size).toBe(0);
+    expect(judged.differ.get('src/a.ts')).toEqual([pair]);
+    expect(judged.targets).toEqual(new Set(['src/b.ts']));
+  });
+
+  it('differs on a virtual target', () => {
+    const { ctx, pairs } = makeEnv();
+    const pair: ObservedResolution = {
+      importer: '/repo/src/a.ts',
+      specifier: 'virtual:x',
+      target: '\0virtual:x',
+      via: 'vite',
+    };
+    const judged = judgeResolutions([pair], pairs, ctx);
+    expect(judged.agree.size).toBe(0);
+    expect(judged.differ.get('src/a.ts')).toEqual([pair]);
+  });
+
+  it("differs when the map's own resolution is uncertain", () => {
+    const { ctx, pairs } = makeEnv();
+    const pair: ObservedResolution = {
+      importer: '/repo/src/a.ts',
+      specifier: 'left-pad',
+      target: '/repo/node_modules/left-pad/index.js',
+      via: 'vite',
+    };
+    const judged = judgeResolutions([pair], pairs, ctx);
+    expect(judged.agree.size).toBe(0);
+    expect(judged.differ.get('src/a.ts')).toEqual([pair]);
+
+    const unreadable = makeEnv({
+      'tsconfig.json': JSON.stringify({ extends: '@company/tsconfig-base' }),
+    });
+    const uncertainPair: ObservedResolution = {
+      importer: '/repo/src/a.ts',
+      specifier: 'lodash',
+      target: '/repo/node_modules/lodash/index.js',
+      via: 'vite',
+    };
+    const judgedUncertain = judgeResolutions([uncertainPair], unreadable.pairs, unreadable.ctx);
+    expect(judgedUncertain.agree.size).toBe(0);
+    expect(judgedUncertain.differ.get('src/a.ts')).toEqual([uncertainPair]);
+  });
+
+  it('skips importers outside the repository or in node_modules', () => {
+    const { ctx, pairs } = makeEnv();
+    const judged = judgeResolutions(
+      [
+        { importer: '/elsewhere/x.ts', specifier: './y', target: '/repo/src/b.ts', via: 'vite' },
+        { importer: '/repo/node_modules/lodash/index.js', specifier: './fp', target: '/repo/src/b.ts', via: 'require' },
+      ],
+      pairs,
+      ctx,
+    );
+    expect(judged.agree.size).toBe(0);
+    expect(judged.differ.size).toBe(0);
+    expect(judged.targets.size).toBe(0);
+  });
+
+  it('uses require resolution rules when via is require', () => {
+    const repo = fakeRepo({
+      'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}\n',
+      'package-lock.json': JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          '': { name: 'root', workspaces: ['packages/*'] },
+          'packages/lib': { name: 'lib', version: '1.0.0' },
+          'node_modules/lib': { resolved: 'packages/lib', link: true },
+        },
+      }),
+      'packages/lib/package.json': JSON.stringify({
+        name: 'lib',
+        exports: { '.': { import: './esm.mjs', require: './cjs.cjs' } },
+      }),
+      'packages/lib/esm.mjs': 'export const m = 1;\n',
+      'packages/lib/cjs.cjs': 'module.exports = { m: 1 };\n',
+      'src/a.ts': '',
+    });
+    const ctx: MappingContext = {
+      root: '/repo',
+      index: repo.index,
+      lockfile: readLockfile(repo.vfs),
+      nested: nestedProjects(repo.vfs.files(), []),
+      bookkeeping: [],
+    };
+    const judged = judgeResolutions(
+      [{ importer: '/repo/src/a.ts', specifier: 'lib', target: '/repo/packages/lib/cjs.cjs', via: 'require' }],
+      new PairResolver(repo),
+      ctx,
+    );
+    expect(judged.differ.size).toBe(0);
+    expect(judged.agree.get('src/a.ts')![0]!.targets).toContain('packages/lib/cjs.cjs');
+    expect(judged.targets).toEqual(new Set(['packages/lib/cjs.cjs']));
+  });
+});
+
+describe('clearedCauses and isCleared', () => {
+  const emptyJudged: Judged = {
+    agree: new Map(),
+    differ: new Map(),
+    targets: new Set(),
+  };
+
+  function runClearing(opts: {
+    key?: string;
+    causes?: readonly string[];
+    kinds: readonly CauseKind[];
+    ran: boolean;
+    transformed: boolean;
+    hasDiffer: boolean;
+    enabled: boolean;
+  }) {
+    const key = opts.key ?? 'u:src/a.ts';
+    const file = key.slice(2);
+    const causes = opts.causes ?? opts.kinds.map((_, i) => `c${i + 1}`);
+    const uncertain: Record<string, readonly string[]> = { [key]: causes };
+    const causeKinds: Record<string, readonly CauseKind[]> = { [key]: opts.kinds };
+    const differ = new Map<string, readonly ObservedResolution[]>();
+    if (opts.hasDiffer) {
+      differ.set(file, [{ importer: `/repo/${file}`, specifier: './x', target: '/repo/src/b.ts', via: 'vite' }]);
+    }
+    const input: ClearingInput = {
+      uncertain,
+      causeKinds,
+      ran: opts.ran ? new Set([file]) : new Set(),
+      transformed: opts.transformed ? new Set([file]) : new Set(),
+      judged: { ...emptyJudged, differ },
+      enabled: opts.enabled,
+    };
+    const cleared = clearedCauses([key], input);
+    return { cleared, nodeCleared: isCleared(key, cleared, uncertain) };
+  }
+
+  it('clears all clearable causes when ran, transformed, no differ, and enabled', () => {
+    const res = runClearing({ kinds: ['lexer', 'non-literal'], ran: true, transformed: true, hasDiffer: false, enabled: true });
+    expect(res.cleared).toEqual([
+      ['u:src/a.ts', 'c1'],
+      ['u:src/a.ts', 'c2'],
+    ]);
+    expect(res.nodeCleared).toBe(true);
+  });
+
+  it('clears clearable cause but leaves node uncleared when another cause is not clearable', () => {
+    const res = runClearing({ kinds: ['lexer', 'resolution'], ran: true, transformed: true, hasDiffer: false, enabled: true });
+    expect(res.cleared).toEqual([['u:src/a.ts', 'c1']]);
+    expect(res.nodeCleared).toBe(false);
+  });
+
+  it('clears nothing when the file did not run', () => {
+    const res = runClearing({ kinds: ['lexer'], ran: false, transformed: true, hasDiffer: false, enabled: true });
+    expect(res.cleared).toEqual([]);
+    expect(res.nodeCleared).toBe(false);
+  });
+
+  it('clears nothing when Vite did not transform the file', () => {
+    const res = runClearing({ kinds: ['lexer'], ran: true, transformed: false, hasDiffer: false, enabled: true });
+    expect(res.cleared).toEqual([]);
+    expect(res.nodeCleared).toBe(false);
+  });
+
+  it('clears nothing when an observed resolution differs', () => {
+    const res = runClearing({ kinds: ['lexer'], ran: true, transformed: true, hasDiffer: true, enabled: true });
+    expect(res.cleared).toEqual([]);
+    expect(res.nodeCleared).toBe(false);
+  });
+
+  it('clears nothing when clearing is disabled', () => {
+    const res = runClearing({ kinds: ['lexer'], ran: true, transformed: true, hasDiffer: false, enabled: false });
+    expect(res.cleared).toEqual([]);
+    expect(res.nodeCleared).toBe(false);
+  });
+
+  it('never clears stylesheet causes', () => {
+    const res = runClearing({ kinds: ['stylesheet'], ran: true, transformed: true, hasDiffer: false, enabled: true });
+    expect(res.cleared).toEqual([]);
+    expect(res.nodeCleared).toBe(false);
+  });
+
+  it('clears unlexed causes for a transformed non-JS module', () => {
+    const res = runClearing({
+      key: 'u:src/C.vue',
+      causes: ['not lexed'],
+      kinds: ['unlexed'],
+      ran: true,
+      transformed: true,
+      hasDiffer: false,
+      enabled: true,
+    });
+    expect(res.cleared).toEqual([['u:src/C.vue', 'not lexed']]);
+    expect(res.nodeCleared).toBe(true);
+  });
+});
+
+describe('unexplainedLoads', () => {
+  it('explains a loaded file', () => {
+    expect(unexplainedLoads(new Set(['src/a.ts', 'src/x.ts']), new Set(['src/a.ts']))).toEqual(['src/x.ts']);
+  });
+});
