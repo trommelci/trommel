@@ -6,7 +6,7 @@ import { analyzeStatic, fileHash, listingHash, readLockfile, type TrommelMap } f
 import { closureOf, type ClosureContext, type DynamicGraph } from '../../src/record/closure.ts';
 import { closureDigest } from '../../src/record/file.ts';
 import { fakeRepo } from '../graph/fake-repo.ts';
-import { goldenMap } from '../graph/golden-fixture.ts';
+import { goldenMap, goldenRepo } from '../graph/golden-fixture.ts';
 
 const EMPTY_DYNAMIC: DynamicGraph = {
   nodes: new Map(),
@@ -17,7 +17,8 @@ describe('closureOf', () => {
   it("with no dynamic edge, is the map's forward reach", () => {
     const graph = mapGraph(goldenMap);
     const index = mapIndex(goldenMap);
-    const ctx: ClosureContext = { map: goldenMap, index, lockfile: { kind: 'none' } };
+    const ctx: ClosureContext = { map: goldenMap, index, lockfile: readLockfile(goldenRepo.vfs) };
+    expect(ctx.lockfile.kind).toBe('parsed');
 
     for (const test of goldenMap.tests) {
       const id = graph.id(`f:${test}`)!;
@@ -35,6 +36,58 @@ describe('closureOf', () => {
       expect(sources.static + sources.declared + sources.dynamic).toBe(closure.length);
       expect(closureDigest(closure)).toMatch(/^[0-9a-f]{64}$/);
     }
+  });
+
+  it("follows a pnpm lockfile's peer-suffixed entries as the map's forward reach does", () => {
+    const lock = [
+      "lockfileVersion: '9.0'",
+      'importers:',
+      '  .:',
+      '    dependencies:',
+      '      use-thing:',
+      '        specifier: 1.0.0',
+      '        version: 1.0.0(react@18.0.0)',
+      '      react:',
+      '        specifier: 18.0.0',
+      '        version: 18.0.0',
+      'packages:',
+      '  use-thing@1.0.0:',
+      '    resolution: {integrity: sha512-use}',
+      '  react@18.0.0:',
+      '    resolution: {integrity: sha512-react}',
+      'snapshots:',
+      '  use-thing@1.0.0(react@18.0.0):',
+      '    dependencies:',
+      '      react: 18.0.0',
+      '  react@18.0.0: {}',
+      '',
+    ].join('\n');
+    const repo = fakeRepo({
+      'pnpm-lock.yaml': lock,
+      'package.json': '{"name":"p"}\n',
+      'test/a.test.ts': "import 'use-thing';\n",
+    });
+    const { map } = analyzeStatic({
+      objectFormat: 'sha1',
+      index: repo.index,
+      vfs: repo.vfs,
+      sources: repo.sources,
+      tests: ['test/a.test.ts'],
+    });
+    const lockfile = readLockfile(repo.vfs);
+    expect(lockfile.kind).toBe('parsed');
+    const ctx: ClosureContext = { map, index: repo.index, lockfile };
+    const graph = mapGraph(map);
+    const reached = forwardReach(graph, [graph.id('f:test/a.test.ts')!]);
+    const expectedKeys = new Set<string>();
+    for (let i = 0; i < graph.nodeCount; i++) {
+      if (reached[i] === 1) {
+        expectedKeys.add(graph.name(i));
+      }
+    }
+    const { closure } = closureOf('test/a.test.ts', EMPTY_DYNAMIC, ctx);
+    expect(new Set(closure.map(([k]) => k))).toEqual(expectedKeys);
+    expect([...expectedKeys].filter((k) => k.startsWith('p:')).length).toBeGreaterThan(1);
   });
 
   it("adds a dynamic node with S's hash", () => {
