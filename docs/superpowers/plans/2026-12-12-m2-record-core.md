@@ -139,8 +139,11 @@ Tests, each asserting the exact kind of the causes it names:
 - `tags an unresolved literal import resolution`: `import './missing';` gives `[['resolution', expect.stringContaining('./missing is unresolved')]]`.
 - `tags a loaded file that is not lexed unlexed`: `src/a.ts` imports `./C.vue`, and `src/C.vue` exists. `u:src/C.vue` equals `[['unlexed', unlexedCause('src/C.vue')]]`.
 - `tags a loaded file behind a symlink symlink`: `src/a.ts` imports `./s.css`, `src/s.css` is `{ mode: '120000', content: 'real.css' }`, and `src/real.css` exists. The cause `unlexedCause('src/s.css')` on `u:src/s.css` has kind `symlink`. If the resolver gives the link's target rather than the link, build a fixture that reaches `addLoaded`'s `vfs.kind(path) !== 'file'` branch another way. That branch must be covered.
+- `tags a code file behind a symlink symlink`: `src/a.ts` imports `./C.vue`, `src/C.vue` is `{ mode: '120000', content: 'real.vue' }`, and `src/real.vue` exists. `u:src/C.vue` equals `[['symlink', unlexedCause('src/C.vue')]]`.
+- `tags a glob it cannot expand resolution`: `import.meta.glob('./x/{a,b/*.ts')` gives `[['resolution', expect.stringContaining('unsupported glob')]]`.
+- `tags a glob that leaves the repository resolution`: `import.meta.glob('../../outside/*.ts')` gives `[['resolution', expect.stringContaining('outside repository')]]`.
 - `tags the JSX automatic runtime's causes jsx-runtime`: `src/a.tsx` = `export const x = <div/>;` with a `package-lock.json` that lacks `react`. Every cause that contains `'JSX automatic runtime: '` has kind `jsx-runtime`.
-- `tags an alias that names nothing alias`: `aliases: [{ find: '@', replacement: './nowhere' }]` and `import '@/x';`. Every cause that contains `'through the alias'` has kind `alias`.
+- `tags an alias that names nothing alias`: `aliases: [{ find: '@', replacement: './nowhere' }]` and `import '@/../../x';`, which leaves the repository. At least one cause contains `'through the alias'`, and every such cause has kind `alias`.
 - `tags every cause of a stylesheet stylesheet`: `src/a.ts` imports `./s.css`, and `src/s.css` = `@import 'missing.css';`. Every cause of `u:src/s.css` has kind `stylesheet`.
 - `tags a bare import below a nested lockfile nested-lockfile`: `tools/x/package-lock.json` and `tools/x/a.ts` = `import 'lodash';`. Every cause that contains `'has its own lockfile'` has kind `nested-lockfile`.
 - `gives every cause one kind, and leaves the map as buildStaticMap builds it`: for each repository above, `causeKinds[key].length === map.uncertain[key].length`, and `canonicalJson(analyzeStatic(input).map) === canonicalJson(buildStaticMap(input))`.
@@ -166,7 +169,7 @@ Expected: FAIL, because `analyzeStatic` is not exported.
   | `addLoaded`: otherwise | `symlink` |
   | `addLoaded`: the stylesheet's `item.cause` | `stylesheet` |
 
-- `addResolution` gains a last parameter, `origin: 'module' | 'stylesheet'`. Its causes are `stylesheet` for a stylesheet, `non-literal` when `record.specifier === null`, and `resolution` otherwise. `addLoaded` passes `'stylesheet'`; every other caller passes `'module'`.
+- `addResolution` gains a last parameter, `origin: 'module' | 'stylesheet'`. Its causes are `stylesheet` for a stylesheet, `non-literal` when `record.specifier === null` and the record is not a glob, and `resolution` otherwise. A glob's specifier is always null, and its causes are about which files it matches (DECISIONS 64 item 7). `addLoaded` passes `'stylesheet'`; every other caller passes `'module'`.
 - The JSX re-add compares cause texts, as it does now.
 - `analyzeStatic` writes `uncertain[key] = causes.map((c) => c.text)`, so the `u:` hash covers the same texts as before, and writes `causeKinds[key] = causes.map((c) => c.kind)`.
 
@@ -508,6 +511,8 @@ git commit -s -F <scratch>/msg.txt   # feat(core): recorder evidence and path ma
     /** The probes as the map would hold them: node → hash, and edges from `f:<importer>` down. */
     readonly nodes: Readonly<Record<string, string | null>>;
     readonly edges: Readonly<Record<string, Readonly<Record<string, number>>>>;
+    /** Why the map's own resolution of this pair is uncertain; empty when it is certain. Sorted. */
+    readonly causes: readonly string[];
   }
   export class PairResolver {
     constructor(input: Pick<StaticInput, 'index' | 'vfs' | 'aliases'>);
@@ -524,7 +529,16 @@ git commit -s -F <scratch>/msg.txt   # feat(core): recorder evidence and path ma
 - `names the package of a bare specifier`: `resolve('src/a.ts', 'lodash', 'static').packages` equals `['lodash']`, and `nodes` has `p:npm:node_modules/lodash` with the lockfile's hash.
 - `knows a builtin`: `resolve('src/a.ts', 'node:fs', 'static').builtin` is `true`, and its targets and packages are empty.
 - `adds what a declared alias resolves to`: with `aliases: [{ find: '@', replacement: './src' }]`, `resolve('src/a.ts', '@/b', 'static').targets` contains `src/b.ts`.
-- `fails as the map fails`: `resolve('src/a.ts', './missing', 'static')` has no targets and no packages, and its `nodes` hold the absent candidates as `null`.
+- `fails as the map fails`: `resolve('src/a.ts', './missing', 'static')` has no targets and no packages, and its `r:src/missing` hub and edge equal the map's (DECISIONS 32: an absent candidate is no node). A package the lockfile lacks gives `p:npm:node_modules/<name>` as `null`, as in `map.nodes`.
+- `a clean pair has no causes`: `causes` is `[]` for `./b` and for `lodash`.
+- One test per way the map's resolution is uncertain (DECISIONS 64 item 7). Each asserts that `causes` is non-empty and contains the map's cause text for the same literal import:
+  - `is uncertain under a config that cannot be read`: `tsconfig.json` with `extends: "@company/tsconfig-base"` and `import 'foo'`.
+  - `is uncertain below a nested lockfile`: `tools/x/package-lock.json` and `tools/x/a.ts` importing `lodash`. The pair also has the map's edge to `f:tools/x/package-lock.json`.
+  - `is uncertain for a package the lockfile lacks`: `left-pad`.
+  - `is uncertain with no lockfile`: `left-pad` in a repository without one.
+  - `is uncertain through an alias that names nothing`: the alias fixture of Task 2.
+- `follows a lockfile link as the map does`: an npm lockfile with a `link: true` entry to a directory that is not a workspace. The pair's `targets`, `nodes` and `edges` equal the map's for the same literal import.
+- `resolves a workspace package under require as the map does`: a workspace package with `exports: { import, require }`, resolved with kind `require`. Both condition targets are expected, as in the map.
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
@@ -533,7 +547,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-The constructor builds one `Resolver` and the `LockfileState`, as `analyzeStatic` does. `resolve` makes a fresh `MapBuilder`, then resolves the record `{ kind, specifier, line: 0, start: 0, end: 0 }` and every record `aliasRecords` gives for it. It adds each with `addResolution(…, 'module')`, collects targets, package names and builtins from the resolutions, and returns the builder's nodes and edges.
+The constructor builds one `Resolver` and the `LockfileState`, as `analyzeStatic` does. `resolve` makes a fresh `MapBuilder`, then resolves the record `{ kind, specifier, line: 0, start: 0, end: 0 }` and every record `aliasRecords` gives for it. It adds each with `addResolution(…, 'module')`, collects targets, package names and builtins from the resolutions, and returns the builder's nodes and edges. `causes` holds the builder's cause texts for the importer, the text of each alias item that is a `cause`, and the nested-lockfile cause `addNestedProjects` would raise for this specifier from this importer, with its lockfile edge.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -718,6 +732,7 @@ Fake repository: `src/a.ts`, `src/b.ts`, and a lockfile with `lodash`.
 - `agrees when both are builtins, and when both fail`: `node:fs` with target `node:fs`; `./missing` with target `null`.
 - `differs when Vite found what the static resolver did not`: `@/b` with target `/repo/src/b.ts` and no alias puts it in `differ`.
 - `differs on a virtual target`: `virtual:x` with target `\0virtual:x`.
+- `differs when the map's own resolution is uncertain`: `left-pad`, which the lockfile lacks, with target `/repo/node_modules/left-pad/index.js` puts `src/a.ts` in `differ`, though the package name matches (DECISIONS 64 item 7).
 - `skips importers outside the repository or in node_modules`.
 
 Clearing, with `u:src/a.ts` holding causes `['c1', 'c2']`:
@@ -749,7 +764,7 @@ Expected: FAIL.
   - `pkg:<name>` for a `node_modules` path;
   - `null` for a failure;
   - `other` for anything else.
-- A pair agrees when:
+- A pair whose `PairResolution.causes` is not empty differs, whatever its target (DECISIONS 64 item 7). Otherwise it agrees when:
   - the key is `f:t` and `t` is in `targets`;
   - or it is `pkg:n` and `n` is in `packages`;
   - or it is `builtin` and `builtin` is true;

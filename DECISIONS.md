@@ -1779,8 +1779,10 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
        Names that git ignores, such as `node_modules` and build output, are left out of the listing comparison, because the runner lists the repository root itself. Reading such a file is still flagged.
      - **Outside the repository**, and the runner's bookkeeping, map to nothing. The run report lists them.
   7. **Resolution pairs and clearing** (design §4.4, entry 63).
-     - A pair agrees when its observed target is among the static resolution's target files or package names, when both are builtins, or when both fail.
+     - A pair agrees only when the static resolution of it is certain: resolving the same literal import from the importer raises no uncertainty cause. A config that cannot be read, a nested lockfile, a package the lockfile lacks, a missing lockfile and an alias that names nothing each make it uncertain.
+     - A certain pair agrees when its observed target is among the static resolution's target files or package names, when both are builtins, or when both fail. Every other pair differs, an uncertain one included, whatever its target.
      - An agreeing pair's probes become dynamic edges from the importer. One pair that differs flags every test whose scope ran the importer.
+     - A cause raised for an `import.meta.glob` is about resolution, whatever its patterns, because which files a glob matches is where it resolves. Only an import of another kind whose specifier is not a literal gives a `non-literal` cause.
      - Causes are cleared under entry 63's three conditions, and only when the run's evidence says clearing is on. The recorder turns it off for a Vitest major whose spike did not confirm that every import of a transformed file passes through its hooks.
   8. **The closure** (design §4.5). It is the forward reach from `f:<test>` over the union graph, and its digest is the SHA-256 of canonical JSON of `["trommel-closure-1", closure]`, as ADR-0005 says. `sources` counts a closure node as:
      - `static` when static edges alone reach it;
