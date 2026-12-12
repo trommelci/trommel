@@ -218,6 +218,42 @@ describe('closureOf', () => {
     expect(() => closureOf('test/a.test.ts', dynamic, ctx)).toThrow(/r:unknown/);
   });
 
+  it('refuses a dynamic hash that contradicts the map', () => {
+    const repo = fakeRepo({ 'test/a.test.ts': '', 'src/b.ts': 'export {};\n' });
+    const { map } = analyzeStatic({
+      objectFormat: 'sha1',
+      index: repo.index,
+      vfs: repo.vfs,
+      sources: repo.sources,
+      tests: ['test/a.test.ts'],
+    });
+    const ctx: ClosureContext = { map, index: repo.index, lockfile: { kind: 'none' } };
+    const mapHash = map.nodes['f:src/b.ts'] ?? null;
+    expect(mapHash).not.toBeNull();
+    const edges = new Map([['f:test/a.test.ts', new Set(['f:src/b.ts'])]]);
+    expect(() => closureOf('test/a.test.ts', { nodes: new Map([['f:src/b.ts', 'deadbeef']]), edges }, ctx)).toThrow(
+      /contradicts/,
+    );
+    expect(() => closureOf('test/a.test.ts', { nodes: new Map([['f:src/b.ts', mapHash]]), edges }, ctx)).not.toThrow();
+  });
+
+  it('refuses a package node without a parsed lockfile', () => {
+    const repo = fakeRepo({ 'test/a.test.ts': '' });
+    const { map } = analyzeStatic({
+      objectFormat: 'sha1',
+      index: repo.index,
+      vfs: repo.vfs,
+      sources: repo.sources,
+      tests: ['test/a.test.ts'],
+    });
+    const ctx: ClosureContext = { map, index: repo.index, lockfile: { kind: 'none' } };
+    const dynamic: DynamicGraph = {
+      nodes: new Map(),
+      edges: new Map([['f:test/a.test.ts', new Set(['p:npm:node_modules/zzz'])]]),
+    };
+    expect(() => closureOf('test/a.test.ts', dynamic, ctx)).toThrow(/parsed lockfile/);
+  });
+
   it('does not depend on insertion order', () => {
     const repo = fakeRepo({
       'test/a.test.ts': '',
