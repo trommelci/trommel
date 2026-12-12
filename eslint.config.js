@@ -36,7 +36,10 @@ export default defineConfig([
             { name: 'node:os', message: 'The map must not depend on the machine that builds it (DECISIONS 28).' },
             { name: 'node:process', message: 'The map must not depend on the machine that builds it (DECISIONS 28).' },
           ],
-          patterns: [{ regex: 'environment\\.ts$', message: 'Environment components belong to records, not to the map (ADR-0005, DECISIONS 28).' }],
+          patterns: [
+            { regex: 'environment\\.ts$', message: 'Environment components belong to records, not to the map (ADR-0005, DECISIONS 28).' },
+            { regex: '(^|/)record/', message: 'The map and the planner never read records (design §6.1).' },
+          ],
         },
       ],
     },

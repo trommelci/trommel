@@ -27,3 +27,20 @@ export { parseYarnBerryLockfile } from './lockfile/yarn-berry.ts';
 export { parseYarnClassicLockfile, type ClassicWorkspace } from './lockfile/yarn-classic.ts';
 export { lockfileFromModel, lookupKey, modelProblem, nameOfId, type ModelEntry, type Ref, type ResolvedModel } from './lockfile/model.ts';
 export { diffLockfiles, type Lockfile, type LockfileKind } from './lockfile/lockfile.ts';
+export {
+  CLOSURE_FRAME,
+  RECORDER,
+  RECORDS_FORMAT,
+  type ClosurePair,
+  type Flag,
+  type FlagKind,
+  type JsonValue,
+  type RecordsFile,
+  type ReportedAlias,
+  type ReportedConfig,
+  type Sources,
+  type TestRecord,
+  type Unrecorded,
+  type UnrecordedReason,
+} from './record/types.ts';
+export { closureDigest, compareRecords, encodeRecords, environmentDigest, parseRecords, RecordsError } from './record/file.ts';
