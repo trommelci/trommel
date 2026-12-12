@@ -506,6 +506,77 @@ export function analyzeStatic(input: StaticInput): StaticAnalysis {
   };
 }
 
+export interface PairResolution {
+  /** Repository files the pair may load, sorted. */
+  readonly targets: readonly string[];
+  /** Package names the pair may load from node_modules, sorted. */
+  readonly packages: readonly string[];
+  readonly builtin: boolean;
+  /** The probes as the map would hold them: node → hash, and edges from `f:<importer>` down. */
+  readonly nodes: Readonly<Record<string, string | null>>;
+  readonly edges: Readonly<Record<string, Readonly<Record<string, number>>>>;
+}
+
+/** Resolves an observed `(importer, specifier)` pair with the map's own resolver, aliases and lockfile. */
+export class PairResolver {
+  private readonly index: TreeIndex;
+  private readonly lockfile: LockfileState;
+  private readonly resolver: Resolver;
+  private readonly aliases: readonly RunnerAlias[];
+
+  constructor(input: Pick<StaticInput, 'index' | 'vfs' | 'aliases'>) {
+    this.index = input.index;
+    this.lockfile = readLockfile(input.vfs);
+    this.resolver = new Resolver(input.vfs, this.lockfile.kind === 'parsed' ? this.lockfile.lockfile.links?.() : undefined);
+    this.aliases = input.aliases ?? [];
+  }
+
+  resolve(importer: string, specifier: string, kind: 'static' | 'require'): PairResolution {
+    const b = new MapBuilder(this.index, this.resolver);
+    const from = `f:${importer}`;
+    const base: ImportRecord = { kind, specifier, line: 0, start: 0, end: 0 };
+    const targets = new Set<string>();
+    const packages = new Set<string>();
+    let builtin = false;
+
+    const add = (record: ImportRecord): void => {
+      const resolution = this.resolver.resolve({
+        from: importer,
+        specifier: record.specifier,
+        kind: record.kind,
+        patterns: record.patterns ?? null,
+        ...(record.base === undefined ? {} : { base: record.base }),
+      });
+      addResolution(b, from, importer, record, resolution, this.lockfile, 'module');
+      for (const target of resolution.targets) {
+        targets.add(target);
+      }
+      const names = resolution.packageNames ?? (resolution.packageName === undefined ? [] : [resolution.packageName]);
+      for (const name of names) {
+        packages.add(name);
+      }
+      if (resolution.kind === 'builtin') {
+        builtin = true;
+      }
+    };
+
+    add(base);
+    for (const item of this.aliases.length === 0 ? [] : aliasRecords(base, importer, this.aliases)) {
+      if (!('cause' in item)) {
+        add(item);
+      }
+    }
+
+    return {
+      targets: [...targets].sort(compareStrings),
+      packages: [...packages].sort(compareStrings),
+      builtin,
+      nodes: Object.fromEntries(b.nodes),
+      edges: Object.fromEntries([...b.edges].map(([node, out]) => [node, Object.fromEntries(out)])),
+    };
+  }
+}
+
 /**
  * Nested project lockfiles (DECISIONS 47): below a directory that holds its own lockfile and is no
  * workspace member, a bare import loads from that project's install, which the map does not read. So
