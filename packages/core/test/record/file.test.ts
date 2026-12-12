@@ -387,6 +387,50 @@ describe('record file', () => {
         return JSON.stringify(doc);
       },
     },
+    {
+      name: 'pretty-printed text',
+      field: /canonical/i,
+      text: () => `${JSON.stringify(makeInvalid(), null, 2)}\n`,
+    },
+    {
+      name: 'text with reordered keys',
+      field: /canonical/i,
+      text: () => {
+        const doc = makeInvalid();
+        return `${JSON.stringify({
+          unrecorded: doc['unrecorded'],
+          records: doc['records'],
+          format: doc['format'],
+          configs: doc['configs'],
+        })}\n`;
+      },
+    },
+    {
+      name: 'a duplicate JSON key',
+      field: /canonical/i,
+      text: () => {
+        const canonical = encodeRecords({
+          format: RECORDS_FORMAT,
+          configs: {},
+          records: [sampleRecord()],
+          unrecorded: [{ test: 'test/fail.test.ts', project: '', reason: 'failed' }],
+        });
+        return canonical.replace('{"configs":{}', '{"configs":{},"configs":{}');
+      },
+    },
+    {
+      name: '"static":2.0',
+      field: /canonical/i,
+      text: () => {
+        const canonical = encodeRecords({
+          format: RECORDS_FORMAT,
+          configs: {},
+          records: [sampleRecord()],
+          unrecorded: [{ test: 'test/fail.test.ts', project: '', reason: 'failed' }],
+        });
+        return canonical.replace('"static":2', '"static":2.0');
+      },
+    },
   ];
 
   it.each(INVALID_CASES)('rejects $name with RecordsError naming the field', ({ field, text }) => {
