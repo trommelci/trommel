@@ -38,6 +38,15 @@ describe('normalizeConfigValue', () => {
     expect(normalizeConfigValue(new Foo(), '/repo')).toEqual({ class: 'Foo', x: 1 });
     expect(normalizeConfigValue(cyclic, '/repo')).toEqual({ a: 1, self: { cycle: true } });
   });
+
+  it('normalizes a sparse array without crashing the digest', () => {
+    const sparse: unknown[] = [];
+    sparse[1] = 1;
+    const normalized = normalizeConfigValue(sparse, '/repo');
+    expect(normalized).toEqual([null, 1]);
+    expect(Object.hasOwn(normalized as unknown[], 0)).toBe(true);
+    expect(() => runnerConfigDigest(normalized, {})).not.toThrow();
+  });
 });
 
 describe('runnerConfigDigest', () => {
