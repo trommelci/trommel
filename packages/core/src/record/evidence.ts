@@ -30,6 +30,10 @@ export interface FileEvent {
   readonly t: number;
 }
 
+/**
+ * `importer`, and `target` when it is a file, are absolute paths or `file:` URLs, realpathed as a script is
+ * (DECISIONS 64 item 5).
+ */
 export interface ObservedResolution {
   readonly importer: string;
   readonly specifier: string;
@@ -72,6 +76,7 @@ export interface ProjectEvidence {
   readonly options: JsonValue;
 }
 
+/** `file` and `deps` are absolute paths or `file:` URLs, realpathed as a script is (DECISIONS 64 item 5). */
 export interface TransformedModule {
   readonly file: string;
   readonly deps: readonly string[];

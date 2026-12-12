@@ -13,6 +13,8 @@ export interface Judged {
   readonly differ: ReadonlyMap<string, readonly ObservedResolution[]>;
   /** Repository paths that observed resolutions loaded. */
   readonly targets: ReadonlySet<string>;
+  /** Pairs whose importer maps to `unmapped`; any of them blocks every clearing (DECISIONS 64 item 7). */
+  readonly unattributed: readonly ObservedResolution[];
 }
 
 const NODE_MODULES_SEG = 'node_modules/';
@@ -97,9 +99,14 @@ export function judgeResolutions(
   const agreeBuckets = new Map<string, Map<string, { readonly sortKey: string; readonly res: PairResolution }>>();
   const differBuckets = new Map<string, Map<string, ObservedResolution>>();
   const targets = new Set<string>();
+  const unattributed: ObservedResolution[] = [];
 
   for (const observed of resolutions) {
     const mappedImporter = mapLocation(observed.importer, 'run', ctx);
+    if (mappedImporter.kind === 'unmapped') {
+      unattributed.push(observed);
+      continue;
+    }
     if (mappedImporter.kind !== 'nodes' || mappedImporter.nodes.length !== 1 || !mappedImporter.nodes[0]!.startsWith('f:')) {
       continue;
     }
@@ -139,7 +146,7 @@ export function judgeResolutions(
     differ.set(importer, entries);
   }
 
-  return { agree, differ, targets };
+  return { agree, differ, targets, unattributed };
 }
 
 export interface ClearingInput {
@@ -153,7 +160,7 @@ export interface ClearingInput {
 
 /** Sorted `[node, cause]` pairs for clearable causes of the `u:` nodes in `keys` (DECISIONS 63, 64 item 7). */
 export function clearedCauses(keys: Iterable<string>, input: ClearingInput): (readonly [string, string])[] {
-  if (!input.enabled) {
+  if (!input.enabled || input.judged.unattributed.length > 0) {
     return [];
   }
   const seenPairs = new Set<string>();
