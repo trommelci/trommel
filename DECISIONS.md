@@ -1671,6 +1671,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
     - Decided, with a reason each: the rest. Item 15's `pnpm-workspace.yaml` with no `packages:` key holds the root only, as pnpm documents and as the engine reads it.
   - **The golden-graphs plan is closed.** Every step is ticked from its task's commit on `main`.
   - **M1's criterion is met when this pull request merges:** the six reviews are signed off; `check` exits 0 on all six with no disagreement, no `open` entry and every `accepted.json` empty; and every unsafe finding is fixed (entries 41, 42, 44 to 50, 52 and 57; the oracle's own bugs in `18559be` and `f7da2e2`), with three gaps suspended to M2 by Ojas's call (entry 59). With T6 (entry 58), P10 (HANDOFF §9) and SMAP byte-identical across OSes (entries 33 and 34), every exit criterion of M1 in roadmap §1 is met, and M2 can start.
+  - **Merged (2026-12-12).** This pull request merged as [#49](https://github.com/trommelci/trommel/pull/49), which signed off the six reviews: M1 is done.
 - **Evidence.**
   - **The six maps** (`summary.json`, engine `trommel-static-6`):
 
