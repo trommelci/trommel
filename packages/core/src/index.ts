@@ -59,3 +59,6 @@ export type {
   Window,
 } from './record/evidence.ts';
 export { mapLocation, packageNode, type Mapped, type MappingContext } from './record/map-path.ts';
+export { buildRecords, type BuildContext, type RunReport } from './record/build.ts';
+export { EvidenceError } from './record/scope.ts';
+export type { ObserveContext } from './record/observe.ts';

@@ -1,0 +1,502 @@
+// Turn a run's recorder evidence into a `trommel-records-1` file and a run report (DECISIONS 64, design §4).
+import { canonicalJson } from '../canonical-json.ts';
+import { envHash } from '../environment.ts';
+import { ENGINE, PairResolver, type PairResolution, type StaticAnalysis } from '../graph/static.ts';
+import type { Vfs } from '../resolve/resolver.ts';
+import type { RunnerAlias } from '../graph/alias.ts';
+import { runnerConfigDigest } from './config.ts';
+import { closureOf, type ClosureContext, type DynamicGraph } from './closure.ts';
+import type { ProjectEvidence, RunEvidence, Window } from './evidence.ts';
+import { closureDigest, compareRecordsCanonical, compareStrings } from './file.ts';
+import { mapLocation } from './map-path.ts';
+import { observe, type ObserveContext, type Observed } from './observe.ts';
+import { isAbsolutePathForRoot, toRepoPath } from './path.ts';
+import { clearedCauses, judgeResolutions, unexplainedLoads, type Judged } from './resolution.ts';
+import { EvidenceError, scopeEvidence, type Held } from './scope.ts';
+import {
+  RECORDER,
+  RECORDS_FORMAT,
+  type Flag,
+  type RecordsFile,
+  type ReportedAlias,
+  type ReportedConfig,
+  type TestRecord,
+  type Unrecorded,
+} from './types.ts';
+
+export interface BuildContext extends ObserveContext {
+  readonly analysis: StaticAnalysis;
+  readonly vfs: Vfs;
+  readonly aliases: readonly RunnerAlias[];
+  readonly snapshot: { readonly commit: string; readonly tree: string };
+  /** SHA-256 of the trommel.config.json bytes, or null. */
+  readonly config: string | null;
+}
+
+export interface RunReport {
+  readonly tests: readonly {
+    readonly test: string;
+    readonly project: string;
+    readonly closure: number;
+    readonly dynamicOnly: number;
+    readonly flags: readonly Flag[];
+  }[];
+  readonly unrecorded: readonly Unrecorded[];
+  readonly external: readonly string[];
+}
+
+/** The importer a root-level package name is resolved from: a bare import made at the repository root. */
+const ROOT_IMPORTER = 'package.json';
+
+interface ProjectConfig {
+  readonly stored: ReportedConfig;
+  readonly digest: string;
+  /** Absolute locations of the files the configuration names, as the recorder reported them. */
+  readonly locations: readonly string[];
+  /** Package names the configuration names (an environment or a runner that is no path). */
+  readonly packages: readonly string[];
+}
+
+interface ConfigNodes {
+  readonly nodes: ReadonlySet<string>;
+  readonly edges: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly hashes: ReadonlyMap<string, string | null>;
+  readonly flags: readonly Flag[];
+}
+
+function flagKey(flag: Flag): string {
+  return `${flag[0]}\0${flag[1]}`;
+}
+
+function sortedFlags(flags: Iterable<Flag>): Flag[] {
+  const unique = new Map<string, Flag>();
+  for (const flag of flags) {
+    unique.set(flagKey(flag), flag);
+  }
+  return [...unique.values()].sort((a, b) => compareStrings(a[0], b[0]) || compareStrings(a[1], b[1]));
+}
+
+function addEdge(edges: Map<string, Set<string>>, from: string, to: string): void {
+  if (from === to) {
+    return;
+  }
+  const out = edges.get(from) ?? new Set<string>();
+  out.add(to);
+  edges.set(from, out);
+}
+
+function setHash(hashes: Map<string, string | null>, key: string, hash: string | null): void {
+  if (hashes.has(key) && hashes.get(key) !== hash) {
+    throw new EvidenceError(`two observed resolutions hash node ${JSON.stringify(key)} differently`);
+  }
+  hashes.set(key, hash);
+}
+
+/** A reported path made repository-relative: `null` when it lies outside the repository. */
+function relativeOf(root: string, location: string): string | null {
+  const rel = toRepoPath(root, location);
+  return rel === null ? null : rel === '' ? '.' : rel;
+}
+
+function storedConfig(root: string, project: ProjectEvidence): ReportedConfig {
+  const reported = project.reported;
+  let outside = reported.outside;
+  const path = (location: string): string | null => {
+    if (!isAbsolutePathForRoot(root, location)) {
+      return location;
+    }
+    const rel = relativeOf(root, location);
+    if (rel === null) {
+      outside++;
+    }
+    return rel;
+  };
+  const list = (items: readonly string[]): string[] =>
+    items.map(path).filter((item): item is string => item !== null);
+  const alias = (item: ReportedAlias): ReportedAlias => {
+    if (!isAbsolutePathForRoot(root, item.replacement)) {
+      return item;
+    }
+    const rel = relativeOf(root, item.replacement);
+    if (rel === null) {
+      outside++;
+      return item;
+    }
+    return { ...item, replacement: rel === '.' ? '.' : `./${rel}` };
+  };
+  const configFile = reported.configFile === null ? null : path(reported.configFile);
+  const configImports = list(reported.configImports);
+  const setupFiles = list(reported.setupFiles);
+  const globalSetup = list(reported.globalSetup);
+  const environment = path(reported.environment) ?? '';
+  const runner = reported.runner === null ? null : path(reported.runner);
+  const aliases = reported.alias.map(alias);
+  return { ...reported, configFile, configImports, setupFiles, globalSetup, environment, runner, alias: aliases, outside };
+}
+
+function projectConfig(root: string, rootOptions: RunEvidence['rootOptions'], project: ProjectEvidence): ProjectConfig {
+  const reported = project.reported;
+  const locations: string[] = [];
+  const packages: string[] = [];
+  const named = (value: string): void => {
+    if (isAbsolutePathForRoot(root, value)) {
+      locations.push(value);
+    } else if (value !== 'node' && value !== '') {
+      packages.push(value);
+    }
+  };
+  for (const value of [reported.configFile, ...reported.configImports, ...reported.setupFiles, ...reported.globalSetup]) {
+    if (value !== null) {
+      // A location that is no absolute path breaks the contract; the mapping flags it.
+      locations.push(value);
+    }
+  }
+  named(reported.environment);
+  if (reported.runner !== null) {
+    named(reported.runner);
+  }
+  return {
+    stored: storedConfig(root, project),
+    digest: runnerConfigDigest(rootOptions, project.options),
+    locations,
+    packages: [...new Set(packages)].sort(compareStrings),
+  };
+}
+
+function unique<T>(items: readonly T[]): T[] {
+  return [...new Set(items)];
+}
+
+/**
+ * Build the records file of a run (DECISIONS 64). Throws `EvidenceError` when the evidence breaks the
+ * recorder's contract; the caller then writes no records.
+ */
+export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly file: RecordsFile; readonly report: RunReport } {
+  // The evidence's own root and bookkeeping decide how its paths map.
+  const mapCtx: ObserveContext = { ...ctx, root: run.root, bookkeeping: unique([...ctx.bookkeeping, ...run.bookkeeping]) };
+  const { map, causeKinds } = ctx.analysis;
+  const closureCtx: ClosureContext = { map, index: ctx.index, lockfile: ctx.lockfile };
+
+  // 1. Scopes.
+  const { held, unrecorded } = scopeEvidence(run);
+
+  // 2. Resolutions: one pass over the run's pairs and every window's.
+  const pairs = new PairResolver({ index: ctx.index, vfs: ctx.vfs, aliases: ctx.aliases });
+  const judged: Judged = judgeResolutions(
+    [...run.resolutions, ...run.windows.flatMap((window) => window.resolutions)],
+    pairs,
+    mapCtx,
+  );
+  const pairHashes = new Map<string, string | null>();
+  const pairEdges = new Map<string, Set<string>>();
+  for (const resolved of judged.agree.values()) {
+    for (const res of resolved) {
+      addPair(res, pairHashes, pairEdges);
+    }
+  }
+
+  // 3. The transformed set, and the module edges from each transformed file to what it depends on.
+  const external = new Set<string>();
+  const transformed = new Set<string>();
+  const moduleEdges = new Map<string, Set<string>>();
+  const moduleFlags = new Map<string, Flag[]>();
+  for (const module of run.transformed) {
+    const own = mapLocation(module.file, 'run', mapCtx);
+    if (own.kind !== 'nodes') {
+      continue;
+    }
+    const fromKeys = own.nodes.filter((node) => node.startsWith('f:'));
+    for (const key of fromKeys) {
+      transformed.add(key.slice(2));
+    }
+    const deps = observe([], module.deps, mapCtx);
+    for (const item of deps.external) {
+      external.add(item);
+    }
+    for (const from of fromKeys) {
+      for (const node of deps.nodes) {
+        addEdge(moduleEdges, from, node);
+      }
+      if (deps.flags.length > 0) {
+        moduleFlags.set(from, sortedFlags([...(moduleFlags.get(from) ?? []), ...deps.flags]));
+      }
+    }
+  }
+
+  // 4. Each project's stored configuration and digest, and what the configuration names.
+  const configs = new Map<string, ProjectConfig>();
+  for (const project of run.projects) {
+    configs.set(project.name, projectConfig(run.root, run.rootOptions, project));
+  }
+  const configNodes = new Map<string, ConfigNodes>();
+  const configNodesOf = (name: string): ConfigNodes => {
+    const cached = configNodes.get(name);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const config = configs.get(name)!;
+    const nodes = new Set<string>();
+    const edges = new Map<string, Set<string>>();
+    const hashes = new Map<string, string | null>();
+    const flags: Flag[] = [];
+    const seen = observe([], config.locations, mapCtx);
+    for (const node of seen.nodes) {
+      nodes.add(node);
+    }
+    flags.push(...seen.flags);
+    for (const item of seen.external) {
+      external.add(item);
+    }
+    for (const pkg of config.packages) {
+      if (ctx.lockfile.kind !== 'parsed') {
+        flags.push(['untracked-read', pkg]);
+        continue;
+      }
+      const res = pairs.resolve(ROOT_IMPORTER, pkg, 'static');
+      const owners = Object.keys(res.edges[`f:${ROOT_IMPORTER}`] ?? {}).filter((key) => key.startsWith('p:'));
+      if (res.causes.length > 0 || owners.length === 0) {
+        flags.push(['untracked-read', pkg]);
+      }
+      for (const owner of owners) {
+        nodes.add(owner);
+      }
+      for (const [key, hash] of Object.entries(res.nodes)) {
+        setHash(hashes, key, hash);
+      }
+      for (const [from, out] of Object.entries(res.edges)) {
+        if (from !== `f:${ROOT_IMPORTER}`) {
+          for (const to of Object.keys(out)) {
+            addEdge(edges, from, to);
+          }
+        }
+      }
+    }
+    const result = { nodes, edges, hashes, flags: sortedFlags(flags) };
+    configNodes.set(name, result);
+    return result;
+  };
+
+  // 5. One record for each held test.
+  const records: TestRecord[] = [];
+  const reportTests: { test: string; project: string; closure: number; dynamicOnly: number; flags: readonly Flag[] }[] = [];
+  const storedConfigs: Record<string, ReportedConfig> = {};
+  const unattributedFlags: Flag[] = judged.unattributed.map((pair) => ['resolution-mismatch', `${pair.importer} ${pair.specifier}`]);
+
+  for (const item of held) {
+    const record = buildRecord(item);
+    records.push(record.record);
+    reportTests.push({
+      test: item.test,
+      project: item.project,
+      closure: record.record.closure.length,
+      dynamicOnly: record.record.sources.dynamic,
+      flags: record.record.flags,
+    });
+    for (const entry of record.external) {
+      external.add(entry);
+    }
+  }
+
+  function buildRecord(item: Held): { record: TestRecord; external: readonly string[] } {
+    const project = configs.get(item.project)!;
+    const stored = storedConfigs[project.digest];
+    if (stored !== undefined && canonicalJson(stored) !== canonicalJson(project.stored)) {
+      throw new EvidenceError(`two projects share runner-config digest ${project.digest} with different configurations`);
+    }
+    storedConfigs[project.digest] = project.stored;
+
+    const windows = item.windows;
+    const heldSet = new Set<Window>(windows);
+    const windowFiles = windows.flatMap((window) => window.files);
+    const windowScripts = windows.flatMap((window) => window.scripts);
+    const otherWrites = run.windows
+      .filter((window) => !heldSet.has(window))
+      .flatMap((window) => window.files.filter((event) => event.op === 'write' || event.op === 'remove'));
+
+    const observed: Observed = observe([...run.files, ...windowFiles], windowScripts, mapCtx, otherWrites);
+    // What the windows themselves read through fs: not the main process's reads, which include the
+    // source of every module being transformed (design §4.4). The main process's writes still make
+    // outputs, so a window's read of one does not explain a load.
+    const windowOnly = observe(
+      [...run.files.filter((event) => event.op === 'write' || event.op === 'remove'), ...windowFiles],
+      [],
+      mapCtx,
+      otherWrites,
+    );
+
+    const projectNames = unique([item.project, ...windows.map((window) => window.project)]).sort(compareStrings);
+    const nodes = new Set<string>(observed.nodes);
+    const flags: Flag[] = [...observed.flags];
+    const dynamicEdges = new Map<string, Set<string>>();
+    const dynamicHashes = new Map<string, string | null>(pairHashes);
+    const testKey = `f:${item.test}`;
+    const explained = new Set<string>([item.test]);
+    for (const window of windows) {
+      for (const file of window.testFiles) {
+        const rel = toRepoPath(run.root, file);
+        if (rel !== null) {
+          explained.add(rel);
+        }
+      }
+    }
+    for (const name of projectNames) {
+      const cfg = configNodesOf(name);
+      for (const node of cfg.nodes) {
+        nodes.add(node);
+      }
+      flags.push(...cfg.flags);
+      for (const [key, hash] of cfg.hashes) {
+        setHash(dynamicHashes, key, hash);
+      }
+      for (const [from, out] of cfg.edges) {
+        for (const to of out) {
+          addEdge(dynamicEdges, from, to);
+        }
+      }
+      for (const location of configs.get(name)!.locations) {
+        const rel = toRepoPath(run.root, location);
+        if (rel !== null) {
+          explained.add(rel);
+        }
+      }
+    }
+    for (const node of nodes) {
+      addEdge(dynamicEdges, testKey, node);
+    }
+    for (const [from, out] of moduleEdges) {
+      for (const to of out) {
+        addEdge(dynamicEdges, from, to);
+      }
+    }
+    for (const [from, out] of pairEdges) {
+      for (const to of out) {
+        addEdge(dynamicEdges, from, to);
+      }
+    }
+
+    // The run's start-up and its children.
+    if (!run.preload) {
+      flags.push(['preload-missing', '']);
+    }
+    for (const child of [...run.children, ...windows.flatMap((window) => window.children)]) {
+      if (!child.allowed) {
+        flags.push(['subprocess', child.command]);
+      }
+    }
+
+    // A pair that differs flags every record that ran its importer; one with no placeable importer
+    // flags them all (coarse: it cannot be tied to a scope).
+    flags.push(...unattributedFlags);
+    for (const [importer, differing] of judged.differ) {
+      if (observed.ran.has(importer)) {
+        for (const pair of differing) {
+          flags.push(['resolution-mismatch', `${importer} ${pair.specifier}`]);
+        }
+      }
+    }
+
+    // Unexplained loads, with an explanation per record (design §4.4).
+    for (const path of windowOnly.fsRead) {
+      explained.add(path);
+    }
+    for (const resolution of [...run.resolutions, ...run.windows.flatMap((window) => window.resolutions)]) {
+      if (resolution.target === null) {
+        continue;
+      }
+      const importer = toRepoPath(run.root, resolution.importer);
+      if (importer === null || !observed.ran.has(importer)) {
+        continue;
+      }
+      const target = mapLocation(resolution.target, 'run', mapCtx);
+      if (target.kind === 'nodes') {
+        for (const node of target.nodes) {
+          if (node.startsWith('f:')) {
+            explained.add(node.slice(2));
+          }
+        }
+      }
+    }
+    for (const path of unexplainedLoads(observed.ran, explained)) {
+      flags.push(['unexplained-load', path]);
+    }
+
+    let reach: ReturnType<typeof closureOf>;
+    try {
+      const dynamic: DynamicGraph = { nodes: dynamicHashes, edges: dynamicEdges };
+      reach = closureOf(item.test, dynamic, closureCtx);
+    } catch (error) {
+      throw new EvidenceError(error instanceof Error ? error.message : String(error));
+    }
+    const keys = new Set(reach.closure.map(([key]) => key));
+    for (const [from, moduleFlag] of moduleFlags) {
+      if (keys.has(from)) {
+        flags.push(...moduleFlag);
+      }
+    }
+
+    const discharged = clearedCauses(keys, {
+      uncertain: map.uncertain,
+      causeKinds,
+      ran: observed.ran,
+      transformed,
+      judged,
+      enabled: run.clearing,
+    });
+
+    const first = windows[0]!;
+    const baseline = canonicalJson(first.environment);
+    for (const window of windows) {
+      if (canonicalJson(window.environment) !== baseline) {
+        throw new EvidenceError(
+          `windows of ${JSON.stringify(item.test)} in project ${JSON.stringify(item.project)} disagree on the environment`,
+        );
+      }
+    }
+    const environment = {
+      ...first.environment,
+      runner: envHash(run.runner),
+      'runner-config': project.digest,
+    };
+
+    const record: TestRecord = {
+      test: item.test,
+      project: item.project,
+      snapshot: ctx.snapshot,
+      config: ctx.config,
+      engine: ENGINE,
+      recorder: RECORDER,
+      time: run.startedAt,
+      environment,
+      closure: reach.closure,
+      digest: closureDigest(reach.closure),
+      discharged,
+      flags: sortedFlags(flags),
+      sources: reach.sources,
+      envRead: unique(windows.flatMap((window) => window.envRead)).sort(compareStrings),
+    };
+    return { record, external: [...observed.external] };
+  }
+
+  records.sort(compareRecordsCanonical);
+  reportTests.sort((a, b) => compareStrings(a.test, b.test) || compareStrings(a.project, b.project));
+  const sortedConfigs: Record<string, ReportedConfig> = {};
+  for (const key of Object.keys(storedConfigs).sort(compareStrings)) {
+    sortedConfigs[key] = storedConfigs[key]!;
+  }
+
+  return {
+    file: { format: RECORDS_FORMAT, configs: sortedConfigs, records, unrecorded },
+    report: { tests: reportTests, unrecorded, external: [...external].sort(compareStrings) },
+  };
+}
+
+function addPair(res: PairResolution, hashes: Map<string, string | null>, edges: Map<string, Set<string>>): void {
+  for (const [key, hash] of Object.entries(res.nodes)) {
+    setHash(hashes, key, hash);
+  }
+  for (const [from, out] of Object.entries(res.edges)) {
+    for (const to of Object.keys(out)) {
+      addEdge(edges, from, to);
+    }
+  }
+}
