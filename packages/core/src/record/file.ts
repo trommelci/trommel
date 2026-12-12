@@ -448,5 +448,9 @@ export function parseRecords(text: string): RecordsFile {
     }
     unrecorded.push(entry);
   }
-  return { format, configs, records, unrecorded };
+  const result: RecordsFile = { format, configs, records, unrecorded };
+  if (encodeRecords(result) !== text) {
+    fail('records file is not canonical');
+  }
+  return result;
 }
