@@ -211,4 +211,83 @@ describe('PairResolver', () => {
     }
     expect(pair.causes.some((c) => c.includes('through the alias'))).toBe(true);
   });
+
+  it('follows a lockfile link as the map does', () => {
+    const repo = fakeRepo({
+      'package.json': '{"name":"root","private":true}\n',
+      'package-lock.json': JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          '': { name: 'root' },
+          'node_modules/vendor-lib': { resolved: 'vendor/lib', link: true },
+          'vendor/lib': { name: 'vendor-lib', version: '1.0.0' },
+        },
+      }),
+      'vendor/lib/package.json': '{"name":"vendor-lib","main":"index.js"}\n',
+      'vendor/lib/index.js': 'export const v = 1;\n',
+      'src/a.ts': "import 'vendor-lib';\n",
+    });
+    const map = buildStaticMap({ objectFormat: 'sha1', index: repo.index, vfs: repo.vfs, sources: repo.sources, tests: [] });
+    const pair = new PairResolver(repo).resolve('src/a.ts', 'vendor-lib', 'static');
+
+    expect(pair.targets).toEqual(['vendor/lib/index.js']);
+    expect(pair.packages).toEqual(['vendor-lib']);
+    expect(pair.causes).toEqual([]);
+
+    for (const [key, hash] of Object.entries(pair.nodes)) {
+      expect(key in map.nodes).toBe(true);
+      expect(hash).toBe(map.nodes[key]);
+    }
+    expect(pair.nodes['f:vendor/lib/index.js']).toBe(map.nodes['f:vendor/lib/index.js']);
+    expect(pair.nodes['p:npm:node_modules/vendor-lib']).toBe(map.nodes['p:npm:node_modules/vendor-lib']);
+
+    const pairEdges = pair.edges['f:src/a.ts'] ?? {};
+    const mapEdges = map.edges['f:src/a.ts'] ?? {};
+    expect(pairEdges).toEqual(mapEdges);
+    for (const [from, out] of Object.entries(pair.edges)) {
+      for (const [to, prov] of Object.entries(out)) {
+        expect(map.edges[from]?.[to]).toBe(prov);
+      }
+    }
+  });
+
+  it('resolves a workspace package under require as the map does', () => {
+    const repo = fakeRepo({
+      'package.json': '{"name":"root","private":true,"workspaces":["packages/*"]}\n',
+      'package-lock.json': JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          '': { name: 'root', workspaces: ['packages/*'] },
+          'packages/lib': { name: 'lib', version: '1.0.0' },
+          'node_modules/lib': { resolved: 'packages/lib', link: true },
+        },
+      }),
+      'packages/lib/package.json': JSON.stringify({
+        name: 'lib',
+        exports: { '.': { import: './esm.mjs', require: './cjs.cjs' } },
+      }),
+      'packages/lib/esm.mjs': 'export const m = 1;\n',
+      'packages/lib/cjs.cjs': 'module.exports = { m: 1 };\n',
+      'src/a.ts': "const lib = require('lib');\n",
+    });
+    const map = buildStaticMap({ objectFormat: 'sha1', index: repo.index, vfs: repo.vfs, sources: repo.sources, tests: [] });
+    const pair = new PairResolver(repo).resolve('src/a.ts', 'lib', 'require');
+
+    expect(pair.targets).toEqual(['packages/lib/cjs.cjs', 'packages/lib/esm.mjs']);
+    expect(pair.packages).toEqual(['lib']);
+    expect(pair.causes).toEqual([]);
+
+    const pairEdges = pair.edges['f:src/a.ts'] ?? {};
+    const mapEdges = map.edges['f:src/a.ts'] ?? {};
+    expect(pairEdges).toEqual(mapEdges);
+    for (const [from, out] of Object.entries(pair.edges)) {
+      for (const [to, prov] of Object.entries(out)) {
+        expect(map.edges[from]?.[to]).toBe(prov);
+      }
+    }
+    for (const [key, hash] of Object.entries(pair.nodes)) {
+      expect(key in map.nodes).toBe(true);
+      expect(hash).toBe(map.nodes[key]);
+    }
+  });
 });
