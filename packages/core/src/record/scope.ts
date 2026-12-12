@@ -68,6 +68,7 @@ export function scopeEvidence(run: RunEvidence): Scoped {
   const namedNonIsolated = new Set<string>();
   const isolatedByTest = new Map<string, Window[]>();
   const seenWorkers = new Map<string, { readonly project: string; readonly isolated: boolean }>();
+  const workerWindows = new Map<string, Window[]>();
 
   for (const window of run.windows) {
     const project = projects.get(window.project);
@@ -81,6 +82,9 @@ export function scopeEvidence(run: RunEvidence): Scoped {
         `isolated project ${JSON.stringify(isolatedProject)} received multiple windows from worker ${JSON.stringify(window.worker)}`,
       );
     }
+    const sent = workerWindows.get(window.worker) ?? [];
+    sent.push(window);
+    workerWindows.set(window.worker, sent);
     seenWorkers.set(window.worker, { project: project.name, isolated: prev?.isolated === true || project.isolated });
     const testPaths = window.testFiles.map((file) => repoTestPath(run.root, file));
     if (project.isolated) {
@@ -98,6 +102,19 @@ export function scopeEvidence(run: RunEvidence): Scoped {
         namedNonIsolated.add(`${project.name}\0${testPath}`);
       }
     }
+  }
+
+  // A worker's module state carries over between the projects it serves, so a project that is not isolated
+  // also gets every window sent by a worker that sent one of its windows (DECISIONS 64 item 3).
+  for (const [name, list] of projectWindows) {
+    const workers = new Set(list.map((window) => window.worker));
+    const all = new Set<Window>(list);
+    for (const worker of workers) {
+      for (const window of workerWindows.get(worker) ?? []) {
+        all.add(window);
+      }
+    }
+    projectWindows.set(name, [...all]);
   }
 
   const seenOutcomes = new Map<string, Outcome['state']>();
