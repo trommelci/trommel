@@ -108,6 +108,25 @@ describe('judgeResolutions', () => {
     expect(judged.targets).toEqual(new Set(['src/b.ts']));
   });
 
+  it("clears nothing when a pair's importer cannot be mapped", () => {
+    const { ctx, pairs } = makeEnv();
+    const pair: ObservedResolution = { importer: 'src/dyn.ts', specifier: './b', target: '/repo/src/b.ts', via: 'vite' };
+    const judged = judgeResolutions([pair], pairs, ctx);
+    expect(judged.unattributed).toEqual([pair]);
+    const input: ClearingInput = {
+      uncertain: { 'u:src/dyn.ts': ['c1'] },
+      causeKinds: { 'u:src/dyn.ts': ['non-literal'] },
+      ran: new Set(['src/dyn.ts']),
+      transformed: new Set(['src/dyn.ts']),
+      judged,
+      enabled: true,
+    };
+    expect(clearedCauses(['u:src/dyn.ts'], input)).toEqual([]);
+    expect(clearedCauses(['u:src/dyn.ts'], { ...input, judged: { ...judged, unattributed: [] } })).toEqual([
+      ['u:src/dyn.ts', 'c1'],
+    ]);
+  });
+
   it('differs on a virtual target', () => {
     const { ctx, pairs } = makeEnv();
     const pair: ObservedResolution = {
@@ -204,6 +223,7 @@ describe('clearedCauses and isCleared', () => {
     agree: new Map(),
     differ: new Map(),
     targets: new Set(),
+    unattributed: [],
   };
 
   function runClearing(opts: {
