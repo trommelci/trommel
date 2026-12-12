@@ -1,0 +1,373 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import { envHash } from '../../src/environment.ts';
+import { ENGINE, fileHash } from '../../src/graph/static.ts';
+import { buildRecords } from '../../src/record/build.ts';
+import type { Window } from '../../src/record/evidence.ts';
+import { closureDigest, encodeRecords } from '../../src/record/file.ts';
+import { EvidenceError } from '../../src/record/scope.ts';
+import { RECORDER, type TestRecord } from '../../src/record/types.ts';
+import {
+  HASHED_ENV,
+  makeBuildContext,
+  projectEvidence,
+  read,
+  REPO_FILES,
+  reportedConfig,
+  runEvidence,
+  toWindows,
+  windowFor,
+} from './run.ts';
+
+function recordOf(records: readonly TestRecord[], test: string): TestRecord {
+  const found = records.find((record) => record.test === test);
+  if (found === undefined) {
+    throw new Error(`no record for ${test}`);
+  }
+  return found;
+}
+
+describe('buildRecords', () => {
+  it('records a passing test with its dynamic read', () => {
+    const ctx = makeBuildContext();
+    const { file } = buildRecords(runEvidence(), ctx);
+    expect(file.format).toBe('trommel-records-1');
+    expect(file.records.map((r) => r.test)).toEqual(['test/a.test.ts', 'test/b.test.ts']);
+    const record = recordOf(file.records, 'test/a.test.ts');
+    const keys = record.closure.map(([key]) => key);
+    expect(keys).toContain('f:fixtures/data.json');
+    expect(keys).toContain('f:src/x.ts');
+    expect(record.digest).toBe(closureDigest(record.closure));
+    expect(record.flags).toEqual([]);
+    expect(record.engine).toBe(ENGINE);
+    expect(record.recorder).toBe(RECORDER);
+    expect(record.recorder).toBe('trommel-vitest-1');
+    expect(record.sources.dynamic).toBeGreaterThanOrEqual(2);
+    expect(record.snapshot).toEqual(ctx.snapshot);
+    expect(record.time).toBe('2026-12-13T09:00:00Z');
+    expect(recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key)).not.toContain('f:src/x.ts');
+  });
+
+  it('clears the non-literal import that the run resolved', () => {
+    const ctx = makeBuildContext();
+    const cause = ctx.analysis.map.uncertain['u:src/dyn.ts']!;
+    expect(cause).toHaveLength(1);
+    const { file } = buildRecords(runEvidence(), ctx);
+    expect(recordOf(file.records, 'test/a.test.ts').discharged).toEqual([['u:src/dyn.ts', cause[0]]]);
+  });
+
+  it('keeps the cause when the run does not clear', () => {
+    const { file } = buildRecords(runEvidence({ clearing: false }), makeBuildContext());
+    expect(recordOf(file.records, 'test/a.test.ts').discharged).toEqual([]);
+  });
+
+  it("keeps S's hash for a file the run changed", () => {
+    const base = makeBuildContext();
+    const ctx = makeBuildContext({
+      worktreeOid: (path) => (path === 'fixtures/data.json' ? 'f'.repeat(40) : (base.index.entry(path)?.oid ?? null)),
+    });
+    const { file } = buildRecords(runEvidence(), ctx);
+    const record = recordOf(file.records, 'test/a.test.ts');
+    expect(record.closure).toContainEqual(['f:fixtures/data.json', fileHash(ctx.index, 'fixtures/data.json')]);
+    expect(record.flags).toEqual([['modified-read', 'fixtures/data.json']]);
+    expect(recordOf(file.records, 'test/b.test.ts').flags).toEqual([]);
+  });
+
+  it('flags every record when the preload is missing', () => {
+    const { file } = buildRecords(runEvidence({ preload: false }), makeBuildContext());
+    for (const record of file.records) {
+      expect(record.flags).toEqual([['preload-missing', '']]);
+    }
+  });
+
+  it('flags every record for a main-process child, and one record for a window’s child', () => {
+    const ctx = makeBuildContext();
+    const main = buildRecords(runEvidence({ children: [{ command: 'sass', allowed: false }] }), ctx).file;
+    for (const record of main.records) {
+      expect(record.flags).toEqual([['subprocess', 'sass']]);
+    }
+    const allowed = buildRecords(runEvidence({ children: [{ command: 'esbuild', allowed: true }] }), ctx).file;
+    for (const record of allowed.records) {
+      expect(record.flags).toEqual([]);
+    }
+    const base = runEvidence();
+    const windows = base.windows.map((w) =>
+      w.testFiles[0] === '/repo/test/b.test.ts' ? { ...w, children: [{ command: 'git', allowed: false }] } : w,
+    );
+    const windowChild = buildRecords({ ...base, windows }, ctx).file;
+    expect(recordOf(windowChild.records, 'test/b.test.ts').flags).toEqual([['subprocess', 'git']]);
+    expect(recordOf(windowChild.records, 'test/a.test.ts').flags).toEqual([]);
+  });
+
+  it('flags a resolution mismatch on the tests that ran the importer', () => {
+    const base = runEvidence();
+    const windows = base.windows.map((w) =>
+      w.testFiles[0] === '/repo/test/a.test.ts'
+        ? { ...w, resolutions: [{ importer: '/repo/src/dyn.ts', specifier: './x', target: '/repo/src/b.ts', via: 'vite' as const }] }
+        : w,
+    );
+    const { file } = buildRecords({ ...base, windows }, makeBuildContext());
+    const a = recordOf(file.records, 'test/a.test.ts');
+    expect(a.flags).toEqual([['resolution-mismatch', 'src/dyn.ts ./x']]);
+    expect(a.discharged).toEqual([]);
+    expect(recordOf(file.records, 'test/b.test.ts').flags).toEqual([]);
+  });
+
+  it('flags a pair whose importer cannot be placed on every record', () => {
+    const base = runEvidence();
+    const resolutions = [...base.resolutions, { importer: 'src/dyn.ts', specifier: './x', target: '/repo/src/x.ts', via: 'vite' as const }];
+    const { file } = buildRecords({ ...base, resolutions }, makeBuildContext());
+    for (const record of file.records) {
+      expect(record.flags).toEqual([['resolution-mismatch', 'src/dyn.ts ./x']]);
+      expect(record.discharged).toEqual([]);
+    }
+  });
+
+  it('flags an unexplained load', () => {
+    const base = runEvidence();
+    const windows = base.windows.map((w) =>
+      w.testFiles[0] === '/repo/test/b.test.ts' ? { ...w, scripts: [...w.scripts, '/repo/src/x.ts'] } : w,
+    );
+    const { file } = buildRecords({ ...base, windows }, makeBuildContext());
+    expect(recordOf(file.records, 'test/b.test.ts').flags).toEqual([['unexplained-load', 'src/x.ts']]);
+    expect(recordOf(file.records, 'test/a.test.ts').flags).toEqual([]);
+  });
+
+  it('does not count the main process’s reads as a window’s fs reads', () => {
+    const base = runEvidence();
+    const windows = base.windows.map((w) =>
+      w.testFiles[0] === '/repo/test/b.test.ts' ? { ...w, scripts: [...w.scripts, '/repo/src/x.ts'] } : w,
+    );
+    const { file } = buildRecords(
+      { ...base, windows, files: [read('/repo/src/x.ts', 1)] },
+      makeBuildContext(),
+    );
+    expect(recordOf(file.records, 'test/b.test.ts').flags).toEqual([['unexplained-load', 'src/x.ts']]);
+  });
+
+  it('explains a load by a file the window read through fs', () => {
+    const base = runEvidence();
+    const windows = base.windows.map((w) =>
+      w.testFiles[0] === '/repo/test/b.test.ts'
+        ? { ...w, scripts: [...w.scripts, '/repo/src/x.ts'], files: [read('/repo/src/x.ts', 5)] }
+        : w,
+    );
+    const { file } = buildRecords({ ...base, windows }, makeBuildContext());
+    expect(recordOf(file.records, 'test/b.test.ts').flags).toEqual([]);
+  });
+
+  it('lists the failing test as unrecorded and writes no record for it', () => {
+    const base = runEvidence();
+    const outcomes = base.outcomes.map((o) => (o.test === '/repo/test/b.test.ts' ? { ...o, state: 'fail' as const } : o));
+    const { file, report } = buildRecords({ ...base, outcomes }, makeBuildContext());
+    expect(file.records.map((r) => r.test)).toEqual(['test/a.test.ts']);
+    expect(file.unrecorded).toEqual([{ test: 'test/b.test.ts', project: '', reason: 'failed' }]);
+    expect(report.unrecorded).toEqual(file.unrecorded);
+  });
+
+  it("stores each project's reported config under its runner-config digest", () => {
+    const base = runEvidence({
+      projects: [
+        projectEvidence({
+          reported: reportedConfig({
+            configImports: ['/repo/src/b.ts', '/elsewhere/shared.ts'],
+            setupFiles: ['/repo/src/x.ts'],
+            alias: [{ find: '@', replacement: '/repo/src' }],
+            outside: 1,
+          }),
+        }),
+      ],
+    });
+    const { file } = buildRecords(base, makeBuildContext());
+    const digests = Object.keys(file.configs);
+    expect(digests).toHaveLength(1);
+    const stored = file.configs[digests[0]!]!;
+    expect(stored.configFile).toBe('vitest.config.ts');
+    expect(stored.configImports).toEqual(['src/b.ts']);
+    expect(stored.setupFiles).toEqual(['src/x.ts']);
+    expect(stored.alias).toEqual([{ find: '@', replacement: './src' }]);
+    expect(stored.outside).toBe(2);
+    for (const record of file.records) {
+      expect(record.environment['runner-config']).toBe(digests[0]);
+    }
+  });
+
+  it('makes the config’s files part of every record’s closure', () => {
+    const base = runEvidence({
+      projects: [projectEvidence({ reported: reportedConfig({ setupFiles: ['/repo/src/x.ts'] }) })],
+    });
+    const { file } = buildRecords(base, makeBuildContext());
+    for (const record of file.records) {
+      const keys = record.closure.map(([key]) => key);
+      expect(keys).toContain('f:vitest.config.ts');
+      expect(keys).toContain('f:src/x.ts');
+    }
+  });
+
+  it('flags a package the config names when there is no parsed lockfile', () => {
+    const base = runEvidence({
+      projects: [projectEvidence({ reported: reportedConfig({ environment: 'jsdom' }) })],
+    });
+    const { file } = buildRecords(base, makeBuildContext());
+    for (const record of file.records) {
+      expect(record.flags).toEqual([['untracked-read', 'jsdom']]);
+    }
+  });
+
+  it('follows a package the config names through the lockfile', () => {
+    const lock = JSON.stringify({
+      name: 'repo',
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'repo', devDependencies: { jsdom: '^1.0.0' } },
+        'node_modules/jsdom': { version: '1.0.0', integrity: 'sha512-jsdom' },
+      },
+    });
+    const ctx = makeBuildContext({
+      files: { ...REPO_FILES, 'package-lock.json': lock, 'package.json': '{"name":"repo"}\n' },
+    });
+    const base = runEvidence({
+      projects: [projectEvidence({ reported: reportedConfig({ environment: 'jsdom' }) })],
+    });
+    const { file } = buildRecords(base, ctx);
+    for (const record of file.records) {
+      expect(record.flags).toEqual([]);
+      expect(record.closure.map(([key]) => key)).toContain('p:npm:node_modules/jsdom');
+    }
+  });
+
+  it('adds the module edges of a transformed file to the closure of a test that reaches it', () => {
+    const base = runEvidence({
+      transformed: [{ file: '/repo/src/b.ts', deps: ['/repo/fixtures/data.json'] }],
+    });
+    const { file } = buildRecords(base, makeBuildContext());
+    for (const record of file.records) {
+      expect(record.closure.map(([key]) => key)).toContain('f:fixtures/data.json');
+    }
+  });
+
+  it('flags a transformed file whose dependency maps to no node, on tests that reach it', () => {
+    const base = runEvidence({
+      transformed: [{ file: '/repo/src/dyn.ts', deps: ['/repo/node_modules/ghost/index.js'] }],
+    });
+    const { file } = buildRecords(base, makeBuildContext());
+    expect(recordOf(file.records, 'test/a.test.ts').flags).toEqual([['unmapped-script', 'node_modules/ghost/index.js']]);
+    expect(recordOf(file.records, 'test/b.test.ts').flags).toEqual([]);
+  });
+
+  it('hashes the environment and adds runner and runner-config', () => {
+    const { file } = buildRecords(runEvidence(), makeBuildContext());
+    for (const record of file.records) {
+      expect(Object.keys(record.environment).sort()).toEqual(
+        [...Object.keys(HASHED_ENV), 'runner', 'runner-config'].sort(),
+      );
+      expect(Object.keys(record.environment).filter((k) => k.startsWith('env/')).length).toBeGreaterThan(0);
+      expect(record.environment['runner']).toBe(envHash('vitest 3.0.6'));
+      for (const [key, value] of Object.entries(HASHED_ENV)) {
+        expect(record.environment[key]).toBe(value);
+      }
+    }
+  });
+
+  it('throws when the windows of a record disagree on the environment', () => {
+    const base = runEvidence({
+      projects: [projectEvidence({ isolated: false })],
+    });
+    const windows = base.windows.map((w, i) =>
+      i === 0 ? w : { ...w, environment: { ...w.environment, runtime: envHash('node 99.0.0') } },
+    );
+    expect(() => buildRecords({ ...base, windows }, makeBuildContext())).toThrow(EvidenceError);
+  });
+
+  it('collects the sorted, unique environment names the windows read', () => {
+    const base = runEvidence();
+    const windows = base.windows.map((w) =>
+      w.testFiles[0] === '/repo/test/a.test.ts' ? { ...w, envRead: ['TZ', 'CI', 'TZ'] } : w,
+    );
+    const { file } = buildRecords({ ...base, windows }, makeBuildContext());
+    expect(recordOf(file.records, 'test/a.test.ts').envRead).toEqual(['CI', 'TZ']);
+  });
+
+  it('reports each test, what is unrecorded, and what lies outside', () => {
+    const base = runEvidence({
+      files: [read('/elsewhere/etc.conf', 2, { real: '/elsewhere/etc.conf' })],
+    });
+    const { report } = buildRecords(base, makeBuildContext());
+    expect(report.tests.map((t) => t.test)).toEqual(['test/a.test.ts', 'test/b.test.ts']);
+    const a = report.tests[0]!;
+    expect(a.project).toBe('');
+    expect(a.dynamicOnly).toBeGreaterThanOrEqual(2);
+    expect(a.flags).toEqual([]);
+    expect(report.external).toEqual(['/elsewhere/etc.conf']);
+  });
+
+  it('gives each window of a project that is not isolated to every test file', () => {
+    const base = runEvidence({ projects: [projectEvidence({ isolated: false })] });
+    const { file } = buildRecords(base, makeBuildContext());
+    const keysB = recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key);
+    expect(keysB).toContain('f:src/x.ts');
+  });
+
+  it('gives the same bytes for shuffled evidence', () => {
+    const ctx = makeBuildContext();
+    const base = runEvidence();
+    const extra: Window[] = base.windows.map((w) => ({
+      ...w,
+      files: [...w.files, read('/repo/src/b.ts', 11), { ...read('/repo/src/a.ts', 12), op: 'stat' as const }],
+      envRead: ['TZ', 'LANG'],
+    }));
+    const evidence = {
+      ...base,
+      windows: extra,
+      files: [read('/repo/vitest.config.ts', 1), read('/repo/fixtures/data.json', 2)],
+    };
+    const baseline = encodeRecords(buildRecords(evidence, ctx).file);
+    const shuffled = <T>(items: readonly T[]) => fc.shuffledSubarray([...items], { minLength: items.length, maxLength: items.length });
+    fc.assert(
+      fc.property(
+        shuffled(evidence.windows),
+        shuffled(evidence.files),
+        shuffled(evidence.resolutions),
+        shuffled(evidence.transformed),
+        shuffled(evidence.outcomes),
+        shuffled(evidence.windows[0]!.scripts),
+        shuffled(evidence.windows[0]!.files),
+        shuffled(evidence.windows[0]!.resolutions),
+        (windows, files, resolutions, transformed, outcomes, scripts, windowFiles, windowResolutions) => {
+          const [first, ...rest] = windows;
+          const patch = (w: Window): Window =>
+            w.worker === evidence.windows[0]!.worker
+              ? { ...w, scripts: [...scripts], files: [...windowFiles], resolutions: [...windowResolutions] }
+              : w;
+          const run = {
+            ...evidence,
+            windows: [first!, ...rest].map(patch),
+            files,
+            resolutions,
+            transformed,
+            outcomes,
+          };
+          expect(encodeRecords(buildRecords(run, ctx).file)).toBe(baseline);
+        },
+      ),
+      { numRuns: 60 },
+    );
+  });
+
+  it('gives the same bytes for Windows evidence', () => {
+    const posix = runEvidence({ files: [read('/repo/vitest.config.ts', 1)] });
+    const expected = encodeRecords(buildRecords(posix, makeBuildContext()).file);
+    const windows = toWindows(posix);
+    expect(windows.root).toBe('C:\\repo');
+    const built = buildRecords(windows, makeBuildContext());
+    expect(encodeRecords(built.file)).toBe(expected);
+    expect(built.file.records.every((r) => r.flags.length === 0)).toBe(true);
+  });
+
+  it('refuses a window with no project', () => {
+    const base = runEvidence();
+    const windows: Window[] = [windowFor('test/a.test.ts', { project: 'ghost' })];
+    expect(() => buildRecords({ ...base, windows }, makeBuildContext())).toThrow(EvidenceError);
+  });
+});
