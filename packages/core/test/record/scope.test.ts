@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { envHash } from '../../src/environment.ts';
@@ -267,20 +268,36 @@ describe('scopeEvidence', () => {
   });
 
   it('does not depend on the order of windows or outcomes', () => {
-    const w1 = makeWindow({ project: 'shared', testFiles: ['/repo/test/a.test.ts'], pid: 10, threadId: 1 });
-    const w2 = makeWindow({ project: 'shared', testFiles: ['/repo/test/b.test.ts'], pid: 10, threadId: 2 });
-    const projects = [makeProject({ name: 'shared', isolated: false })];
+    const w1 = makeWindow({ project: 'shared', testFiles: ['/repo/test/a.test.ts', '/repo/test/b.test.ts'], worker: 'w1' });
+    const w2 = makeWindow({ project: 'shared', testFiles: ['/repo/test/b.test.ts'], worker: 'w2' });
+    const w3 = makeWindow({ project: 'unit', testFiles: ['/repo/test/u.test.ts'], worker: 'w3' });
+    const w4 = makeWindow({ project: 'unit', testFiles: ['/repo/test/v.test.ts'], worker: 'w4' });
+    const projects = [
+      makeProject({ name: 'shared', isolated: false }),
+      makeProject({ name: 'unit', isolated: true }),
+    ];
+    const windows = [w1, w2, w3, w4];
     const outcomes = [
       { project: 'shared', test: '/repo/test/a.test.ts', state: 'pass' as const },
       { project: 'shared', test: '/repo/test/b.test.ts', state: 'pass' as const },
       { project: 'shared', test: '/repo/test/c.test.ts', state: 'fail' as const },
       { project: 'shared', test: '/repo/test/d.test.ts', state: 'skip' as const },
+      { project: 'unit', test: '/repo/test/u.test.ts', state: 'pass' as const },
+      { project: 'unit', test: '/repo/test/v.test.ts', state: 'pass' as const },
     ];
+    const baseline = scopeEvidence(makeRun({ projects, windows, outcomes }));
 
-    const forward = scopeEvidence(makeRun({ projects, windows: [w1, w2], outcomes }));
-    const backward = scopeEvidence(
-      makeRun({ projects, windows: [w2, w1], outcomes: [...outcomes].reverse() }),
+    fc.assert(
+      fc.property(
+        fc.shuffledSubarray(windows, { minLength: windows.length, maxLength: windows.length }),
+        fc.shuffledSubarray(outcomes, { minLength: outcomes.length, maxLength: outcomes.length }),
+        (shuffledWindows, shuffledOutcomes) => {
+          expect(scopeEvidence(makeRun({ projects, windows: shuffledWindows, outcomes: shuffledOutcomes }))).toEqual(
+            baseline,
+          );
+        },
+      ),
+      { numRuns: 100 },
     );
-    expect(backward).toEqual(forward);
   });
 });

@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { readLockfile } from '../../src/graph/static.ts';
@@ -383,6 +384,40 @@ describe('observe', () => {
     expect(noLockMiss.flags).toEqual([['untracked-read', 'node_modules/nobody/x.js']]);
   });
 
+  it('maps a read whose realpath lies below a nested project as unmapped', () => {
+    const nestedRepo = fakeRepo({
+      'package-lock.json': NPM_LOCK,
+      'tools/x/package-lock.json': NPM_LOCK,
+      'link-nested.json': { mode: '120000', content: 'tools/x/node_modules/lodash/index.js' },
+    });
+    const ctx: ObserveContext = {
+      root: '/repo',
+      index: nestedRepo.index,
+      lockfile: readLockfile(nestedRepo.vfs),
+      nested: nestedProjects(nestedRepo.vfs.files(), []),
+      bookkeeping: [],
+      worktreeOid: (path) => nestedRepo.index.entry(path)?.oid ?? null,
+      ignored: () => false,
+    };
+    const hit = observe(
+      [readEvent('/repo/link-nested.json', { real: '/repo/tools/x/node_modules/lodash/index.js' })],
+      [],
+      ctx,
+    );
+    expect(hit.nodes).toEqual(new Set(['f:link-nested.json']));
+    expect(hit.flags).toEqual([['untracked-read', 'tools/x/node_modules/lodash/index.js']]);
+
+    const miss = observe(
+      [{ op: 'read', path: '/repo/link-miss.json', real: '/repo/tools/x/node_modules/lodash/index.js', found: null, t: 1 }],
+      [],
+      ctx,
+    );
+    expect(miss.nodes).toEqual(
+      new Set(['f:link-miss.json', 'f:tools/x/node_modules/lodash/index.js', 'f:tools/x/package-lock.json']),
+    );
+    expect(miss.flags).toEqual([]);
+  });
+
   it('a read outside the repository', () => {
     const ctx = makeObserveContext();
     const res = observe([readEvent('/etc/hosts')], [], ctx);
@@ -440,5 +475,42 @@ describe('observe', () => {
     expect(res.fsRead).toEqual(new Set(['src/a.json']));
     expect(res.ran).toEqual(new Set(['src/a.json']));
     expect(res.external).toEqual(['D:/hosts']);
+  });
+
+  it('does not depend on the order of events or scripts', () => {
+    const base = makeObserveContext();
+    const ctx = makeObserveContext({
+      worktreeOid: (path) => (path === 'src/b.json' ? 'e'.repeat(40) : base.index.entry(path)?.oid ?? null),
+    });
+    const events: FileEvent[] = [
+      readEvent('/repo/src/a.json', { t: 1 }),
+      readEvent('/repo/src/b.json', { t: 2 }),
+      readEvent('/repo/src/new.json', { t: 3 }),
+      { op: 'write', path: '/repo/out.json', real: '/repo/out.json', found: 'file', t: 1 },
+      readEvent('/repo/out.json', { t: 4 }),
+      { op: 'write', path: '/repo/shared.json', real: '/repo/shared.json', found: 'file', t: 1 },
+      readEvent('/repo/shared.json', { t: 5 }),
+      { op: 'stat', path: '/repo/fixtures', real: '/repo/fixtures', found: 'dir', t: 6 },
+      { op: 'list', path: '/repo/fixtures', real: '/repo/fixtures', found: 'dir', names: ['one.txt', 'two.txt'], t: 7 },
+      readEvent('/repo/link.json', { real: '/repo/src/a.json', t: 8 }),
+      readEvent('/repo/node_modules/lodash/package.json', { t: 9 }),
+      readEvent('/etc/hosts', { t: 10 }),
+    ];
+    const scripts = ['/repo/src/a.json', '/repo/gen/x.js', 'virtual:x', '/etc/script.js'];
+    const others: FileEvent[] = [
+      { op: 'write', path: '/repo/shared.json', real: '/repo/shared.json', found: 'file', t: 2 },
+    ];
+    const baseline = observe(events, scripts, ctx, others);
+
+    fc.assert(
+      fc.property(
+        fc.shuffledSubarray(events, { minLength: events.length, maxLength: events.length }),
+        fc.shuffledSubarray(scripts, { minLength: scripts.length, maxLength: scripts.length }),
+        (shuffledEvents, shuffledScripts) => {
+          expect(observe(shuffledEvents, shuffledScripts, ctx, others)).toEqual(baseline);
+        },
+      ),
+      { numRuns: 100 },
+    );
   });
 });
