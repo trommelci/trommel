@@ -715,6 +715,8 @@ git commit -s -F <scratch>/msg.txt   # feat(core): file events and scripts becom
     readonly differ: ReadonlyMap<string, readonly ObservedResolution[]>;
     /** Repository paths that observed resolutions loaded. */
     readonly targets: ReadonlySet<string>;
+    /** Pairs whose importer maps to `unmapped`; any of them blocks every clearing (DECISIONS 64 item 7). */
+    readonly unattributed: readonly ObservedResolution[];
   }
   export function judgeResolutions(resolutions: readonly ObservedResolution[], pairs: PairResolver, ctx: MappingContext): Judged;
   export interface ClearingInput {
@@ -736,7 +738,8 @@ git commit -s -F <scratch>/msg.txt   # feat(core): file events and scripts becom
 Fake repository: `src/a.ts`, `src/b.ts`, and a lockfile with `lodash`.
 - `agrees when the target is a static target`: a pair (`/repo/src/a.ts`, `./b`, target `/repo/src/b.ts`) puts `src/a.ts` in `agree`, and `targets` holds `src/b.ts`.
 - `agrees on a package by name`: target `/repo/node_modules/lodash/lodash.js` for specifier `lodash`.
-- `agrees when both are builtins, and when both fail`: `node:fs` with target `node:fs`; `./missing` with target `null`.
+- `agrees when both are builtins, and when both fail without a cause`: `node:fs` with target `node:fs`, and `data:text/javascript,1` with target `null`, agree; `./missing` with target `null` differs, because the static resolver raises a cause for it (DECISIONS 64 item 7).
+- `clears nothing when a pair's importer cannot be mapped`: a differing pair whose importer is `src/dyn.ts` (a relative path, which the contract rules out) leaves `Judged.unattributed` non-empty, and `clearedCauses` clears nothing in the run.
 - `differs when Vite found what the static resolver did not`: `@/b` with target `/repo/src/b.ts` and no alias puts it in `differ`.
 - `differs on a virtual target`: `virtual:x` with target `\0virtual:x`.
 - `differs when the map's own resolution is uncertain`: `left-pad`, which the lockfile lacks, with target `/repo/node_modules/left-pad/index.js` puts `src/a.ts` in `differ`, though the package name matches (DECISIONS 64 item 7).
@@ -821,6 +824,8 @@ git commit -s -F <scratch>/msg.txt   # feat(core): judge observed resolutions an
 - `follows static edges from a module found only at run time`: when a dynamic edge reaches `f:src/b.ts`, the map's edges from `src/b.ts` are followed too.
 - `counts sources`: in a three-node example, one node reached by a static edge, one only by a declared edge and one only by a dynamic edge give `{ static: 2, declared: 1, dynamic: 1 }`. The test file itself counts as static.
 - `refuses a node it cannot hash`: an edge to `r:unknown` that is in neither the map nor `dynamic.nodes` throws.
+- `refuses a dynamic hash that contradicts the map`: `dynamic.nodes` giving `f:src/b.ts` another hash than `map.nodes` throws.
+- `refuses a package node without a parsed lockfile`: a `p:` node reached with `lockfile.kind !== 'parsed'`, held by neither the map nor `dynamic.nodes`, throws.
 - `does not depend on insertion order`: two `DynamicGraph`s with the same edges inserted in opposite orders give equal results.
 
 - [ ] **Step 2: Run the tests to verify they fail**
@@ -838,11 +843,11 @@ It runs three breadth-first passes from `f:<test>`:
 `sources` comes from the differences between the passes.
 
 A node's hash comes from:
-- `dynamic.nodes`;
+- `dynamic.nodes`, which must equal `map.nodes` where both hold the node;
 - otherwise `map.nodes`;
-- otherwise by its prefix: `f:` from `fileHash`, `d:` from `listingHash`, and `p:` from `lockfile.hash(key) ?? null` (null without a parsed lockfile).
+- otherwise by its prefix: `f:` from `fileHash`, `d:` from `listingHash`, and `p:` from `lockfile.hash(key) ?? null`, only with a parsed lockfile.
 
-Anything else throws. Pairs are sorted by key.
+Anything else throws (DECISIONS 64 item 8). Pairs are sorted by key.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -931,7 +936,7 @@ The order:
 1. `scopeEvidence`.
 2. One `PairResolver`; `judgeResolutions` over the run's and every window's resolutions.
 3. The transformed set, and module edges from each transformed file to its mapped deps.
-4. For each project: its stored config and its digest. Run-scope nodes come from the files and packages the config names. An environment that is a package name resolves through the lockfile like a bare import from the root.
+4. For each project: its stored config and its digest. Run-scope nodes come from the files and packages the config names. An environment that is a package name resolves through the lockfile like a bare import from the root. Without a parsed lockfile, a package the config names gives no node and flags `untracked-read` with its name.
 5. For each held test:
    - `observe` over the record's events and scripts;
    - the flags;
@@ -943,7 +948,12 @@ The order:
    The test's windows must agree on their environment, or `EvidenceError` is thrown.
 6. The report.
 
-The explained set for `unexplainedLoads` is the test files, the config's files, `judged.targets` and `fsRead`.
+The explained set for `unexplainedLoads` is, per record (design §4.4):
+- the test files and the config's files;
+- the targets of the pairs whose importer is in the record's `ran`, not every target of the run;
+- the files the record's windows read through `fs`, not the main process's reads, which include every module's source being transformed.
+
+`observe` is given the run's `write` and `remove` events that the record does not hold, as `others`.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
