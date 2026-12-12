@@ -357,7 +357,7 @@ Expected: FAIL.
 - [ ] **Step 3: Implement**
 
 - Stripping the preload removes the tokens `--import <preload>` and `--import=<preload>`, then collapses the whitespace. An empty result is `null`.
-- `toRepoPath` turns a `file:` URL into a path with `fileURLToPath(url, { windows })`, where `windows` is decided by the root's form, not by the machine. It makes separators `/` and a drive letter upper case, and compares case-sensitively after that.
+- `toRepoPath` turns a `file:` URL into a path with `fileURLToPath(url, { windows })`, where `windows` is decided by the root's form, not by the machine. It makes separators `/` and a drive letter upper case. For a Windows root it first removes a `\\?\`, `\\.\` or `\\?\UNC\` prefix, and compares the root prefix (drive, directories, UNC server and share) without regard to case; the part below the root is returned as given (DECISIONS 64 item 6).
 - `normalizeConfigValue` recognises a path through `toRepoPath`.
 
 - [ ] **Step 4: Run the tests to verify they pass**
@@ -409,6 +409,8 @@ git commit -s -F <scratch>/msg.txt   # feat(core): record environment components
     /** Already hashed, by hashEnvironment. */
     readonly environment: Readonly<Record<string, string | null>>;
     readonly pid: number; readonly threadId: number;
+    /** The worker's id, unique in the run, which a reused process id cannot repeat (DECISIONS 64 item 3). */
+    readonly worker: string;
   }
   export interface ProjectEvidence {
     readonly name: string; readonly mode: 'node' | 'browser' | 'typecheck'; readonly isolated: boolean;
@@ -473,12 +475,12 @@ Expected: FAIL.
 1. `node:` ids and Node's internal ids;
 2. `data:`, `\0`, `virtual:` and `/@id/__x00__` ids;
 3. strip `/@fs/`, `/@id/` and any query;
-4. `toRepoPath`, where `null` gives `outside`;
+4. `toRepoPath`, where `null` gives `outside` only for an absolute path or `file:` URL, and `unmapped` for any other id (DECISIONS 64 item 6);
 5. bookkeeping prefixes;
 6. a `node_modules/` segment, through `packageNode`;
 7. otherwise `f:<path>`.
 
-`packageNode` returns null for a path below a nested project (`projectOf(repoPath, nested) !== null`; DECISIONS 64 item 6). Otherwise it takes the name after the last `node_modules/` segment (two segments when the first starts with `@`). A name that starts with `.` is no package. Then it builds the npm location key, or the pnpm or yarn name node, and returns it only if `lockfile.lockfile.hash(key) !== undefined`.
+`packageNode` returns null for a path below a nested project (`projectOf(repoPath, nested) !== null`; DECISIONS 64 item 6). Otherwise it takes the name after the last `node_modules/` segment (two segments when the first starts with `@`). A name that starts with `.` is no package. Then it builds the npm location key, or the pnpm or yarn name node, and returns it only if its hash is a string. For `use: 'run'`, a path through a workspace link (an npm entry whose hash starts with `link:`, or a name in the lockfile's links) maps to `f:<dir>/<rest>` when exactly one repository directory is linked, and is `unmapped` otherwise.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -588,7 +590,10 @@ git commit -s -F <scratch>/msg.txt   # feat(core): PairResolver resolves an obse
 - `gives every test of a project that is not isolated the union of that project's windows`, and no window of another project.
 - `gives a window that names two test files to both`.
 - `lists failed, skipped, browser and typecheck test files as unrecorded`: `state: 'fail'` gives `failed`, `'skip'` gives `skipped`, and a project with `mode: 'browser'` gives `browser` for each of its outcomes.
-- `refuses two windows from one worker in an isolated project`: two windows with `pid: 7, threadId: 1` throw an `EvidenceError` whose message contains the project and `7/1`.
+- `refuses two windows from one worker in an isolated project`: two windows with the same `worker` throw an `EvidenceError` whose message contains the project and the worker.
+- `refuses a worker that sent windows to two projects when either is isolated`, in both orders.
+- `accepts a reused process id with a new worker id`: two isolated windows with `pid: 4100, threadId: 0` and different `worker` ids.
+- `refuses a passing test that no window names in a project that is not isolated`.
 - `refuses a passing test with no window`, and `a test outside the repository`, each with an `EvidenceError`.
 - `does not depend on the order of windows or outcomes`: the same evidence reversed gives an equal result.
 
@@ -599,7 +604,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement `scopeEvidence`**
 
-Test files are compared as repository paths, after `toRepoPath`.
+Test files are compared as repository paths, after `toRepoPath`. Workers are keyed by `worker` across the whole run (DECISIONS 64 item 3).
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -641,9 +646,9 @@ git commit -s -F <scratch>/msg.txt   # feat(core): capture scopes of recorder ev
     /** Reads outside the repository or in bookkeeping, normalized, for the run report. */
     readonly external: readonly string[];
   }
-  export function observe(events: readonly FileEvent[], scripts: readonly string[], ctx: ObserveContext): Observed;
+  export function observe(events: readonly FileEvent[], scripts: readonly string[], ctx: ObserveContext, others?: readonly FileEvent[]): Observed;
   ```
-  `events` are every event the record holds: its windows' and the run's. Flags are sorted and unique.
+  `events` are every event the record holds: its windows' and the run's. `others` are the run's `write` and `remove` events that the record does not hold; a read whose latest earlier write or removal is among them is flagged, not an output (DECISIONS 64 item 6). Task 11 passes them. Flags are sorted and unique.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -677,7 +682,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement `observe`**
 
-The rules are DECISIONS 64 item 6. A `stat` of a path that S holds as a tree maps to `d:<path>`, and any other `stat` maps to `f:<path>`. For a symlink, both `path` and `real` are mapped, and bytes are compared at `real` only.
+The rules are DECISIONS 64 item 6. A `stat` of a path that S holds as a tree maps to `d:<path>`, and any other `stat` maps to `f:<path>`. For a symlink, both `path` and `real` are mapped, and bytes are compared at `real`. When `real` maps to another repository path than `path`, S's entry at `path` is checked too: a symlink there is compared by `worktreeOid(path)`, a file or tree there gives `modified-read`, and no entry gives `untracked-read`.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -1056,3 +1061,27 @@ Expected: all clean. Put the new test count in HANDOFF §1's health line.
 git add packages/cli/src/args.ts packages/cli/src/cli.ts packages/cli/test/args.test.ts packages/cli/test/cli.test.ts HANDOFF.md
 git commit -s -F <scratch>/msg.txt   # feat(cli): trommel record merge
 ```
+
+---
+
+## Carried to plan 2
+
+The reviews of this plan's units found these. They belong to the recorder or to later precision work, not to this plan's code:
+
+1. **The evidence contract** (DECISIONS 64 item 5) is the recorder's to keep:
+   - the realpathed root;
+   - `real` for misses;
+   - absolute, realpathed scripts;
+   - `t` before reads and after writes;
+   - a `read` logged with every write that keeps old contents;
+   - a worker id unique in the run;
+   - narrow bookkeeping;
+   - `worktreeOid` for symlinks;
+   - `ignored` for directories.
+
+   Plan 2's spike checks each against a real Vitest run.
+2. **`.git` and run scope.** Vite's `searchForWorkspaceRoot` stats `.git`, which S does not hold, so every record would get `untracked-read .git` through run scope. Plan 2 decides whether `.git` (a directory or a gitdir file) is bookkeeping.
+3. **Mode-only changes.** A `chmod` of a tracked file is not seen, because `worktreeOid` compares contents only. A file whose mode decides behaviour runs through a child process, which `subprocess` flags. M4 can compare modes.
+4. **Shared package stores** outside the repository, such as Yarn's global cache and pnpm's global virtual store, map to `outside`. They are covered today by reaching `p:<kind>:#lockfile` and by resolution evidence. Plan 2 confirms this on a Yarn 4 and a pnpm fixture.
+5. **Clock skew.** Cross-process `t` relies on each process's clock. The spike measures the skew between the main process and its workers.
+6. **Precision.** A tracked file under a `node_modules` directory, such as a resolver fixture, is flagged rather than mapped to `f:`. Checking S's index first would fix that in M4.
