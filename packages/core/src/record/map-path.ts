@@ -1,7 +1,10 @@
 // Map observed paths, Vite ids, and script URLs to static graph nodes (DECISIONS 64 item 6).
+import { posix } from 'node:path';
+
 import type { TreeIndex } from '../git/diff.ts';
 import type { LockfileState } from '../graph/static.ts';
 import { projectOf, type NestedProject } from '../lockfile/nested.ts';
+import { isOutsideRepository } from '../resolve/resolver.ts';
 import { isAbsolutePathForRoot, toRepoPath } from './path.ts';
 
 export interface MappingContext {
@@ -60,15 +63,19 @@ function isBookkeeping(repoPath: string, ctx: MappingContext): boolean {
   return false;
 }
 
-/**
- * Resolve a repository-relative path under `node_modules` to its owning `p:` node, or `null`
- * if below a nested project, dot-prefixed, or not present in `lockfile` (DECISIONS 64 item 6).
- */
-export function packageNode(
+const TARBALL = /\.(?:tgz|tar\.gz|tar)$/;
+
+interface ParsedModulePath {
+  readonly key: string;
+  readonly name: string;
+  readonly rest: string;
+}
+
+function parseModulePath(
   repoPath: string,
   lockfile: LockfileState,
   nested: readonly NestedProject[],
-): string | null {
+): ParsedModulePath | null {
   if (lockfile.kind !== 'parsed' || projectOf(repoPath, nested) !== null) {
     return null;
   }
@@ -96,13 +103,66 @@ export function packageNode(
   } else {
     name = first;
   }
+  const restStart = afterModules + name.length;
   const lock = lockfile.lockfile;
   const key =
     lock.kind === 'npm'
-      ? `p:npm:${repoPath.slice(0, afterModules + name.length)}`
+      ? `p:npm:${repoPath.slice(0, restStart)}`
       : `${lock.kind === 'pnpm' ? 'p:pnpm:' : 'p:yarn:'}${name}@*`;
+  const rest = repoPath.length > restStart && repoPath[restStart] === '/' ? repoPath.slice(restStart + 1) : '';
   // Check against null as well as undefined: ModelLockfile.hash returns null for unknown names.
-  return typeof lock.hash(key) === 'string' ? key : null;
+  return typeof lock.hash(key) === 'string' ? { key, name, rest } : null;
+}
+
+function followWorkspaceLink(rawDir: string, rest: string): string | null {
+  if (rawDir === '' || rest === '' || isOutsideRepository(rawDir) || TARBALL.test(rawDir)) {
+    return null;
+  }
+  const normalized = posix.normalize(rawDir.replaceAll('\\', '/'));
+  const dir = normalized.length > 1 && normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
+  if (isOutsideRepository(dir)) {
+    return null;
+  }
+  return dir === '.' ? `f:${rest}` : `f:${dir}/${rest}`;
+}
+
+function mapNodeModules(repoPath: string, use: 'run' | 'read', ctx: MappingContext): Mapped {
+  const parsed = parseModulePath(repoPath, ctx.lockfile, ctx.nested);
+  if (parsed === null) {
+    return { kind: 'unmapped', detail: repoPath };
+  }
+  if (use === 'run' && ctx.lockfile.kind === 'parsed') {
+    const lock = ctx.lockfile.lockfile;
+    const hash = lock.hash(parsed.key);
+    if (lock.kind === 'npm') {
+      if (typeof hash === 'string' && hash.startsWith('link:')) {
+        const target = followWorkspaceLink(hash.slice('link:'.length), parsed.rest);
+        return target === null ? { kind: 'unmapped', detail: repoPath } : { kind: 'nodes', nodes: [target] };
+      }
+    } else {
+      const linked = lock.links?.().get(parsed.name);
+      if (linked !== undefined) {
+        if (linked.length !== 1) {
+          return { kind: 'unmapped', detail: repoPath };
+        }
+        const target = followWorkspaceLink(linked[0]!, parsed.rest);
+        return target === null ? { kind: 'unmapped', detail: repoPath } : { kind: 'nodes', nodes: [target] };
+      }
+    }
+  }
+  return { kind: 'nodes', nodes: [parsed.key] };
+}
+
+/**
+ * Resolve a repository-relative path under `node_modules` to its owning `p:` node, or `null`
+ * if below a nested project, dot-prefixed, or not present in `lockfile` (DECISIONS 64 item 6).
+ */
+export function packageNode(
+  repoPath: string,
+  lockfile: LockfileState,
+  nested: readonly NestedProject[],
+): string | null {
+  return parseModulePath(repoPath, lockfile, nested)?.key ?? null;
 }
 
 /** Map an observed script URL, Vite id, or filesystem path to static nodes or an unmapped/ignored verdict. */
@@ -130,8 +190,7 @@ export function mapLocation(location: string, use: 'run' | 'read', ctx: MappingC
     return use === 'read' ? { kind: 'none', why: 'bookkeeping' } : { kind: 'unmapped', detail: repoPath };
   }
   if (hasNodeModulesSegment(repoPath)) {
-    const pkg = packageNode(repoPath, ctx.lockfile, ctx.nested);
-    return pkg === null ? { kind: 'unmapped', detail: repoPath } : { kind: 'nodes', nodes: [pkg] };
+    return mapNodeModules(repoPath, use, ctx);
   }
   return { kind: 'nodes', nodes: [`f:${repoPath}`] };
 }
