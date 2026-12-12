@@ -154,12 +154,10 @@ export function observe(
     }
   };
 
-  const checkSymlinkPath = (repoPath: string, found: 'file' | 'dir' | null, asDirNode: boolean): void => {
+  const checkSymlinkPath = (repoPath: string, asDirNode: boolean): void => {
     const entry = ctx.index.entry(repoPath);
     if (entry === undefined) {
-      if (found !== null) {
-        addFlag('untracked-read', repoPath);
-      }
+      addFlag('untracked-read', repoPath);
       return;
     }
     if (entry.type === 'tree') {
@@ -167,7 +165,7 @@ export function observe(
       return;
     }
     if (entry.mode === '120000') {
-      if (found === null || ctx.worktreeOid(repoPath) !== entry.oid) {
+      if (ctx.worktreeOid(repoPath) !== entry.oid) {
         addFlag('modified-read', repoPath);
       }
       return;
@@ -177,7 +175,7 @@ export function observe(
 
   const checkFile = (repoPath: string, found: 'file' | 'dir' | null, viaSymlink: boolean): void => {
     if (viaSymlink) {
-      checkSymlinkPath(repoPath, found, false);
+      checkSymlinkPath(repoPath, false);
       return;
     }
     const entry = ctx.index.entry(repoPath);
@@ -206,7 +204,7 @@ export function observe(
     }
     nodes.add(`f:${repoPath}`);
     if (viaSymlink) {
-      checkSymlinkPath(repoPath, found, false);
+      checkSymlinkPath(repoPath, false);
       return;
     }
     const entry = ctx.index.entry(repoPath);
@@ -298,6 +296,21 @@ export function observe(
     addFlag('untracked-read', detail);
   };
 
+  const addMissAncestors = (rawLoc: string | null, loc: Mapped | null): void => {
+    if (rawLoc === null || loc === null || loc.kind === 'none') {
+      return;
+    }
+    const rel = toRepoPath(ctx.root, rawLoc);
+    if (rel === null || rel === '') {
+      return;
+    }
+    let slash = rel.lastIndexOf('/');
+    while (slash > 0) {
+      nodes.add(`f:${rel.slice(0, slash)}`);
+      slash = rel.lastIndexOf('/', slash - 1);
+    }
+  };
+
   for (const event of events) {
     if (event.op === 'write' || event.op === 'remove') {
       continue;
@@ -335,8 +348,15 @@ export function observe(
       handleUnmapped(realMapped.unmapped, event.op, event.found);
     }
 
+    if (event.found === null) {
+      addMissAncestors(event.path, pathLoc);
+      addMissAncestors(event.real, realLoc);
+    }
+
     const repoPath = pathMapped.repoPath;
     const realRepo = realMapped.repoPath;
+    const realRel = event.real === null ? null : toRepoPath(ctx.root, event.real);
+    const isSymlink = repoPath !== null && event.real !== null && realRel !== repoPath;
 
     if (event.op === 'read') {
       for (const node of pathMapped.nodes) {
@@ -351,11 +371,10 @@ export function observe(
       if (realRepo !== null && event.found !== null) {
         fsRead.add(realRepo);
       }
-      const isSymlink = realRepo !== null && realRepo !== repoPath;
       if (repoPath !== null) {
         checkFile(repoPath, event.found, isSymlink);
       }
-      if (isSymlink) {
+      if (realRepo !== null && realRepo !== repoPath) {
         checkFile(realRepo, event.found, false);
       }
       continue;
@@ -367,11 +386,10 @@ export function observe(
           nodes.add(node);
         }
       }
-      const isSymlink = realRepo !== null && realRepo !== repoPath;
       if (repoPath !== null) {
         checkStatTarget(repoPath, event.found, isSymlink);
       }
-      if (isSymlink) {
+      if (realRepo !== null && realRepo !== repoPath) {
         checkStatTarget(realRepo, event.found, false);
       }
       continue;
@@ -385,10 +403,12 @@ export function observe(
     }
     if (repoPath !== null) {
       nodes.add(`d:${repoPath}`);
-      if (realRepo !== null && realRepo !== repoPath) {
-        nodes.add(`d:${realRepo}`);
-        checkSymlinkPath(repoPath, event.found, true);
-        checkListing(realRepo, event);
+      if (isSymlink) {
+        checkSymlinkPath(repoPath, true);
+        if (realRepo !== null) {
+          nodes.add(`d:${realRepo}`);
+          checkListing(realRepo, event);
+        }
       } else {
         checkListing(repoPath, event);
       }
