@@ -174,6 +174,10 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
     }
     if (found === null || (entry.mode !== '120000' && found === 'dir')) {
       addFlag('modified-read', repoPath);
+      return;
+    }
+    if (ctx.worktreeOid(repoPath) !== entry.oid) {
+      addFlag('modified-read', repoPath);
     }
   };
 
