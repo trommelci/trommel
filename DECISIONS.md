@@ -1768,6 +1768,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
      - **Packages.** A path under `node_modules` maps by its last `node_modules/` segment and the name after it.
        - npm: the install location, `p:npm:<location>`.
        - pnpm and yarn: the name node, `p:pnpm:<name>@*` or `p:yarn:<name>@*`, whose hash covers every copy of the name. This is coarse and sound; finding the exact entry is precision for M4.
+       - A path below a nested project, a directory with its own lockfile that is no workspace member (entry 47), maps to no package node: that project's install is not the root lockfile's, so a root node could miss a change to it.
        - A path no node owns is `unmapped-script` when it ran, and `untracked-read` when it was read.
      - **Outputs.** A read of path P is an output, and maps to nothing, when the record's scopes hold a write or a removal of P with an earlier `t`. A write in another test's window does not make an output.
      - **Where the run disagrees with S**, the record is flagged:
