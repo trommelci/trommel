@@ -237,6 +237,13 @@ describe('observe', () => {
     expect(res.external).toEqual(['/etc/hosts']);
   });
 
+  it('flags a relative script id instead of treating it as external', () => {
+    const ctx = makeObserveContext();
+    const res = observe([], ['src/a.ts'], ctx);
+    expect(res.flags).toEqual([['unmapped-script', 'src/a.ts']]);
+    expect(res.external).toEqual([]);
+  });
+
   it('a script that maps to no node', () => {
     const ctx = makeObserveContext();
     const res = observe([], ['virtual:x'], ctx);

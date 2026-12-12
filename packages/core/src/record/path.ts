@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const WINDOWS_DRIVE = /^([a-zA-Z]):(\/.*)?$/;
 const WINDOWS_ROOT = /^(?:[a-zA-Z]:(?:[/\\]|$)|\\\\|\/\/)/;
-const FILE_SCHEME = /^file:/i;
+const FILE_SCHEME = /^file:\//i;
 
 function isWindowsForm(path: string): boolean {
   return WINDOWS_ROOT.test(path);
@@ -40,6 +40,27 @@ function normalizeAbsolute(raw: string, windows: boolean): string | null {
   return normalized.length > 1 && normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
 }
 
+function parseTarget(location: string, windows: boolean): string | null {
+  let target = location;
+  if (FILE_SCHEME.test(location)) {
+    try {
+      target = fileURLToPath(location, { windows });
+    } catch {
+      return null;
+    }
+  }
+  return normalizeAbsolute(target, windows);
+}
+
+/** Whether `location` is an absolute path or `file:` URL in `root`'s form (POSIX vs Windows). */
+export function isAbsolutePathForRoot(root: string, location: string): boolean {
+  const windows = isWindowsForm(root);
+  if (normalizeAbsolute(root, windows) === null) {
+    return false;
+  }
+  return parseTarget(location, windows) !== null;
+}
+
 /**
  * Turn an absolute POSIX path, Windows path, or `file:` URL into a repository-relative POSIX path
  * under `root` (`''` for the root itself), or `null` if it lies outside `root`.
@@ -50,15 +71,7 @@ export function toRepoPath(root: string, location: string): string | null {
   if (base === null) {
     return null;
   }
-  let target = location;
-  if (FILE_SCHEME.test(location)) {
-    try {
-      target = fileURLToPath(location, { windows });
-    } catch {
-      return null;
-    }
-  }
-  const normTarget = normalizeAbsolute(target, windows);
+  const normTarget = parseTarget(location, windows);
   if (normTarget === null) {
     return null;
   }

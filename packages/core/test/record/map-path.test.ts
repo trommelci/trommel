@@ -90,6 +90,26 @@ describe('mapLocation', () => {
 
   it('ignores paths outside the repository', () => {
     expect(mapLocation('/elsewhere/x.js', 'read', npmCtx)).toEqual({ kind: 'none', why: 'outside' });
+    expect(mapLocation('file:///elsewhere/x.js', 'run', npmCtx)).toEqual({ kind: 'none', why: 'outside' });
+    expect(mapLocation('D:\\elsewhere\\x.js', 'run', winCtx)).toEqual({ kind: 'none', why: 'outside' });
+  });
+
+  it.each([
+    'src/a.ts',
+    './src/a.ts',
+    'lodash',
+    '/@id/lodash',
+    'vite/client',
+    '@vite/env',
+    'http://localhost:5173/src/a.ts',
+    'wasm://wasm/abc',
+    'blob:nodedata:abc',
+    'evalmachine.<anonymous>',
+    '[eval]',
+    '',
+    'file:relative/path',
+  ])('marks non-absolute script id %j as unmapped rather than outside', (id) => {
+    expect(mapLocation(id, 'run', npmCtx)).toEqual({ kind: 'unmapped', detail: id });
   });
 
   it('maps npm packages by last node_modules install location', () => {
