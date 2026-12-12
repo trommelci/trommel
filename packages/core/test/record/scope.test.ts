@@ -205,6 +205,21 @@ describe('scopeEvidence', () => {
     ).toThrow(EvidenceError);
   });
 
+  it('refuses a passing test that no window names in a project that is not isolated', () => {
+    expect(() =>
+      scopeEvidence(
+        makeRun({
+          projects: [makeProject({ name: 'shared', isolated: false })],
+          windows: [makeWindow({ project: 'shared', testFiles: ['/repo/test/a.test.ts'], pid: 10, threadId: 1 })],
+          outcomes: [
+            { project: 'shared', test: '/repo/test/a.test.ts', state: 'pass' },
+            { project: 'shared', test: '/repo/test/b.test.ts', state: 'pass' },
+          ],
+        }),
+      ),
+    ).toThrow(EvidenceError);
+  });
+
   it('refuses a test outside the repository', () => {
     expect(() =>
       scopeEvidence(
