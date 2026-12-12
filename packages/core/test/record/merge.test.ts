@@ -2,7 +2,8 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { envHash } from '../../src/environment.ts';
-import { encodeRecords, RecordsError } from '../../src/record/file.ts';
+import { ENGINE } from '../../src/graph/static.ts';
+import { encodeRecords, parseRecords, RecordsError } from '../../src/record/file.ts';
 import { mergeRecords } from '../../src/record/merge.ts';
 import { RECORDS_FORMAT, type Flag, type RecordsFile, type ReportedConfig, type TestRecord, type Unrecorded } from '../../src/record/types.ts';
 import { sampleRecord } from './sample.ts';
@@ -95,6 +96,88 @@ describe('mergeRecords', () => {
         },
       ),
       { numRuns: 300 },
+    );
+  });
+
+  it('merges are commutative, associative and idempotent over every record field', () => {
+    const fullRecordArb = fc
+      .record({
+        test: fc.constantFrom('a.test.ts', 'b.test.ts'),
+        project: fc.constantFrom('', 'p'),
+        envVal: fc.constantFrom('x', 'y'),
+        node: fc.constantFrom('f:a', 'f:b'),
+        hash: fc.constantFrom('1', '2', null),
+        time: fc.constantFrom('2026-12-12T00:00:00Z', '2026-12-12T01:00:00Z'),
+        flags: fc.constantFrom<readonly Flag[]>([], [['subprocess', 'git']], [['preload-missing', '']]),
+        envRead: fc.constantFrom<readonly string[]>([], ['A']),
+        discharged: fc.constantFrom<readonly (readonly [string, string])[]>([], [['u:src/a.ts', 'c1']]),
+        snapshot: fc.constantFrom(
+          { commit: '0'.repeat(40), tree: '1'.repeat(40) },
+          { commit: '2'.repeat(40), tree: '3'.repeat(40) },
+        ),
+        engine: fc.constantFrom(ENGINE, 'trommel-static-5'),
+        config: fc.constantFrom<string | null>(null, 'a'.repeat(64)),
+      })
+      .map(({ test, project, envVal, node, hash, time, flags, envRead, discharged, snapshot, engine, config }) =>
+        sampleRecord({
+          test,
+          project,
+          environment: { runtime: envHash(envVal) },
+          closure: [[node, hash]],
+          time,
+          flags,
+          envRead,
+          discharged,
+          snapshot,
+          engine,
+          config,
+        }),
+      );
+
+    const configB: ReportedConfig = { ...CONFIG_A, isolate: false };
+    const recordSetArb = fc
+      .record({
+        records: fc.array(fullRecordArb, { maxLength: 8 }),
+        unrecorded: fc.array(unrecordedArb, { maxLength: 4 }),
+        hasA: fc.boolean(),
+        hasB: fc.boolean(),
+      })
+      .map(({ records, unrecorded, hasA, hasB }) => {
+        const configs: Record<string, ReportedConfig> = {};
+        if (hasA) {
+          configs['cfgA'] = CONFIG_A;
+        }
+        if (hasB) {
+          configs['cfgB'] = configB;
+        }
+        return makeFile(records, configs, unrecorded);
+      });
+
+    const encodeAndRoundTrip = (file: RecordsFile): string => {
+      const bytes = encodeRecords(file);
+      expect(encodeRecords(parseRecords(bytes))).toBe(bytes);
+      return bytes;
+    };
+
+    fc.assert(
+      fc.property(recordSetArb, recordSetArb, recordSetArb, (a, b, c) => {
+        const ab = mergeRecords([a, b]);
+        const bc = mergeRecords([b, c]);
+        const abc1 = encodeAndRoundTrip(mergeRecords([ab, c]));
+        const abc2 = encodeAndRoundTrip(mergeRecords([a, bc]));
+        const cab = encodeAndRoundTrip(mergeRecords([c, a, b]));
+        expect(abc1).toBe(abc2);
+        expect(abc1).toBe(cab);
+
+        const abBytes = encodeAndRoundTrip(ab);
+        const baBytes = encodeAndRoundTrip(mergeRecords([b, a]));
+        expect(abBytes).toBe(baBytes);
+
+        const aaBytes = encodeAndRoundTrip(mergeRecords([a, a]));
+        const justABytes = encodeAndRoundTrip(mergeRecords([a]));
+        expect(aaBytes).toBe(justABytes);
+      }),
+      { numRuns: 500 },
     );
   });
 
