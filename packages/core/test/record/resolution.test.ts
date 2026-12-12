@@ -271,6 +271,19 @@ describe('clearedCauses and isCleared', () => {
     expect(res.nodeCleared).toBe(false);
   });
 
+  it('does not clear a text that a cause which is not clearable shares', () => {
+    const res = runClearing({
+      kinds: ['non-literal', 'resolution'],
+      causes: ['same text', 'same text'],
+      ran: true,
+      transformed: true,
+      hasDiffer: false,
+      enabled: true,
+    });
+    expect(res.cleared).toEqual([]);
+    expect(res.nodeCleared).toBe(false);
+  });
+
   it('clears nothing when the file did not run', () => {
     const res = runClearing({ kinds: ['lexer'], ran: false, transformed: true, hasDiffer: false, enabled: true });
     expect(res.cleared).toEqual([]);
