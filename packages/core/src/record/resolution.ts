@@ -179,10 +179,18 @@ export function clearedCauses(keys: Iterable<string>, input: ClearingInput): (re
     if (causes === undefined || kinds === undefined) {
       continue;
     }
+    // A text shared with a cause that is not clearable stays: clearing is by text (DECISIONS 63).
+    const kept = new Set<string>();
+    for (let i = 0; i < causes.length; i++) {
+      const kind = kinds[i];
+      if (kind === undefined || !CLEARABLE.has(kind)) {
+        kept.add(causes[i]!);
+      }
+    }
     for (let i = 0; i < causes.length; i++) {
       const kind = kinds[i];
       const cause = causes[i];
-      if (kind === undefined || cause === undefined || !CLEARABLE.has(kind)) {
+      if (kind === undefined || cause === undefined || !CLEARABLE.has(kind) || kept.has(cause)) {
         continue;
       }
       const pairKey = `${key}\0${cause}`;
