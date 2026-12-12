@@ -1,6 +1,6 @@
 // End to end: the CLI run from source, as CI runs it, against a throwaway git repository.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -434,6 +434,18 @@ describe('trommel record merge', () => {
     expect(run.status).toBe(0);
     expect(run.stderr).toContain('2 files, 2 records, 1 unrecorded');
     expect(readFileSync(join(repo, 'out/twice.json'), 'utf8')).toBe(readFileSync(join(repo, a), 'utf8'));
+  });
+
+  it('merges into one of its inputs', () => {
+    const a = shardA();
+    const b = shardB();
+    const expected = trommel(['record', 'merge', a, b, '--out', 'out/expected.json']);
+    expect(expected.status).toBe(0);
+    const run = trommel(['record', 'merge', a, b, '--out', a]);
+    expect(run.status).toBe(0);
+    expect(readFileSync(join(repo, a), 'utf8')).toBe(readFileSync(join(repo, 'out/expected.json'), 'utf8'));
+    expect(readdirSync(repo).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    expect(readdirSync(join(repo, 'out')).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });
 
   it('exits 1 and names the file it cannot read', () => {
