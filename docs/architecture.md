@@ -433,12 +433,12 @@ Each spec covers input, output, algorithm, complexity, the safety or correctness
   - `import type` edges are dropped unless the project runs type tests (Vitest typecheck), because that syntax is always erased.
   - Static extraction is cached by (blob OID, extractor version), so a record run re-parses only changed blobs.
 - **Dynamic edges (runner plugins, record lanes only).**
-  - Test file → every script it executed: V8 function coverage via the Vitest custom provider (`onAfterSuiteRun` fires per test file with `testFiles`), or Jest's per-file `TestResult.v8Coverage`.
+  - Test file → every script it executed: V8 function coverage via the Vitest custom provider (`onAfterSuiteRun` fires per test file with `testFiles`), or Jest's per-file `TestResult.v8Coverage`. M2 records Vitest, from 3.0; Jest's recording comes after K1 ([DECISIONS.md](../DECISIONS.md) entry 63).
   - fs reads, `exists` misses (→ ⊥ nodes) and `readdir` (→ `d:` nodes), from hooks installed in the worker.
   - node_modules paths map to `p:` nodes.
-  - **Three capture scopes** ([ADR-0005](adr/0005-closure-equality-safety-criterion.md)): one test file, one worker, one run. What is read or loaded outside a test file's own window (runner start-up, transform and plugin configuration, global setup, worker bootstrap) belongs to every test in that scope.
+  - **Three capture scopes** ([ADR-0005](adr/0005-closure-equality-safety-criterion.md)): one test file, one worker, one run. What is read or loaded outside a test file's own window (runner start-up, transform and plugin configuration, global setup, worker bootstrap) belongs to every test in that scope. A preload in `NODE_OPTIONS` hooks the runner's main process from its first line, so start-up is seen before the provider loads; a run without it flags every record (DECISIONS 63).
   - **The runner's effective configuration**, reported at record time: every file and package it names (setup files, global setup, transforms, environments, resolvers, presets), not only its aliases.
-  - **Resolution evidence** for non-literal imports: the (importer, specifier) pairs seen at run time, which the static resolver turns into targets and probes as it does for a literal import.
+  - **Resolution evidence** for non-literal imports: the (importer, specifier) pairs seen at run time, which the static resolver turns into targets and probes as it does for a literal import. A record may clear the causes of a `u:` node that say which imports a file has (a non-literal import, a lexer diagnostic, a file not lexed that Vite turned into a module) when its test ran the file, Vite transformed it, and every observed pair agrees with the static resolver; never those that say where an import resolves (DECISIONS 63).
 - **Declared edges (config).**
   - `global` inputs: runner config and its imports, setup files, `.env*`, root `package.json`.
   - `declared` match→affects rules.
@@ -523,7 +523,7 @@ Each spec covers input, output, algorithm, complexity, the safety or correctness
 ### 3.5 Uncertainty escalation (uncertainty means run)
 | Cause | Level | Effect |
 |---|---|---|
-| Uncertain file: an unresolved or non-literal import, a lexer diagnostic, a config that cannot be read | seed | Its `u:` node counts as changed in every plan, so every test that reaches the file runs. A record may discharge it for its own test only with resolution evidence for that importer |
+| Uncertain file: an unresolved or non-literal import, a lexer diagnostic, a config that cannot be read | seed | Its `u:` node counts as changed in every plan, so every test that reaches the file runs. A record may clear it for its own test only when every cause says which imports the file has, and the record's resolution evidence for that file agrees with the static resolver (DECISIONS 63) |
 | Unmapped input: a changed file that is not a node, or a changed node that no test reaches. Not ignorable (default ignorable: `**/*.md`, `docs/**`, `LICENSE*`) | L1 | Every node of the owning package counts as changed, so the escalation follows dependencies into other packages |
 | Untracked dynamic dependency with no `generated` rule, or a subprocess or worker not captured | test | That test always runs, and `trommel doctor` suggests a rule |
 | Runner config, global setup, `.env*` (global nodes) | L2 | All tests of that runner project (falls out of global edges) |
@@ -940,7 +940,7 @@ A mutator flips conditionals, constants and calls in changed functions; ground t
 | 1 | Capture incompleteness leads to escapes and lost trust | M/H | Union graph, ⊥ and `d:` nodes, escalation, shadow → audit → nightly, independent verifier, seeded-fault gate, incident freeze |
 | 2 | Savings too low: coupled codebases (pytest-tia measured about 21% median skip on Flask vs about 96% on boltons) or barrels | M/H | Symbol-level lever, an "over-connected nodes" report (setup files importing everything), budget mode, M4 kill gate |
 | 3 | Stronger free baselines: Vitest `recordDependencies` (5.1), Datadog, Trunk free tier | H/M | Compete on CI-shareable content-addressed maps, non-code input precision, proofs, self-host, flake-without-reruns; publish head-to-head replay numbers |
-| 4 | Runner API churn (Vitest 3→5 provider changes; Jest) | M/M | Thin adapters + version-matrix tests; fallback per-process `NODE_V8_COVERAGE` with per-file runs in record mode; decide the supported floor in M2 |
+| 4 | Runner API churn (Vitest 3→5 provider changes; Jest) | M/M | Thin adapters + version-matrix tests; fallback per-process `NODE_V8_COVERAGE` with per-file runs in record mode; the floor is Vitest 3.0, with a CI job on Vitest 3, 4 and 5 (DECISIONS 63) |
 | 5 | Record overhead (V8 precise coverage disables optimized code; no authoritative public overhead figure) | M/M | Record on trusted lanes only; binary function coverage; measured in M2 (T7) |
 | 6 | Scope: 10 milestones for one developer | H/M | The cut list ([roadmap.md](roadmap.md) §2); a milestone is done by its exit criteria, not by a date |
 | 7 | GitHub platform constraints: 90-day retention, secondary write limits, merge queue limited to org or GHEC | H/M | Collector from the start of M1 plus re-execution replay; ≤3 writes per run; dogfood org |
@@ -958,7 +958,7 @@ A mutator flips conditionals, constants and calls in changed functions; ground t
 1. Who the 3 non-author M9 testers are.
 2. ~~The final name and npm scope.~~ Answered 2026-11-14: Trommel, with the npm scope `@trommel` (DECISIONS 30).
 3. ~~Whether to move the repo into a GitHub org before M6, since GitHub's merge queue needs an org-owned repo.~~ Answered 2026-11-14: yes, into `trommelci`, together with the corpus repository (DECISIONS 30).
-4. Minimum Vitest and Jest versions. The provider interface verified in this session is Vitest 5's; whether it holds for Vitest 3 and 4 is unchecked.
+4. ~~Minimum Vitest and Jest versions.~~ Answered for Vitest on 2026-12-12: 3.0, whose source has the custom provider API (DECISIONS 63). Jest's is chosen when Jest recording starts, after K1.
 5. Measured V8 record overhead, binary vs count mode.
 6. ~~The job-outputs size limit.~~ Answered 2026-11-13: 1 MB per job and 50 MB per run (workflow syntax reference). A matrix therefore carries shard numbers, never file lists.
 7. ~~Primary-source confirmation that OIDC is withheld from fork PRs.~~ Answered 2026-11-13: a fork pull request's write permissions are reduced to read, and an OIDC token needs `id-token: write` (same reference). A private repository can choose to send write tokens to forks.
