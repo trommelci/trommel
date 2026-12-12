@@ -127,9 +127,70 @@ function asStringArray(value: unknown, field: string): string[] {
   return items.map((item, i) => asString(item, `${field}[${i}]`));
 }
 
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+const FILE_KEYS: ReadonlySet<string> = new Set(['format', 'configs', 'records', 'unrecorded']);
+const CONFIG_KEYS: ReadonlySet<string> = new Set([
+  'configFile',
+  'configImports',
+  'setupFiles',
+  'globalSetup',
+  'environment',
+  'runner',
+  'alias',
+  'conditions',
+  'deps',
+  'pool',
+  'isolate',
+  'include',
+  'exclude',
+  'testNamePattern',
+  'plugins',
+  'outside',
+]);
+const ALIAS_KEYS: ReadonlySet<string> = new Set(['find', 'replacement', 'customResolver']);
+const ALIAS_FIND_KEYS: ReadonlySet<string> = new Set(['regexp', 'flags']);
+const CUSTOM_RESOLVER_KEYS: ReadonlySet<string> = new Set(['function']);
+const RECORD_KEYS: ReadonlySet<string> = new Set([
+  'test',
+  'project',
+  'snapshot',
+  'config',
+  'engine',
+  'recorder',
+  'time',
+  'environment',
+  'closure',
+  'digest',
+  'discharged',
+  'flags',
+  'sources',
+  'envRead',
+]);
+const SNAPSHOT_KEYS: ReadonlySet<string> = new Set(['commit', 'tree']);
+const SOURCES_KEYS: ReadonlySet<string> = new Set(['static', 'declared', 'dynamic']);
+const UNRECORDED_KEYS: ReadonlySet<string> = new Set(['test', 'project', 'reason']);
+
 function assertSafeKey(key: string, field: string): void {
   if (key === '__proto__') {
     fail(`${field} must not contain "__proto__"`);
+  }
+}
+
+function assertAllowedKeys(obj: Record<string, unknown>, allowed: ReadonlySet<string>, field: string): void {
+  for (const key of Object.keys(obj)) {
+    if (!allowed.has(key)) {
+      fail(`${field} has unknown field ${JSON.stringify(key)}`);
+    }
+  }
+}
+
+function assertSortedUnique<T>(prev: T, curr: T, compare: (a: T, b: T) => number, field: string, index: number): void {
+  const cmp = compare(prev, curr);
+  if (cmp === 0) {
+    fail(`${field}[${index}] is a duplicate entry`);
+  }
+  if (cmp > 0) {
+    fail(`${field} is not sorted at index ${index}`);
   }
 }
 
@@ -156,11 +217,13 @@ function asJsonValue(value: unknown, field: string): JsonValue {
 
 function parseAlias(value: unknown, field: string): ReportedAlias {
   const obj = asObject(value, field);
+  assertAllowedKeys(obj, ALIAS_KEYS, field);
   let find: ReportedAlias['find'];
   if (typeof obj['find'] === 'string') {
     find = obj['find'];
   } else {
     const regex = asObject(obj['find'], `${field}.find`);
+    assertAllowedKeys(regex, ALIAS_FIND_KEYS, `${field}.find`);
     find = { regexp: asString(regex['regexp'], `${field}.find.regexp`), flags: asString(regex['flags'], `${field}.find.flags`) };
   }
   const replacement = asString(obj['replacement'], `${field}.replacement`);
@@ -168,6 +231,7 @@ function parseAlias(value: unknown, field: string): ReportedAlias {
     return { find, replacement };
   }
   const resolver = asObject(obj['customResolver'], `${field}.customResolver`);
+  assertAllowedKeys(resolver, CUSTOM_RESOLVER_KEYS, `${field}.customResolver`);
   if (resolver['function'] !== true) {
     fail(`${field}.customResolver.function must be true`);
   }
@@ -176,6 +240,7 @@ function parseAlias(value: unknown, field: string): ReportedAlias {
 
 function parseConfig(value: unknown, field: string): ReportedConfig {
   const obj = asObject(value, field);
+  assertAllowedKeys(obj, CONFIG_KEYS, field);
   if (obj['deps'] === undefined) {
     fail(`${field}.deps is required`);
   }
@@ -204,19 +269,25 @@ function parseEnvironment(value: unknown, field: string): Record<string, string 
   const out: Record<string, string | null> = {};
   for (const [key, item] of Object.entries(obj)) {
     assertSafeKey(key, field);
-    out[key] = asNullableString(item, `${field}[${JSON.stringify(key)}]`);
+    const val = asNullableString(item, `${field}[${JSON.stringify(key)}]`);
+    if (val !== null && !SHA256_HEX.test(val)) {
+      fail(`${field}[${JSON.stringify(key)}] must be null or 64 lower-case hex characters`);
+    }
+    out[key] = val;
   }
   return out;
 }
 
-function checkSortedUniquePair(prev: readonly [string, string], curr: readonly [string, string], field: string, index: number): void {
-  const cmp = compareStrings(prev[0], curr[0]) || compareStrings(prev[1], curr[1]);
-  if (cmp === 0) {
-    fail(`${field}[${index}] is a duplicate entry`);
+function comparePair(a: readonly [string, string], b: readonly [string, string]): number {
+  return compareStrings(a[0], b[0]) || compareStrings(a[1], b[1]);
+}
+
+function parseSortedUniqueStrings(value: unknown, field: string): string[] {
+  const items = asStringArray(value, field);
+  for (let i = 1; i < items.length; i++) {
+    assertSortedUnique(items[i - 1]!, items[i]!, compareStrings, field, i);
   }
-  if (cmp > 0) {
-    fail(`${field} is not sorted at index ${index}`);
-  }
+  return items;
 }
 
 function parseClosure(value: unknown, field: string): ClosurePair[] {
@@ -253,7 +324,7 @@ function parseDischarged(value: unknown, field: string): (readonly [string, stri
     }
     const entry: readonly [string, string] = [asString(pair[0], `${field}[${i}][0]`), asString(pair[1], `${field}[${i}][1]`)];
     if (i > 0) {
-      checkSortedUniquePair(out[i - 1]!, entry, field, i);
+      assertSortedUnique(out[i - 1]!, entry, comparePair, field, i);
     }
     out.push(entry);
   }
@@ -275,7 +346,7 @@ function parseFlags(value: unknown, field: string): Flag[] {
     const detail = asString(pair[1], `${field}[${i}][1]`);
     const flag: Flag = [kind as FlagKind, detail];
     if (i > 0) {
-      checkSortedUniquePair(out[i - 1]!, flag, field, i);
+      assertSortedUnique(out[i - 1]!, flag, comparePair, field, i);
     }
     out.push(flag);
   }
@@ -284,6 +355,7 @@ function parseFlags(value: unknown, field: string): Flag[] {
 
 function parseSources(value: unknown, field: string): Sources {
   const obj = asObject(value, field);
+  assertAllowedKeys(obj, SOURCES_KEYS, field);
   return {
     static: asNonNegativeInt(obj['static'], `${field}.static`),
     declared: asNonNegativeInt(obj['declared'], `${field}.declared`),
@@ -294,7 +366,9 @@ function parseSources(value: unknown, field: string): Sources {
 function parseRecord(value: unknown, index: number): TestRecord {
   const prefix = `records[${index}]`;
   const obj = asObject(value, prefix);
+  assertAllowedKeys(obj, RECORD_KEYS, prefix);
   const snap = asObject(obj['snapshot'], `${prefix}.snapshot`);
+  assertAllowedKeys(snap, SNAPSHOT_KEYS, `${prefix}.snapshot`);
   const closure = parseClosure(obj['closure'], `${prefix}.closure`);
   const digest = asString(obj['digest'], `${prefix}.digest`);
   if (digest !== closureDigest(closure)) {
@@ -317,13 +391,14 @@ function parseRecord(value: unknown, index: number): TestRecord {
     discharged: parseDischarged(obj['discharged'], `${prefix}.discharged`),
     flags: parseFlags(obj['flags'], `${prefix}.flags`),
     sources: parseSources(obj['sources'], `${prefix}.sources`),
-    envRead: asStringArray(obj['envRead'], `${prefix}.envRead`),
+    envRead: parseSortedUniqueStrings(obj['envRead'], `${prefix}.envRead`),
   };
 }
 
 function parseUnrecorded(value: unknown, index: number): Unrecorded {
   const prefix = `unrecorded[${index}]`;
   const obj = asObject(value, prefix);
+  assertAllowedKeys(obj, UNRECORDED_KEYS, prefix);
   const reason = asString(obj['reason'], `${prefix}.reason`);
   if (!UNRECORDED_REASONS.has(reason)) {
     fail(`${prefix}.reason is unknown: ${JSON.stringify(reason)}`);
@@ -348,13 +423,30 @@ export function parseRecords(text: string): RecordsFile {
   if (format !== RECORDS_FORMAT) {
     fail(`format must be ${RECORDS_FORMAT}, got ${JSON.stringify(format)}`);
   }
+  assertAllowedKeys(doc, FILE_KEYS, 'records file');
   const rawConfigs = asObject(doc['configs'], 'configs');
   const configs: Record<string, ReportedConfig> = {};
   for (const [key, cfg] of Object.entries(rawConfigs)) {
     assertSafeKey(key, 'configs');
     configs[key] = parseConfig(cfg, `configs[${JSON.stringify(key)}]`);
   }
-  const records = asArray(doc['records'], 'records').map((item, i) => parseRecord(item, i));
-  const unrecorded = asArray(doc['unrecorded'], 'unrecorded').map((item, i) => parseUnrecorded(item, i));
+  const rawRecords = asArray(doc['records'], 'records');
+  const records: TestRecord[] = [];
+  for (let i = 0; i < rawRecords.length; i++) {
+    const rec = parseRecord(rawRecords[i], i);
+    if (i > 0) {
+      assertSortedUnique(records[i - 1]!, rec, compareRecordsCanonical, 'records', i);
+    }
+    records.push(rec);
+  }
+  const rawUnrecorded = asArray(doc['unrecorded'], 'unrecorded');
+  const unrecorded: Unrecorded[] = [];
+  for (let i = 0; i < rawUnrecorded.length; i++) {
+    const entry = parseUnrecorded(rawUnrecorded[i], i);
+    if (i > 0) {
+      assertSortedUnique(unrecorded[i - 1]!, entry, compareUnrecorded, 'unrecorded', i);
+    }
+    unrecorded.push(entry);
+  }
   return { format, configs, records, unrecorded };
 }
