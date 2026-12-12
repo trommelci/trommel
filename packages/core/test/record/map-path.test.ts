@@ -134,6 +134,75 @@ describe('mapLocation', () => {
     });
   });
 
+  it('maps a script through a workspace link to the file behind it', () => {
+    const npmLinksLock = JSON.stringify({
+      name: 'repo',
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'repo', workspaces: ['packages/*'] },
+        'packages/pkg': { name: '@scope/pkg', version: '1.0.0' },
+        'node_modules/@scope/pkg': { resolved: 'packages/pkg', link: true },
+        'node_modules/@scope/ext': { resolved: '../outside', link: true },
+        'node_modules/@scope/empty': { link: true },
+      },
+    });
+    const npmLinkCtx = makeContext({
+      'package-lock.json': npmLinksLock,
+      'packages/pkg/index.js': 'export const p = 1;',
+    });
+    expect(mapLocation('/repo/node_modules/@scope/pkg/index.js', 'run', npmLinkCtx)).toEqual({
+      kind: 'nodes',
+      nodes: ['f:packages/pkg/index.js'],
+    });
+    expect(mapLocation('/repo/node_modules/@scope/pkg/index.js', 'read', npmLinkCtx)).toEqual({
+      kind: 'nodes',
+      nodes: ['p:npm:node_modules/@scope/pkg'],
+    });
+    expect(mapLocation('/repo/node_modules/@scope/ext/index.js', 'run', npmLinkCtx)).toEqual({
+      kind: 'unmapped',
+      detail: 'node_modules/@scope/ext/index.js',
+    });
+    expect(mapLocation('/repo/node_modules/@scope/empty/index.js', 'run', npmLinkCtx)).toEqual({
+      kind: 'unmapped',
+      detail: 'node_modules/@scope/empty/index.js',
+    });
+
+    const pnpmLinksLock = [
+      "lockfileVersion: '9.0'",
+      'importers:',
+      '  .:',
+      '    dependencies:',
+      "      '@scope/pkg':",
+      '        specifier: workspace:*',
+      '        version: link:packages/pkg',
+      "      '@scope/dup':",
+      '        specifier: workspace:*',
+      '        version: link:packages/dup1',
+      '  apps/web:',
+      '    dependencies:',
+      "      '@scope/dup':",
+      '        specifier: workspace:*',
+      '        version: link:../../packages/dup2',
+      '',
+    ].join('\n');
+    const pnpmLinkCtx = makeContext({
+      'pnpm-lock.yaml': pnpmLinksLock,
+      'packages/pkg/index.js': 'export const p = 1;',
+    });
+    expect(mapLocation('/repo/node_modules/@scope/pkg/index.js', 'run', pnpmLinkCtx)).toEqual({
+      kind: 'nodes',
+      nodes: ['f:packages/pkg/index.js'],
+    });
+    expect(mapLocation('/repo/node_modules/@scope/pkg/index.js', 'read', pnpmLinkCtx)).toEqual({
+      kind: 'nodes',
+      nodes: ['p:pnpm:@scope/pkg@*'],
+    });
+    expect(mapLocation('/repo/node_modules/@scope/dup/index.js', 'run', pnpmLinkCtx)).toEqual({
+      kind: 'unmapped',
+      detail: 'node_modules/@scope/dup/index.js',
+    });
+  });
+
   it('marks unowned node_modules paths as unmapped', () => {
     expect(mapLocation('/repo/node_modules/nobody/i.js', 'run', npmCtx)).toEqual({
       kind: 'unmapped',
