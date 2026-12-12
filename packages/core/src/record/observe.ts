@@ -283,6 +283,11 @@ export function observe(
       addFlag('untracked-read', detail);
       return;
     }
+    if (!detail.split('/').includes('node_modules')) {
+      // A relative path or a bare name maps to no lockfile node, so nothing could tell a later change.
+      addFlag('untracked-read', detail);
+      return;
+    }
     nodes.add(`${op === 'list' ? 'd:' : 'f:'}${detail}`);
     if (ctx.index.entry(detail) !== undefined) {
       addFlag('modified-read', op === 'list' ? `d:${detail}` : detail);

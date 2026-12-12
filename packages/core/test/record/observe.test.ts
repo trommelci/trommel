@@ -523,6 +523,12 @@ describe('observe', () => {
     expect(miss.flags).toEqual([['untracked-read', 'link-miss.json']]);
   });
 
+  it('a miss of a relative path is flagged', () => {
+    const ctx = makeObserveContext();
+    const res = observe([readEvent('missing/x.json', { found: null })], [], ctx);
+    expect(res.flags).toEqual([['untracked-read', 'missing/x.json']]);
+  });
+
   it('a read outside the repository', () => {
     const ctx = makeObserveContext();
     const res = observe([readEvent('/etc/hosts')], [], ctx);
