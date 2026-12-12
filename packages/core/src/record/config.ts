@@ -60,7 +60,7 @@ function normalize(value: unknown, root: string, seen: Set<object>): JsonValue {
   seen.add(value);
   try {
     if (Array.isArray(value)) {
-      return value.map((item) => (item === undefined ? null : normalize(item, root, seen)));
+      return Array.from(value, (item) => (item === undefined ? null : normalize(item, root, seen)));
     }
     if (value instanceof RegExp) {
       return { regexp: value.source, flags: value.flags };
