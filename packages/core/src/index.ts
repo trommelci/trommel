@@ -1,5 +1,5 @@
 export { canonicalJson, canonicalJsonPretty } from './canonical-json.ts';
-export { envHash, environment } from './environment.ts';
+export { DEFAULT_TRACKED, envHash, environment, hashEnvironment } from './environment.ts';
 export { merkleDiff, naiveDiff, TreeIndex, type DiffStats, type EntryState, type FileChange, type Snapshot, type TreeDelta } from './git/diff.ts';
 export { CatFileParser, type CatFileRecord } from './git/cat-file.ts';
 export { lsTree, readBlobs, readObjectFormat, repoRoot, type ObjectFormat } from './git/git.ts';
@@ -44,3 +44,5 @@ export {
   type UnrecordedReason,
 } from './record/types.ts';
 export { closureDigest, compareRecords, encodeRecords, environmentDigest, parseRecords, RecordsError } from './record/file.ts';
+export { toRepoPath } from './record/path.ts';
+export { DIGEST_EXCLUDED, normalizeConfigValue, RUNNER_CONFIG_FRAME, runnerConfigDigest } from './record/config.ts';
