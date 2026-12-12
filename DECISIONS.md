@@ -1658,3 +1658,43 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
     - **Scanning runner configs by default** fails. A config is JavaScript that computes its aliases (vuejs/core's `scripts/aliases.js` lists a directory at run time), so a scan is either partial, which is unsound, or so coarse that every test reaches every file.
 - **Evidence.** The weighing above, from each entry's own record. No code changed, so no test, golden summary or fixture pin moved.
 - **Implication.** Every design that entries 45 to 50 left for Ojas is ruled on (entries 59 to 61). What stays open is named: the three gaps of HANDOFF §10 item 19, for M2, and entry 47's alternative, for M4. M1's final sign-off waits on no ruling.
+
+## 62. M1's golden-graph criterion is met: six final reviews, the deferred notes triaged (2026-12-12)
+
+- **Context.** One of M1's exit criteria is "Golden graphs for 6 repos reviewed" (roadmap §1). HANDOFF §8 says when it is met: when all six reviews are signed off, CI shows no unaccepted disagreement and no `open` entry, and every unsafe finding is fixed, the phantom-dependency fix included (spec §10). Merging #33 signed off the first passes on 2026-12-05. Since then entries 44 to 57 fixed their findings, entry 58 met T6, and entries 59 to 61 ruled on every design of entries 45 to 50. HANDOFF §1's worklist left three steps: a final pass of each review, the triage of the golden-graphs plan's deferred notes, and this entry.
+- **Decision.**
+  - **Each `REVIEW.md` is a final pass,** in `tools/golden/REVIEW-TEMPLATE.md`'s layout, written from the `trommel-static-6` summary and the source at the pin. Every number was checked against the summary or a rebuilt map whose SHA-256 matches it, and every claim of absence names its command. Every finding has its final status: fixed, with its commit, or by design. Each review names the limits that still apply: the three gaps suspended to M2 (entry 59, HANDOFF §10 item 19) where they could arise, and the precision costs for M4. Ojas's approval to merge the pull request is their sign-off (spec §10), as it was for the first passes.
+  - **No finding can skip a test, apart from those spec §2 calls by design:** what a test reads at run time through `fs`, a tool or the runner, which static analysis cannot see. Each is labelled unproven, and M2's records close it. The final pass found one more of them, vuejs/core's Finding 6.
+  - **The deferred notes are settled** ([2026-11-21-golden-graphs-deferred.md](docs/superpowers/plans/2026-11-21-golden-graphs-deferred.md)). Each was checked again on `main`, and none can skip a test.
+    - Fixed: items 3, 8, 10 (the oracle's header) and 11 (spacing) in `3a3e7ec`, and item 17, already, in `638a2a9`.
+    - Deferred to M4: items 1, 2, 4 and 5. In each, the `createRequire` escape makes a file uncertain where it could be precise.
+    - Decided, with a reason each: the rest. Item 15's `pnpm-workspace.yaml` with no `packages:` key holds the root only, as pnpm documents and as the engine reads it.
+  - **The golden-graphs plan is closed.** Every step is ticked from its task's commit on `main`.
+  - **M1's criterion is met when this pull request merges:** the six reviews are signed off; `check` exits 0 on all six with no disagreement, no `open` entry and every `accepted.json` empty; and every unsafe finding is fixed (entries 41, 42, 44 to 50, 52 and 57; the oracle's own bugs in `18559be` and `f7da2e2`), with three gaps suspended to M2 by Ojas's call (entry 59). With T6 (entry 58), P10 (HANDOFF §9) and SMAP byte-identical across OSes (entries 33 and 34), every exit criterion of M1 in roadmap §1 is met, and M2 can start.
+- **Evidence.**
+  - **The six maps** (`summary.json`, engine `trommel-static-6`):
+
+    | Repository | Files | Lexed | Tests | Nodes | Edges | Uncertain files | Tests that reach one |
+    |---|---|---|---|---|---|---|---|
+    | honojs/hono | 586 | 458 | 147 | 3,047 | 8,189 | 84 | 28 |
+    | excalidraw/excalidraw | 1,343 | 722 | 154 | 4,548 | 18,703 | 21 | 154 |
+    | vuejs/core | 705 | 517 | 198 | 2,494 | 11,218 | 50 | 198 |
+    | toss/es-toolkit | 4,880 | 2,027 | 712 | 8,557 | 26,322 | 34 | 0 |
+    | prettier/prettier | 9,806 | 6,057 | 1,610 | 14,895 | 83,038 | 661 | 1,610 |
+    | typescript-eslint/typescript-eslint | 7,400 | 2,814 | 332 | 14,654 | 34,853 | 550 | 332 |
+
+  - **The check's totals:**
+
+    | Repository | Files compared | Unparsed | Sites | Resolutions | Disagreements | Accepted | Open |
+    |---|---|---|---|---|---|---|---|
+    | honojs/hono | 374 | 0 | 770 | 3,063 | 0 | 0 | 0 |
+    | excalidraw/excalidraw | 701 | 0 | 4,175 | 12,433 | 0 | 0 | 0 |
+    | vuejs/core | 471 | 0 | 1,724 | 9,084 | 0 | 0 | 0 |
+    | toss/es-toolkit | 2,008 | 0 | 5,662 | 25,732 | 0 | 0 | 0 |
+    | prettier/prettier | 4,784 | 613 | 2,522 | 42,732 | 0 | 0 | 0 |
+    | typescript-eslint/typescript-eslint | 2,213 | 51 | 2,067 | 9,952 | 0 | 0 | 0 |
+
+  - **The findings:** 33 in the six reviews. 26 are fixed, each with its commit: hono 3 of 4, excalidraw 3 of 4, vuejs/core 4 of 6, es-toolkit 5 of 6, prettier 7 of 8 and typescript-eslint 4 of 5. The other 7 are by design. In every review all 100 sampled edges are right.
+  - **The final pass checked its claims against the source.** For example, es-toolkit's Finding 6 is live but by design: `check-dist.spec.ts` builds and packs the package at run time, and by its imports it reaches five files, itself included, and no source file. Prettier's 613 unparsed files were recounted with TypeScript's parser over the pinned tree, which gave the summary's 4,784 compared files once `git ls-tree -z` kept the three non-ASCII paths unquoted.
+  - **No engine change,** so no golden summary or fixture pin moved, and `check` exits 0 as it did at `67eb828`.
+- **Implication.** M1 is done once this pull request merges. M2's design takes up the three gaps of HANDOFF §10 item 19. M4's precision work gets each review's "Precision costs for M4", items 1, 2, 4 and 5 of the deferred notes, and entry 47's alternative.
