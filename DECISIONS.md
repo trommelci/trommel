@@ -1699,3 +1699,35 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - **The final pass checked its claims against the source.** For example, es-toolkit's Finding 6 is live but by design: `check-dist.spec.ts` builds and packs the package at run time, and by its imports it reaches five files, itself included, and no source file. Prettier's 613 unparsed files were recounted with TypeScript's parser over the pinned tree, which gave the summary's 4,784 compared files once `git ls-tree -z` kept the three non-ASCII paths unquoted.
   - **No engine change,** so no golden summary or fixture pin moved, and `check` exits 0 as it did at `67eb828`.
 - **Implication.** M1 is done once this pull request merges. M2's design takes up the three gaps of HANDOFF §10 item 19. M4's precision work gets each review's "Precision costs for M4", items 1, 2, 4 and 5 of the deferred notes, and entry 47's alternative.
+
+## 63. M2's design: Vitest only, local runs in WSL, a coverage provider with a start-up preload, records clear causes about which imports a file has (2026-12-12)
+
+- **Context.** M1 is done (entry 62), and M2 is dynamic recording (roadmap §1). HANDOFF §1 listed what M2's design had to take up: the three gaps of HANDOFF §10 item 19, the minimum Vitest and Jest versions, the foundation review's L7, and two recommendations of roadmap §6 that were not yet decided: Vitest recording before Jest's, and the replay container started in M2. The design is [docs/superpowers/specs/2026-12-12-m2-vitest-recording-design.md](docs/superpowers/specs/2026-12-12-m2-vitest-recording-design.md), approved on 2026-12-12.
+- **Decision.**
+  - **Jest moves after K1.** M2 records Vitest only, and T7 is measured on Vitest. 13 of the 15 replay candidates use Vitest (roadmap §6). prettier, the only Jest repository among the six clones, is recorded once Jest is. Jest's minimum version is chosen then.
+  - **Vitest 3.0 is the floor.** The clones run Vitest 3.0 to 5.1, and the custom coverage provider API is in 3.0's source (tag `v3.0.0`) as it is in 5.1's. A CI job checks the recorder against Vitest 3, 4 and 5 (design §5.4).
+  - **The open-source suites run locally in WSL, with no container.** excalidraw (Vitest 3.0), vuejs/core (4.1) and hono (5.0) are each checked out from its clone at the golden-graph pin and recorded with its reviewed golden config (design §8). The replay container stays in M4. The downloads are an official Node build and three installs, and each is asked for first.
+  - **The recorder is a Vitest custom coverage provider.** `trommel record` adds `--coverage.enabled --coverage.provider=custom --coverage.customProviderModule=<recorder>` to the command, so no project file changes. `coverage` is a root-only option, so one flag covers every project, and a replayed commit needs no edit.
+  - **A preload covers the main process's start-up.** The provider loads only after Vitest has read its config and built its plugins. So `trommel record` also adds the recorder's preload to `NODE_OPTIONS`, which hooks `fs`, `fs/promises`, `child_process` and `worker_threads` from each process's first line (design §5.2).
+    - A run whose main process started without the preload, because a script overwrote `NODE_OPTIONS`, gives every record a `preload-missing` flag.
+    - A child of the main process other than Vitest's pool workers and esbuild's service gives every record a `subprocess` flag.
+    - `env/NODE_OPTIONS` is measured with the preload taken out, so a record can match a run made without the recorder.
+  - **A record may clear the causes of a `u:` node that say which imports a file has, never those that say where an import resolves** (design §4.4).
+    - Clearable: a lexer diagnostic, an import with a non-literal specifier, and a file the lexer does not read that Vite turned into a module. A record clears them when its test's scope ran the file, Vite transformed the file in that run, and every resolution observed for it agrees with the static resolver. M2's spike checks, for each Vitest major, that every import of a transformed file passes through the recorder's hooks; a major where it does not clears nothing.
+    - Never cleared: every other cause, every stylesheet cause included, and any cause the engine adds later, until a DECISIONS entry says otherwise.
+    - A record lists what it cleared as (node, cause) pairs, and a node counts as cleared only when all its causes are.
+    - The static map's builder tags each cause with its kind beside the map. The tag is in neither SMAP nor the `u:` node's hash, so the engine stays `trommel-static-6` and no golden hash moves.
+  - **The rest of the record contract (design §4) is its own entry,** written at the start of M2's first plan, before any record is written. The three gaps of entry 59 are decided in M2's third plan, each with a fixture (design §7).
+- **Alternatives.**
+  - **A Vite plugin that the project adds** gives resolutions through Vite's public hooks, but it needs a config edit in every repository and in every commit M4 replays, and projects do not inherit root plugins by default.
+  - **A preload as the whole design** follows Node children for free, but it still needs Vitest's hooks to tie a read to a test file, and a project's scripts can overwrite `NODE_OPTIONS`. It is kept for start-up, and as M4's lever for following Node subprocesses.
+  - **No preload** leaves a start-up read that leaves no trace in the final configuration as a gap that can skip a test, which the safety bar does not allow.
+  - **Clearing non-literal imports only** frees almost no test of excalidraw or vuejs/core. Every test there reaches a `u:` node (entry 62), and non-literal imports are few of the causes: 8 of excalidraw's against 72 lexer diagnostics, and 10 of vuejs/core's against 33 lexer diagnostics and 4 files not lexed.
+  - **Starting the replay container in M2** puts Docker and the container's design ahead of the first record. Docker is not installed on the development machine, and three local suites are enough for M2's exit criteria.
+- **Evidence.**
+  - The provider API (`startCoverage`, `takeCoverage`, `stopCoverage`, `initialize`, `onAfterSuiteRun` with `testFiles` and `projectName`), read from Vitest's source at `v3.0.0`, and `coverage` among Vitest's `NonProjectOptions`.
+  - The clones' Vitest versions, from their lockfiles: excalidraw 3.0.6, vuejs/core 4.1.10, hono 5.0.1, es-toolkit 4.1.10.
+  - The causes in the golden summaries at `trommel-static-6`.
+  - Ubuntu's Node 22.22.1 in WSL was built without TypeScript support (`process.features.typescript` is false), so the runs use an official build of Node 22.18 or later.
+  - No code changed.
+- **Implication.** Roadmap §1's M2 row drops Jest's reporter, and roadmap §6's two recommendations are decided. Architecture §8.1's risk 4 and §8.3's question 4 are answered for Vitest. M2 is built in three plans, each its own pull request: the record contract and core, the recorder on Trommel, and the open-source runs with T7 (design §10).
