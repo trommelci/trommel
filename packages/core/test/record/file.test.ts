@@ -99,6 +99,26 @@ describe('record file', () => {
     });
   });
 
+  it('round-trips the bytes it accepts', () => {
+    const r1 = sampleRecord({
+      test: 'test/a.test.ts',
+      discharged: [['u:src/a.ts', 'line 1: non-literal']],
+      flags: [['subprocess', 'git']],
+      envRead: ['LANG', 'TZ'],
+    });
+    const r2 = sampleRecord({ test: 'test/b.test.ts' });
+    const u1 = { test: 'test/c.test.ts', project: '', reason: 'failed' as const };
+    const u2 = { test: 'test/d.test.ts', project: 'web', reason: 'browser' as const };
+    const text = encodeRecords({
+      format: RECORDS_FORMAT,
+      configs: { cfg1: SAMPLE_CONFIG },
+      records: [r1, r2],
+      unrecorded: [u1, u2],
+    });
+
+    expect(encodeRecords(parseRecords(text))).toBe(text);
+  });
+
   const makeInvalid = (): Record<string, unknown> => JSON.parse(encodeRecords({
     format: RECORDS_FORMAT,
     configs: {},
@@ -217,6 +237,153 @@ describe('record file', () => {
         const deps: Record<string, unknown> = {};
         Object.defineProperty(deps, '__proto__', { value: { polluted: true }, enumerable: true });
         doc['configs'] = { cfg: { ...SAMPLE_CONFIG, deps } };
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: 'an environment value that is not 64 lower-case hex characters',
+      field: /environment/i,
+      text: () => {
+        const doc = makeInvalid();
+        const rec = (doc['records'] as Record<string, unknown>[])[0]!;
+        rec['environment'] = { runtime: 'node 22.18.0' };
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: 'an environment value with uppercase hex',
+      field: /environment/i,
+      text: () => {
+        const doc = makeInvalid();
+        const rec = (doc['records'] as Record<string, unknown>[])[0]!;
+        rec['environment'] = { runtime: 'A'.repeat(64) };
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: 'envRead that is not sorted',
+      field: /envRead/i,
+      text: () => {
+        const doc = makeInvalid();
+        const rec = (doc['records'] as Record<string, unknown>[])[0]!;
+        rec['envRead'] = ['TZ', 'LANG'];
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: 'envRead with a duplicate',
+      field: /envRead/i,
+      text: () => {
+        const doc = makeInvalid();
+        const rec = (doc['records'] as Record<string, unknown>[])[0]!;
+        rec['envRead'] = ['TZ', 'TZ'];
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: 'records that are not sorted',
+      field: /records/i,
+      text: () => {
+        const doc = makeInvalid();
+        doc['records'] = [sampleRecord({ test: 'test/b.test.ts' }), sampleRecord({ test: 'test/a.test.ts' })];
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: 'records that are not sorted by canonical JSON tie-break',
+      field: /records/i,
+      text: () => {
+        const doc = makeInvalid();
+        doc['records'] = [
+          sampleRecord({ flags: [['untracked-read', 'a']] }),
+          sampleRecord({ flags: [['subprocess', 'git']] }),
+        ];
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: 'duplicate records',
+      field: /records/i,
+      text: () => {
+        const doc = makeInvalid();
+        doc['records'] = [sampleRecord(), sampleRecord()];
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: 'unrecorded that is not sorted',
+      field: /unrecorded/i,
+      text: () =>
+        JSON.stringify({
+          ...makeInvalid(),
+          unrecorded: [
+            { test: 'test/z.test.ts', project: '', reason: 'failed' },
+            { test: 'test/a.test.ts', project: '', reason: 'failed' },
+          ],
+        }),
+    },
+    {
+      name: 'duplicate unrecorded entries',
+      field: /unrecorded/i,
+      text: () =>
+        JSON.stringify({
+          ...makeInvalid(),
+          unrecorded: [
+            { test: 'test/fail.test.ts', project: '', reason: 'failed' },
+            { test: 'test/fail.test.ts', project: '', reason: 'failed' },
+          ],
+        }),
+    },
+    {
+      name: 'an unknown field on the file',
+      field: /records file/i,
+      text: () => JSON.stringify({ ...makeInvalid(), extra: true }),
+    },
+    {
+      name: 'an unknown field on a record',
+      field: /records\[0\]/i,
+      text: () => {
+        const doc = makeInvalid();
+        const rec = (doc['records'] as Record<string, unknown>[])[0]!;
+        rec['extra'] = 1;
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: 'an unknown field on snapshot',
+      field: /snapshot/i,
+      text: () => {
+        const doc = makeInvalid();
+        const rec = (doc['records'] as Record<string, unknown>[])[0]!;
+        (rec['snapshot'] as Record<string, unknown>)['extra'] = 1;
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: 'an unknown field on sources',
+      field: /sources/i,
+      text: () => {
+        const doc = makeInvalid();
+        const rec = (doc['records'] as Record<string, unknown>[])[0]!;
+        (rec['sources'] as Record<string, unknown>)['extra'] = 1;
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: 'an unknown field on unrecorded',
+      field: /unrecorded\[0\]/i,
+      text: () =>
+        JSON.stringify({
+          ...makeInvalid(),
+          unrecorded: [{ test: 'test/fail.test.ts', project: '', reason: 'failed', extra: 1 }],
+        }),
+    },
+    {
+      name: 'an unknown field on a config',
+      field: /configs\["cfg"\]/i,
+      text: () => {
+        const doc = makeInvalid();
+        doc['configs'] = { cfg: { ...SAMPLE_CONFIG, extra: 1 } };
         return JSON.stringify(doc);
       },
     },
