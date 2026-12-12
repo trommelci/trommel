@@ -1804,7 +1804,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   10. **The merge** (design §6.2).
       - Records are keyed by (project, test).
       - Records with equal digest, environment and flags are one: the one with the earliest `time` is kept, and a tie goes to the smaller canonical JSON.
-      - Records are sorted by test, project, environment digest, digest and time.
+      - Records are sorted by test, project, environment digest, digest and time, then by canonical JSON, so records equal in those five fields still have one order.
       - `configs` are united, and one key with two different contents is an error.
       - `unrecorded` entries are united without duplicates.
 
