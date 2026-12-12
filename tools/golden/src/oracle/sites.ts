@@ -1,6 +1,7 @@
 // The oracle's import sites: every place TypeScript's parser finds a module loaded at run time.
 // It shares nothing with Trommel's lexer. The call lists below come from the Vitest and Jest API
-// documentation. Every site returned is a runtime site by construction.
+// documentation. Every site returned is a runtime site, except in ambient code: `declare namespace`,
+// `declare global` and `declare const … = require()` still give sites, which are extras only.
 
 import ts from 'typescript';
 import type { ImportKind } from '@trommel/core';
@@ -88,7 +89,7 @@ const memberOf = (node: ts.Node): { readonly receiver: ts.Expression; readonly n
 
 const isRequireIdent = (node: ts.Node | undefined): boolean => node !== undefined && ts.isIdentifier(node) && node.text === 'require';
 
-export const importSites =(path: string, text: string): SiteScan => {
+export const importSites = (path: string, text: string): SiteScan => {
   const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKindOf(path));
   const sites: Site[] = [];
   const createRequireNames = new Set<string>(['createRequire']);

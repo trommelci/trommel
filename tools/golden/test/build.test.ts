@@ -50,6 +50,7 @@ describe('buildGolden', () => {
   it('throws with the CLI stderr when the commit does not exist', async () => {
     const { dir } = makeRepo(FILES);
     made.push(dir);
-    await expect(buildGolden(dir, 'f'.repeat(40), scratch())).rejects.toThrow(/graph|f{40}|unknown|revision/i);
+    // The message starts `trommel graph --rev … exited with 1: `; only the CLI's stderr adds `trommel: `.
+    await expect(buildGolden(dir, 'f'.repeat(40), scratch())).rejects.toThrow(/exited with 1: trommel: /);
   });
 });

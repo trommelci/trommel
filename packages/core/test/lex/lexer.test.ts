@@ -189,6 +189,12 @@ describe('createRequire', () => {
   it('treats module.createRequire and m.createRequire alike', () => {
     expect(specs("const load = m.createRequire(__filename);\nload('./z');")).toEqual([['require', './z']]);
   });
+  it('reads a property that shares an alias name as no call of it', () => {
+    expect(specs("const load = createRequire(import.meta.url);\nobj.load('./x');\nload('./a');")).toEqual([['require', './a']]);
+  });
+  it('binds no alias to the result of a chained call', () => {
+    expect(specs("const pkg = createRequire(import.meta.url)('./package.json');\npkg('./x');")).toEqual([['require', './package.json']]);
+  });
   it('gives a non-literal record for a non-literal call (es-toolkit SDK)', () => {
     expect(specs('const absRequire = createRequire(p);\nabsRequire(p2).setup();')).toEqual([['require', null]]);
   });

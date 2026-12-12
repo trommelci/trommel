@@ -1,8 +1,8 @@
 # Trommel
 
-Trommel is an open-source CI test-intelligence project under early development (currently milestone M1, the static graph engine). Across its 10-milestone roadmap, it is designed to become a self-hostable service that selects tests with machine-checkable proofs, quarantines flaky tests without reruns, and tracks test-minutes saved alongside a measured escape rate. Today, only the zero-dependency static graph engine and shadow-mode CLI exist; every plan still runs every test.
+Trommel is an open-source CI test-intelligence project under early development: milestone M1, the static graph engine, is done, and M2 is next. Across its 10-milestone roadmap, it is designed to become a self-hostable service that selects tests with machine-checkable proofs, quarantines flaky tests without reruns, and tracks test-minutes saved alongside a measured escape rate. Today, only the zero-dependency static graph engine and shadow-mode CLI exist; every plan still runs every test.
 
-> **Status:** Trommel is pre-release, in **milestone M1** (in progress). Every plan today runs every test in **shadow mode** because dynamic test records (M2) do not exist yet, so no skip can be proven safe. The runner plugins (`packages/vitest`, `packages/jest`), server, Postgres database, GitHub App, flake quarantine, and UI (M2–M10) are design only.
+> **Status:** Trommel is pre-release. **Milestone M1** is done (DECISIONS 62), and M2 has not started. Every plan today runs every test in **shadow mode** because dynamic test records (M2) do not exist yet, so no skip can be proven safe. The runner plugins (`packages/vitest`, `packages/jest`), server, Postgres database, GitHub App, flake quarantine, and UI (M2–M10) are design only.
 
 ---
 
@@ -49,7 +49,7 @@ flowchart LR
 
 ## How it works
 
-### Works today (M1, in progress — static graph and shadow mode)
+### Works today (M1 — static graph and shadow mode)
 
 Everything currently implemented lives in [`packages/core`](packages/core/src/index.ts) and [`packages/cli`](packages/cli/src/main.ts), written in erasable TypeScript with **zero runtime dependencies**, running directly on Node.js `>=22.18` from git objects (never working-tree bytes) so outputs are deterministic across operating systems.
 
@@ -98,7 +98,7 @@ The following components do **not** exist yet — they are placeholders or desig
 - **Empty workspace stubs:** [`packages/vitest`](packages/vitest/README.md), [`packages/jest`](packages/jest/README.md), [`tools/toyrepo`](tools/toyrepo/README.md), and [`tools/replay`](tools/replay/README.md) currently contain `export {};`.
 - **Unbuilt CLI commands:** `init`, `record`, `run`, `gate`, `upload`, `verify`, and `doctor` are planned for M2–M6 and do not exist in `packages/cli`.
 - **Unbuilt backend & integrations (M5–M10):** there is no HTTP/WebSocket server, Postgres 18 schema/queue/RLS, blob store, GitHub App, OIDC trust-lane verification, SPRT flake quarantine, CUSUM duration detector, LPT/knapsack budget mode, pytest support, or React UI.
-- **Open M1 work:** all nine static-graph fixes of [HANDOFF.md §8](HANDOFF.md#8-after-day-10-the-rest-of-m1) are done, and no golden repository has an `open` check disagreement. T6 measurement on the 6 golden repositories and final review sign-offs remain before M1 closes ([HANDOFF.md](HANDOFF.md) §8).
+- **M1's close:** all nine static-graph fixes of [HANDOFF.md §8](HANDOFF.md#8-after-day-10-the-rest-of-m1) are done, and no golden repository has an `open` check disagreement. T6 is met on the 6 golden repositories (DECISIONS 58), and the six golden-graph reviews' final passes are signed off (DECISIONS 62). Three gaps where a runner's or a tool's config decides what loads are suspended to M2 ([HANDOFF.md](HANDOFF.md) §10 item 19).
 
 ```mermaid
 flowchart LR
@@ -130,7 +130,7 @@ Milestones follow [docs/roadmap.md](docs/roadmap.md) and finish when their exit 
 flowchart TB
   subgraph P1["Selection core (M1–M4)"]
     direction LR
-    M1["M1: Static graph engine<br/>In progress"] --> M2["M2: Dynamic recording<br/>Planned"]
+    M1["M1: Static graph engine<br/>Done"] --> M2["M2: Dynamic recording<br/>Planned"]
     M2 --> M3["M3: Safe selector + Lite<br/>Planned"]
     M3 --> M4["M4: Replay + K1 gate<br/>Planned"]
   end
@@ -147,16 +147,16 @@ flowchart TB
   M4 --> M5
   M7 --> M8
 
-  classDef inprog fill:#d97706,stroke:#f59e0b,color:#ffffff
+  classDef done fill:#15803d,stroke:#22c55e,color:#ffffff
   classDef planned fill:#334155,stroke:#64748b,color:#f8fafc
-  class M1 inprog
+  class M1 done
   class M2,M3,M4,M5,M6,M7,M8,M9,M10 planned
 ```
-*Milestone progression across M1–M10: only M1 is under way; M2–M10 have not started.*
+*Milestone progression across M1–M10: M1 is done; M2–M10 have not started.*
 
 | Milestone | Status | Built or remaining |
 |---|---|---|
-| **M1: Snapshots + static graph engine** | **In progress** | **Built:** `core/git`, TS/JS lexer (with value-`require`, call-form, and regex-state fixes), union resolver (`r:`/`c:` hubs, object `browser`, `${configDir}`, symlinks, glob dialect normalization, `g:glob:<digest>` keys), npm/pnpm/yarn lockfile readers with a lockfile node for phantom dependencies, nested project lockfiles, `file:`/`link:`/`portal:` links, stylesheet scanning and `trommel.config.json` runner aliases, JSX automatic runtime imports, CSR graph (`trommel-static-6`) + `whyPath`, SMAP v0 codec, CLI (`graph`, `diff`, `plan`, `explain`), shadow CI skeleton, `tools/corpus` collector, `tools/golden` + CI.<br/>**Remaining:** T6 on the 6 golden repos, final review sign-off ([HANDOFF.md](HANDOFF.md) §8). |
+| **M1: Snapshots + static graph engine** | **Done** (DECISIONS 62) | **Built:** `core/git`, TS/JS lexer (with value-`require`, call-form, and regex-state fixes), union resolver (`r:`/`c:` hubs, object `browser`, `${configDir}`, symlinks, glob dialect normalization, `g:glob:<digest>` keys), npm/pnpm/yarn lockfile readers with a lockfile node for phantom dependencies, nested project lockfiles, `file:`/`link:`/`portal:` links, stylesheet scanning and `trommel.config.json` runner aliases, JSX automatic runtime imports, CSR graph (`trommel-static-6`) + `whyPath`, SMAP v0 codec, CLI (`graph`, `diff`, `plan`, `explain`), shadow CI skeleton, `tools/corpus` collector, `tools/golden` + CI.<br/>**Left open:** three gaps suspended to M2 and the precision costs for M4 ([HANDOFF.md](HANDOFF.md) §8 and §10 item 19). |
 | **M2: Dynamic recording** | Not started (planned) | Vitest/Jest coverage + fs-hook plugins (empty stubs today), shard-independent merge, `trommel record`, overhead benchmark (T7). |
 | **M3: Safe selector + GitHub + Lite mode** | Not started (planned) | Union closure checks, `trommel run`/`gate`/`verify`, SMAP record layer, signed/unsigned proofs, Lite-mode cache trust, ≥10k-mutant seeded gate. |
 | **M4: Replay harness + kill gate (K1)** | Not started (planned) | Containerized historical replay (`tools/replay` stub) across ≥5 repos × ≥200 commits; K1 kill/pivot check (T1). |
