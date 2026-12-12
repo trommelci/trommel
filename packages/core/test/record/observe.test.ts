@@ -153,6 +153,33 @@ describe('observe', () => {
     expect(trackedRes.fsRead).toEqual(new Set(['src/a.json']));
   });
 
+  it('a read after another test removes its directory is flagged', () => {
+    const ctx = makeObserveContext();
+    const own: FileEvent[] = [
+      { op: 'write', path: '/repo/out/x.json', real: '/repo/out/x.json', found: 'file', t: 1 },
+      { op: 'read', path: '/repo/out/x.json', real: '/repo/out/x.json', found: null, t: 3 },
+    ];
+    const res = observe(own, [], ctx, [{ op: 'remove', path: '/repo/out', real: '/repo/out', found: null, t: 2 }]);
+    expect(res.flags).toEqual([['untracked-read', 'out/x.json']]);
+
+    const kept = observe(own, [], ctx);
+    expect(kept.flags).toEqual([]);
+  });
+
+  it('a read after another test renames onto its directory is flagged', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/repo/out/x.json', real: '/repo/out/x.json', found: 'file', t: 1 },
+        { op: 'read', path: '/repo/out/x.json', real: '/repo/out/x.json', found: 'file', t: 3 },
+      ],
+      [],
+      ctx,
+      [{ op: 'write', path: '/repo/out', real: '/repo/out', found: 'dir', t: 2 }],
+    );
+    expect(res.flags).toEqual([['untracked-read', 'out/x.json']]);
+  });
+
   it("a read after the record's own last write is still an output", () => {
     const ctx = makeObserveContext();
     const res = observe(
