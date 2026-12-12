@@ -110,15 +110,20 @@ export function observe(
     if (loc === null) {
       return undefined;
     }
-    const times = writes.get(outputKey(ctx.root, loc, windows));
-    if (times === undefined) {
-      return undefined;
-    }
+    // A write, removal or rename onto an ancestor directory counts as one of the path (DECISIONS 64 item 6).
+    const key = outputKey(ctx.root, loc, windows);
     let best: number | undefined;
-    for (const t of times) {
-      if (t < beforeT && (best === undefined || t > best)) {
-        best = t;
+    let end = key.length;
+    while (end > 2) {
+      const times = writes.get(key.slice(0, end));
+      if (times !== undefined) {
+        for (const t of times) {
+          if (t < beforeT && (best === undefined || t > best)) {
+            best = t;
+          }
+        }
       }
+      end = key.lastIndexOf('/', end - 1);
     }
     return best;
   };
