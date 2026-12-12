@@ -606,10 +606,18 @@ describe('observe', () => {
       readEvent('/repo/link.json', { real: '/repo/src/a.json', t: 8 }),
       readEvent('/repo/node_modules/lodash/package.json', { t: 9 }),
       readEvent('/etc/hosts', { t: 10 }),
+      { op: 'write', path: '/repo/multi.json', real: '/repo/multi.json', found: 'file', t: 1 },
+      { op: 'write', path: '/repo/multi.json', real: '/repo/multi.json', found: 'file', t: 3 },
+      { op: 'remove', path: '/repo/multi.json', real: '/repo/multi.json', found: null, t: 5 },
+      readEvent('/repo/multi.json', { t: 6 }),
+      readEvent('/repo/multi.json', { t: 2 }),
     ];
     const scripts = ['/repo/src/a.json', '/repo/gen/x.js', 'virtual:x', '/etc/script.js'];
     const others: FileEvent[] = [
       { op: 'write', path: '/repo/shared.json', real: '/repo/shared.json', found: 'file', t: 2 },
+      { op: 'write', path: '/repo/multi.json', real: '/repo/multi.json', found: 'file', t: 4 },
+      { op: 'remove', path: '/repo/shared.json', real: '/repo/shared.json', found: null, t: 3 },
+      { op: 'remove', path: '/repo/gen', real: '/repo/gen', found: null, t: 0 },
     ];
     const baseline = observe(events, scripts, ctx, others);
 
@@ -617,8 +625,9 @@ describe('observe', () => {
       fc.property(
         fc.shuffledSubarray(events, { minLength: events.length, maxLength: events.length }),
         fc.shuffledSubarray(scripts, { minLength: scripts.length, maxLength: scripts.length }),
-        (shuffledEvents, shuffledScripts) => {
-          expect(observe(shuffledEvents, shuffledScripts, ctx, others)).toEqual(baseline);
+        fc.shuffledSubarray(others, { minLength: others.length, maxLength: others.length }),
+        (shuffledEvents, shuffledScripts, shuffledOthers) => {
+          expect(observe(shuffledEvents, shuffledScripts, ctx, shuffledOthers)).toEqual(baseline);
         },
       ),
       { numRuns: 100 },
