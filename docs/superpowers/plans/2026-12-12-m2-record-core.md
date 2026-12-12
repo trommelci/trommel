@@ -432,10 +432,10 @@ git commit -s -F <scratch>/msg.txt   # feat(core): record environment components
     readonly bookkeeping: readonly string[];
   }
   ```
-- Consumes: `toRepoPath` (Task 4), `readLockfile` and `type LockfileState`.
+- Consumes: `toRepoPath` (Task 4), `readLockfile` and `type LockfileState`, and `projectOf` and `type NestedProject` from `lockfile/nested.ts`.
 - Produces, from `record/map-path.ts`:
-  - `packageNode(repoPath: string, lockfile: LockfileState): string | null`
-  - `interface MappingContext { readonly root: string; readonly index: TreeIndex; readonly lockfile: LockfileState; readonly bookkeeping: readonly string[] }`
+  - `packageNode(repoPath: string, lockfile: LockfileState, nested: readonly NestedProject[]): string | null`
+  - `interface MappingContext { readonly root: string; readonly index: TreeIndex; readonly lockfile: LockfileState; readonly nested: readonly NestedProject[]; readonly bookkeeping: readonly string[] }`. `nested` is `nestedProjects(vfs.files(), resolver.workspaces().members)`, as `addNestedProjects` computes it; tests give it directly.
   - `type Mapped = { readonly kind: 'nodes'; readonly nodes: readonly string[] } | { readonly kind: 'none'; readonly why: 'node' | 'outside' | 'bookkeeping' } | { readonly kind: 'unmapped'; readonly detail: string }`
   - `mapLocation(location: string, use: 'run' | 'read', ctx: MappingContext): Mapped`
 
@@ -456,6 +456,8 @@ Build `ctx` from `fakeRepo` with a `package-lock.json` holding `node_modules/lod
 | `/repo/node_modules/.pnpm/foo@1.0.0/node_modules/foo/i.js` (pnpm) | run | `nodes: ['p:pnpm:foo@*']` |
 | `/repo/node_modules/.pnpm/@s+bar@2.0.0/node_modules/@s/bar/i.js` (pnpm) | run | `nodes: ['p:pnpm:@s/bar@*']` |
 | `/repo/node_modules/nobody/i.js` | run | `{ kind: 'unmapped', detail: 'node_modules/nobody/i.js' }` |
+| `/repo/tools/x/node_modules/.pnpm/foo@1.0.0/node_modules/foo/i.js` (pnpm, with `nested` holding `tools/x`) | run | `{ kind: 'unmapped', detail: 'tools/x/node_modules/.pnpm/foo@1.0.0/node_modules/foo/i.js' }`, though the root lockfile has `foo` |
+| `/repo/tools/x/node_modules/foo/i.js` (pnpm, `nested` holding `tools/x`) | read | `kind: 'unmapped'` |
 | `/repo/node_modules/.vite/vitest/deps/x.js` with bookkeeping `['/repo/node_modules/.vite']` | read | `{ kind: 'none', why: 'bookkeeping' }` |
 | the same | run | `kind: 'unmapped'` |
 | `\0virtual:x`, `virtual:x`, `/@id/__x00__virtual:x`, `data:text/javascript,1` | run | `kind: 'unmapped'`, detail the id without its query |
@@ -476,7 +478,7 @@ Expected: FAIL.
 6. a `node_modules/` segment, through `packageNode`;
 7. otherwise `f:<path>`.
 
-`packageNode` takes the name after the last `node_modules/` segment (two segments when the first starts with `@`). A name that starts with `.` is no package. Then it builds the npm location key, or the pnpm or yarn name node, and returns it only if `lockfile.lockfile.hash(key) !== undefined`.
+`packageNode` returns null for a path below a nested project (`projectOf(repoPath, nested) !== null`; DECISIONS 64 item 6). Otherwise it takes the name after the last `node_modules/` segment (two segments when the first starts with `@`). A name that starts with `.` is no package. Then it builds the npm location key, or the pnpm or yarn name node, and returns it only if `lockfile.lockfile.hash(key) !== undefined`.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
