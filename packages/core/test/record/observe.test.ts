@@ -123,6 +123,54 @@ describe('observe', () => {
     expect(res.fsRead).toEqual(new Set(['out.json']));
   });
 
+  it("a read after another test's later write is flagged", () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/repo/out.json', real: '/repo/out.json', found: 'file', t: 1 },
+        readEvent('/repo/out.json', { t: 3 }),
+      ],
+      [],
+      ctx,
+      [{ op: 'write', path: '/repo/out.json', real: '/repo/out.json', found: 'file', t: 2 }],
+    );
+    expect(res.nodes).toEqual(new Set(['f:out.json']));
+    expect(res.flags).toEqual([['untracked-read', 'out.json']]);
+    expect(res.fsRead).toEqual(new Set(['out.json']));
+
+    const trackedRes = observe(
+      [
+        { op: 'write', path: '/repo/src/a.json', real: '/repo/src/a.json', found: 'file', t: 1 },
+        readEvent('/repo/src/a.json', { t: 3 }),
+      ],
+      [],
+      ctx,
+      [{ op: 'remove', path: '/repo/src/a.json', real: '/repo/src/a.json', found: null, t: 2 }],
+    );
+    expect(trackedRes.nodes).toEqual(new Set(['f:src/a.json']));
+    expect(trackedRes.flags).toEqual([['modified-read', 'src/a.json']]);
+    expect(trackedRes.fsRead).toEqual(new Set(['src/a.json']));
+  });
+
+  it("a read after the record's own last write is still an output", () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/repo/out.json', real: '/repo/out.json', found: 'file', t: 2 },
+        readEvent('/repo/out.json', { t: 3 }),
+      ],
+      [],
+      ctx,
+      [
+        { op: 'write', path: '/repo/out.json', real: '/repo/out.json', found: 'file', t: 1 },
+        { op: 'write', path: '/repo/out.json', real: '/repo/out.json', found: 'file', t: 4 },
+      ],
+    );
+    expect(res.nodes).toEqual(new Set());
+    expect(res.flags).toEqual([]);
+    expect(res.fsRead).toEqual(new Set());
+  });
+
   it('a stat miss where S has the file', () => {
     const ctx = makeObserveContext();
     const res = observe(
