@@ -10,6 +10,7 @@ export type Command =
   | { readonly name: 'diff'; readonly base: string; readonly head: string }
   // explain's `map` is null without --map: it then reads MAP_DIR at the repository root.
   | { readonly name: 'explain'; readonly test: string; readonly to: string | null; readonly map: string | null; readonly head: string; readonly json: boolean }
+  | { readonly name: 'record-merge'; readonly files: readonly string[]; readonly out: string }
   | { readonly name: 'plan'; readonly mode: Mode | null; readonly static: boolean; readonly map: string; readonly head: string; readonly shards: number | null };
 
 export class UsageError extends Error {
@@ -39,6 +40,10 @@ Commands:
 
       M1 has no test records, so no skip can be proven safe: every would-skip is unproven static
       reachability, --static runs in shadow mode only, and shadow mode runs every test.
+
+  record merge <file…> --out <file>
+      Merge records files from shards into one. The result does not depend on the order of
+      the files.
 
   explain <test> [--to <file|node>] [--map <dir>] [--head <rev>] [--json]
       Explain what the static plan decides for one test file, and why: every changed or
@@ -127,6 +132,19 @@ export function parseCommand(argv: readonly string[]): Command {
         throw new UsageError('explain takes one test file: trommel explain <test>');
       }
       return { name: 'explain', test: positionals[0]!, to: values.to ?? null, map: values.map ?? null, head: values.head ?? 'HEAD', json: values.json === true };
+    }
+    case 'record': {
+      if (rest[0] !== 'merge') {
+        throw new UsageError('trommel record -- <command> arrives with the recorder (M2 plan 2); only trommel record merge is built');
+      }
+      const { values, positionals } = parse(rest.slice(1), { out: { type: 'string' } });
+      if (positionals.length === 0) {
+        throw new UsageError('record merge takes at least one file: trommel record merge <file…> --out <file>');
+      }
+      if (values.out === undefined) {
+        throw new UsageError('record merge needs --out <file>');
+      }
+      return { name: 'record-merge', files: positionals, out: values.out };
     }
     default:
       throw new UsageError(`unknown command ${JSON.stringify(name)}`);

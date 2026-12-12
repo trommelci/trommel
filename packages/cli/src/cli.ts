@@ -14,6 +14,7 @@ import {
   canonicalJsonPretty,
   decodeSmap,
   diffLockfiles,
+  encodeRecords,
   encodeSmap,
   explainTest,
   GitVfs,
@@ -22,8 +23,10 @@ import {
   lsTree,
   MapError,
   merkleDiff,
+  mergeRecords,
   readBlobs,
   readLockfile,
+  parseRecords,
   readObjectFormat,
   repoRoot,
   runAll,
@@ -32,6 +35,7 @@ import {
   type LockfileState,
   type ObjectFormat,
   type Selection,
+  type RecordsFile,
   type Smap,
 } from '@trommel/core';
 
@@ -70,6 +74,8 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         return await explain(command, io);
       case 'plan':
         return await plan(command, io);
+      case 'record-merge':
+        return recordMerge(command, io);
     }
   } catch (error) {
     if (error instanceof UsageError) {
@@ -151,6 +157,25 @@ async function graph(command: Extract<Command, { name: 'graph' }>, io: Io): Prom
     `trommel graph: ${files.length} files, ${lexed.length} lexed; ${Object.keys(map.nodes).length} nodes, ${edges} edges; ` +
       `${map.tests.length} tests, ${Object.keys(map.uncertain).length} uncertain files; ${written} in ${Math.round(performance.now() - started)} ms\n`,
   );
+  return 0;
+}
+
+function recordMerge(command: Extract<Command, { name: 'record-merge' }>, io: Io): number {
+  const files: RecordsFile[] = [];
+  for (const name of command.files) {
+    const path = resolve(io.cwd, name);
+    try {
+      files.push(parseRecords(readFileSync(path, 'utf8')));
+    } catch (error) {
+      const cause = error as Error;
+      throw new Error(`${name}: ${cause.name === 'Error' ? '' : `${cause.name}: `}${cause.message}`, { cause: error });
+    }
+  }
+  const merged = mergeRecords(files);
+  const out = resolve(io.cwd, command.out);
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, encodeRecords(merged));
+  io.stderr(`trommel record merge: ${files.length} files, ${merged.records.length} records, ${merged.unrecorded.length} unrecorded\n`);
   return 0;
 }
 
