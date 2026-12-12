@@ -127,6 +127,12 @@ function asStringArray(value: unknown, field: string): string[] {
   return items.map((item, i) => asString(item, `${field}[${i}]`));
 }
 
+function assertSafeKey(key: string, field: string): void {
+  if (key === '__proto__') {
+    fail(`${field} must not contain "__proto__"`);
+  }
+}
+
 function asJsonValue(value: unknown, field: string): JsonValue {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') {
     return value;
@@ -140,6 +146,7 @@ function asJsonValue(value: unknown, field: string): JsonValue {
   if (isPlainObject(value)) {
     const out: Record<string, JsonValue> = {};
     for (const [k, v] of Object.entries(value)) {
+      assertSafeKey(k, field);
       out[k] = asJsonValue(v, `${field}.${k}`);
     }
     return out;
@@ -196,6 +203,7 @@ function parseEnvironment(value: unknown, field: string): Record<string, string 
   const obj = asObject(value, field);
   const out: Record<string, string | null> = {};
   for (const [key, item] of Object.entries(obj)) {
+    assertSafeKey(key, field);
     out[key] = asNullableString(item, `${field}[${JSON.stringify(key)}]`);
   }
   return out;
@@ -343,6 +351,7 @@ export function parseRecords(text: string): RecordsFile {
   const rawConfigs = asObject(doc['configs'], 'configs');
   const configs: Record<string, ReportedConfig> = {};
   for (const [key, cfg] of Object.entries(rawConfigs)) {
+    assertSafeKey(key, 'configs');
     configs[key] = parseConfig(cfg, `configs[${JSON.stringify(key)}]`);
   }
   const records = asArray(doc['records'], 'records').map((item, i) => parseRecord(item, i));

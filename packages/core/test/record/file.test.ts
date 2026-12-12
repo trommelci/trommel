@@ -186,6 +186,40 @@ describe('record file', () => {
       field: /json/i,
       text: () => '{not valid json',
     },
+    {
+      name: '"__proto__" in configs',
+      field: /configs/i,
+      text: () => {
+        const doc = makeInvalid();
+        const configs: Record<string, unknown> = {};
+        Object.defineProperty(configs, '__proto__', { value: SAMPLE_CONFIG, enumerable: true });
+        doc['configs'] = configs;
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: '"__proto__" in environment',
+      field: /environment/i,
+      text: () => {
+        const doc = makeInvalid();
+        const rec = (doc['records'] as Record<string, unknown>[])[0]!;
+        const env: Record<string, unknown> = {};
+        Object.defineProperty(env, '__proto__', { value: envHash('x'), enumerable: true });
+        rec['environment'] = env;
+        return JSON.stringify(doc);
+      },
+    },
+    {
+      name: '"__proto__" in deps',
+      field: /deps/i,
+      text: () => {
+        const doc = makeInvalid();
+        const deps: Record<string, unknown> = {};
+        Object.defineProperty(deps, '__proto__', { value: { polluted: true }, enumerable: true });
+        doc['configs'] = { cfg: { ...SAMPLE_CONFIG, deps } };
+        return JSON.stringify(doc);
+      },
+    },
   ];
 
   it.each(INVALID_CASES)('rejects $name with RecordsError naming the field', ({ field, text }) => {
