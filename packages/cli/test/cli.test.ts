@@ -4,8 +4,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { canonicalJson, decodeContainer, decodeSmap, encodeContainer, forwardReach } from '@trommel/core';
+import { canonicalJson, decodeContainer, decodeSmap, encodeContainer, encodeRecords, forwardReach, RECORDS_FORMAT, type RecordsFile } from '@trommel/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { sampleRecord } from '../../core/test/record/sample.ts';
 
 const MAIN = join(import.meta.dirname, '..', 'src', 'main.ts');
 const LOCK = JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'demo' }, 'node_modules/lodash': { version: '4.17.21', integrity: 'sha512-1' } } });
@@ -392,5 +394,63 @@ describe('trommel diff over other lockfiles', () => {
         unknown: 'package changes are only computed between two lockfiles of one kind',
       });
     });
+  });
+});
+
+describe('trommel record merge', () => {
+  const recordsFile = (name: string, file: Partial<RecordsFile>): string => {
+    write({ [name]: encodeRecords({ format: RECORDS_FORMAT, configs: {}, records: [], unrecorded: [], ...file }) });
+    return name;
+  };
+  const shardA = (): string =>
+    recordsFile('shard-a.json', {
+      records: [sampleRecord({ test: 'test/a.test.ts' }), sampleRecord({ test: 'test/b.test.ts' })],
+      unrecorded: [{ test: 'test/f.test.ts', project: '', reason: 'failed' }],
+    });
+  const shardB = (): string =>
+    recordsFile('shard-b.json', {
+      records: [sampleRecord({ test: 'test/b.test.ts' }), sampleRecord({ test: 'test/c.test.ts' })],
+      unrecorded: [{ test: 'test/f.test.ts', project: '', reason: 'failed' }],
+    });
+
+  it('merges in either order to the same bytes', () => {
+    const a = shardA();
+    const b = shardB();
+    const forward = trommel(['record', 'merge', a, b, '--out', 'out/forward.json']);
+    const backward = trommel(['record', 'merge', b, a, '--out', 'out/backward.json']);
+    expect(forward.status).toBe(0);
+    expect(backward.status).toBe(0);
+    expect(forward.stdout).toBe('');
+    expect(forward.stderr).toContain('2 files, 3 records, 1 unrecorded');
+    const bytes = readFileSync(join(repo, 'out/forward.json'), 'utf8');
+    expect(readFileSync(join(repo, 'out/backward.json'), 'utf8')).toBe(bytes);
+    expect(bytes.endsWith('}\n')).toBe(true);
+    expect((JSON.parse(bytes) as RecordsFile).records.map((r) => r.test)).toEqual(['test/a.test.ts', 'test/b.test.ts', 'test/c.test.ts']);
+  });
+
+  it('merges a file with itself to its own bytes', () => {
+    const a = shardA();
+    const run = trommel(['record', 'merge', a, a, '--out', 'out/twice.json']);
+    expect(run.status).toBe(0);
+    expect(run.stderr).toContain('2 files, 2 records, 1 unrecorded');
+    expect(readFileSync(join(repo, 'out/twice.json'), 'utf8')).toBe(readFileSync(join(repo, a), 'utf8'));
+  });
+
+  it('exits 1 and names the file it cannot read', () => {
+    const good = shardA();
+    write({ 'bad.json': '{"format":"trommel-records-9"}\n' });
+    const run = trommel(['record', 'merge', good, 'bad.json', '--out', 'out/bad.json']);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('bad.json');
+    expect(run.stderr).toContain('RecordsError');
+    const missing = trommel(['record', 'merge', 'nope.json', '--out', 'out/nope.json']);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain('nope.json');
+  });
+
+  it('exits 2 for the recorder command, which is not built', () => {
+    const run = trommel(['record', '--', 'vitest', 'run']);
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain('arrives with the recorder (M2 plan 2)');
   });
 });
