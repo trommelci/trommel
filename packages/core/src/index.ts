@@ -46,3 +46,4 @@ export {
 export { closureDigest, compareRecords, encodeRecords, environmentDigest, parseRecords, RecordsError } from './record/file.ts';
 export { toRepoPath } from './record/path.ts';
 export { DIGEST_EXCLUDED, normalizeConfigValue, RUNNER_CONFIG_FRAME, runnerConfigDigest } from './record/config.ts';
+export { mergeRecords } from './record/merge.ts';

@@ -64,7 +64,12 @@ export function compareRecords(a: TestRecord, b: TestRecord): number {
   );
 }
 
-function compareUnrecorded(a: Unrecorded, b: Unrecorded): number {
+/** Total canonical order for records, breaking 5-field ties (e.g. differing flags at the same time) by canonical JSON. */
+export function compareRecordsCanonical(a: TestRecord, b: TestRecord): number {
+  return compareRecords(a, b) || compareStrings(canonicalJson(a), canonicalJson(b));
+}
+
+export function compareUnrecorded(a: Unrecorded, b: Unrecorded): number {
   return compareStrings(a.test, b.test) || compareStrings(a.project, b.project) || compareStrings(a.reason, b.reason);
 }
 
@@ -73,7 +78,7 @@ export function encodeRecords(file: RecordsFile): string {
   const sorted: RecordsFile = {
     format: file.format,
     configs: file.configs,
-    records: [...file.records].sort(compareRecords),
+    records: [...file.records].sort(compareRecordsCanonical),
     unrecorded: [...file.unrecorded].sort(compareUnrecorded),
   };
   return `${canonicalJson(sorted)}\n`;
