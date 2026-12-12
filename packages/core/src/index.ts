@@ -47,3 +47,15 @@ export { closureDigest, compareRecords, encodeRecords, environmentDigest, parseR
 export { toRepoPath } from './record/path.ts';
 export { DIGEST_EXCLUDED, normalizeConfigValue, RUNNER_CONFIG_FRAME, runnerConfigDigest } from './record/config.ts';
 export { mergeRecords } from './record/merge.ts';
+export type {
+  ChildStart,
+  FileEvent,
+  FileOp,
+  ObservedResolution,
+  Outcome,
+  ProjectEvidence,
+  RunEvidence,
+  TransformedModule,
+  Window,
+} from './record/evidence.ts';
+export { mapLocation, packageNode, type Mapped, type MappingContext } from './record/map-path.ts';

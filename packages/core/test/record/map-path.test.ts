@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+
+import { readLockfile } from '../../src/graph/static.ts';
+import { nestedProjects, type NestedProject } from '../../src/lockfile/nested.ts';
+import { mapLocation, packageNode, type MappingContext } from '../../src/record/map-path.ts';
+import { fakeRepo } from '../graph/fake-repo.ts';
+
+function makeContext(
+  files: Record<string, string>,
+  options: { root?: string; bookkeeping?: readonly string[]; nested?: readonly NestedProject[] } = {},
+): MappingContext {
+  const repo = fakeRepo(files);
+  const lockfile = readLockfile(repo.vfs);
+  return {
+    root: options.root ?? '/repo',
+    index: repo.index,
+    lockfile,
+    nested: options.nested ?? nestedProjects(repo.vfs.files(), []),
+    bookkeeping: options.bookkeeping ?? [],
+  };
+}
+
+const NPM_LOCK = JSON.stringify({
+  name: 'repo',
+  lockfileVersion: 3,
+  packages: {
+    '': { name: 'repo', dependencies: { lodash: '^4.17.21' } },
+    'node_modules/lodash': { version: '4.17.21', integrity: 'sha512-lodash' },
+    'node_modules/a': { version: '1.0.0', integrity: 'sha512-a', dependencies: { b: '^2.0.0' } },
+    'node_modules/a/node_modules/b': { version: '2.0.0', integrity: 'sha512-b' },
+  },
+});
+
+const PNPM_LOCK = [
+  "lockfileVersion: '9.0'",
+  'importers:',
+  '  .:',
+  '    dependencies:',
+  '      foo:',
+  '        specifier: 1.0.0',
+  '        version: 1.0.0',
+  "      '@s/bar':",
+  '        specifier: 2.0.0',
+  '        version: 2.0.0',
+  'packages:',
+  '  foo@1.0.0:',
+  '    resolution: {integrity: sha512-foo}',
+  "  '@s/bar@2.0.0':",
+  '    resolution: {integrity: sha512-bar}',
+  'snapshots:',
+  '  foo@1.0.0: {}',
+  "  '@s/bar@2.0.0': {}",
+  '',
+].join('\n');
+
+describe('mapLocation', () => {
+  const npmCtx = makeContext(
+    { 'package-lock.json': NPM_LOCK, 'src/a.ts': 'export const a = 1;' },
+    { bookkeeping: ['/repo/node_modules/.vite'] },
+  );
+  const winCtx = makeContext(
+    { 'package-lock.json': NPM_LOCK, 'src/a.ts': 'export const a = 1;' },
+    { root: 'C:\\repo', bookkeeping: ['C:\\repo\\node_modules\\.vite'] },
+  );
+  const pnpmCtx = makeContext({ 'pnpm-lock.yaml': PNPM_LOCK, 'src/a.ts': 'export const a = 1;' });
+  const pnpmNestedCtx = makeContext({
+    'pnpm-lock.yaml': PNPM_LOCK,
+    'tools/x/pnpm-lock.yaml': PNPM_LOCK,
+    'src/a.ts': 'export const a = 1;',
+  });
+
+  it('maps repository files, file: URLs, and Vite /@fs/ and /@id/ ids', () => {
+    expect(mapLocation('/repo/src/a.ts', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
+    expect(mapLocation('file:///repo/src/a.ts?v=123', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
+    expect(mapLocation('/@fs/repo/src/a.ts?import', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
+    expect(mapLocation('/@id//repo/src/a.ts?v=1', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
+  });
+
+  it('maps Windows paths and file: URLs to the same repository nodes', () => {
+    for (const loc of ['C:\\repo\\src\\a.ts', 'c:/repo/src/a.ts', 'file:///C:/repo/src/a.ts', '/@fs/C:/repo/src/a.ts?import']) {
+      expect(mapLocation(loc, 'run', winCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
+    }
+  });
+
+  it('ignores node: builtins and Node internal script ids', () => {
+    expect(mapLocation('node:fs', 'run', npmCtx)).toEqual({ kind: 'none', why: 'node' });
+    expect(mapLocation('node:internal/modules/run_main', 'run', npmCtx)).toEqual({ kind: 'none', why: 'node' });
+    expect(mapLocation('internal/modules/cjs/loader', 'run', npmCtx)).toEqual({ kind: 'none', why: 'node' });
+  });
+
+  it('ignores paths outside the repository', () => {
+    expect(mapLocation('/elsewhere/x.js', 'read', npmCtx)).toEqual({ kind: 'none', why: 'outside' });
+  });
+
+  it('maps npm packages by last node_modules install location', () => {
+    expect(mapLocation('/repo/node_modules/lodash/index.js', 'run', npmCtx)).toEqual({
+      kind: 'nodes',
+      nodes: ['p:npm:node_modules/lodash'],
+    });
+    expect(mapLocation('/repo/node_modules/a/node_modules/b/x.js', 'run', npmCtx)).toEqual({
+      kind: 'nodes',
+      nodes: ['p:npm:node_modules/a/node_modules/b'],
+    });
+  });
+
+  it('maps pnpm packages to their name nodes', () => {
+    expect(mapLocation('/repo/node_modules/.pnpm/foo@1.0.0/node_modules/foo/i.js', 'run', pnpmCtx)).toEqual({
+      kind: 'nodes',
+      nodes: ['p:pnpm:foo@*'],
+    });
+    expect(mapLocation('/repo/node_modules/.pnpm/@s+bar@2.0.0/node_modules/@s/bar/i.js', 'run', pnpmCtx)).toEqual({
+      kind: 'nodes',
+      nodes: ['p:pnpm:@s/bar@*'],
+    });
+  });
+
+  it('marks unowned node_modules paths as unmapped', () => {
+    expect(mapLocation('/repo/node_modules/nobody/i.js', 'run', npmCtx)).toEqual({
+      kind: 'unmapped',
+      detail: 'node_modules/nobody/i.js',
+    });
+    expect(mapLocation('/repo/node_modules/nobody/i.js', 'run', pnpmCtx)).toEqual({
+      kind: 'unmapped',
+      detail: 'node_modules/nobody/i.js',
+    });
+  });
+
+  it('maps node_modules below a nested project to no package node', () => {
+    expect(
+      mapLocation('/repo/tools/x/node_modules/.pnpm/foo@1.0.0/node_modules/foo/i.js', 'run', pnpmNestedCtx),
+    ).toEqual({
+      kind: 'unmapped',
+      detail: 'tools/x/node_modules/.pnpm/foo@1.0.0/node_modules/foo/i.js',
+    });
+    expect(mapLocation('/repo/tools/x/node_modules/foo/i.js', 'read', pnpmNestedCtx)).toEqual({
+      kind: 'unmapped',
+      detail: 'tools/x/node_modules/foo/i.js',
+    });
+  });
+
+  it('ignores bookkeeping on read, but flags it as unmapped on run', () => {
+    expect(mapLocation('/repo/node_modules/.vite/vitest/deps/x.js', 'read', npmCtx)).toEqual({
+      kind: 'none',
+      why: 'bookkeeping',
+    });
+    expect(mapLocation('/repo/node_modules/.vite/vitest/deps/x.js', 'run', npmCtx)).toEqual({
+      kind: 'unmapped',
+      detail: 'node_modules/.vite/vitest/deps/x.js',
+    });
+  });
+
+  it('marks virtual and data: ids as unmapped without their query', () => {
+    expect(mapLocation('\0virtual:x', 'run', npmCtx)).toEqual({ kind: 'unmapped', detail: '\0virtual:x' });
+    expect(mapLocation('virtual:x?v=1', 'run', npmCtx)).toEqual({ kind: 'unmapped', detail: 'virtual:x' });
+    expect(mapLocation('/@id/__x00__virtual:x?t=9', 'run', npmCtx)).toEqual({
+      kind: 'unmapped',
+      detail: '/@id/__x00__virtual:x',
+    });
+    expect(mapLocation('data:text/javascript,1', 'run', npmCtx)).toEqual({
+      kind: 'unmapped',
+      detail: 'data:text/javascript,1',
+    });
+  });
+});
+
+describe('packageNode', () => {
+  it('treats dot-prefixed entries as non-packages and resolves yarn name nodes', () => {
+    const yarnLock = ['__metadata:', '  version: 8', 'foo@npm:1.0.0:', '  version: 1.0.0', '  resolution: "foo@npm:1.0.0"', ''].join('\n');
+    const yarnRepo = fakeRepo({ 'yarn.lock': yarnLock });
+    const lockfile = readLockfile(yarnRepo.vfs);
+    expect(packageNode('node_modules/.bin/tsc', lockfile, [])).toBeNull();
+    expect(packageNode('node_modules/foo/index.js', lockfile, [])).toBe('p:yarn:foo@*');
+  });
+});
