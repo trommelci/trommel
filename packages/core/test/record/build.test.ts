@@ -332,6 +332,20 @@ describe('buildRecords', () => {
     }
   });
 
+  it('an environment value that is not a hash is a recorder error', () => {
+    const base = runEvidence();
+    const windows = base.windows.map((window) => ({ ...window, environment: { ...window.environment, 'env/SECRET': 'hunter2' } }));
+    let message = '';
+    try {
+      buildRecords({ ...base, windows }, makeBuildContext());
+    } catch (error) {
+      expect(error).toBeInstanceOf(EvidenceError);
+      message = (error as Error).message;
+    }
+    expect(message).toContain('env/SECRET');
+    expect(message).not.toContain('hunter2');
+  });
+
   it('throws when the windows of a record disagree on the environment', () => {
     const base = runEvidence({
       projects: [projectEvidence({ isolated: false })],

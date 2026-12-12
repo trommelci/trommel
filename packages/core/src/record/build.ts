@@ -48,6 +48,8 @@ export interface RunReport {
 /** The importer a root-level package name is resolved from: a bare import made at the repository root. */
 const ROOT_IMPORTER = 'package.json';
 
+const HASH = /^[0-9a-f]{64}$/;
+
 interface ProjectConfig {
   readonly stored: ReportedConfig;
   readonly digest: string;
@@ -508,6 +510,14 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
       if (canonicalJson(window.environment) !== baseline) {
         throw new EvidenceError(
           `windows of ${JSON.stringify(item.test)} in project ${JSON.stringify(item.project)} disagree on the environment`,
+        );
+      }
+    }
+    // A value is a hash or null, so a raw value never reaches a records file (DECISIONS 64 item 2).
+    for (const [name, value] of Object.entries(first.environment)) {
+      if (value !== null && !HASH.test(value)) {
+        throw new EvidenceError(
+          `environment ${JSON.stringify(name)} of ${JSON.stringify(item.test)} in project ${JSON.stringify(item.project)} is not a hash`,
         );
       }
     }
