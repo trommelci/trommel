@@ -127,6 +127,53 @@ describe('judgeResolutions', () => {
     ]);
   });
 
+  it('judges a pair whose importer is given through a pnpm workspace link', () => {
+    const pnpm = [
+      "lockfileVersion: '9.0'",
+      'importers:',
+      '  .:',
+      '    dependencies:',
+      '      foo:',
+      '        specifier: workspace:*',
+      '        version: link:packages/foo',
+      '  packages/foo: {}',
+      '',
+    ].join('\n');
+    const repo = fakeRepo({
+      'package.json': '{"name":"r"}',
+      'pnpm-workspace.yaml': "packages:\n  - 'packages/*'\n",
+      'pnpm-lock.yaml': pnpm,
+      'packages/foo/package.json': '{"name":"foo"}',
+      'packages/foo/index.ts': 'export const load = (n: string) => import(n);\n',
+      'packages/foo/x.ts': '',
+    });
+    const ctx: MappingContext = {
+      root: '/repo',
+      index: repo.index,
+      lockfile: readLockfile(repo.vfs),
+      nested: nestedProjects(repo.vfs.files(), []),
+      bookkeeping: [],
+    };
+    const pair: ObservedResolution = {
+      importer: '/repo/node_modules/foo/index.ts',
+      specifier: './x',
+      target: '/repo/packages/foo/y.ts',
+      via: 'vite',
+    };
+    const judged = judgeResolutions([pair], new PairResolver(repo), ctx);
+    expect(judged.differ.get('packages/foo/index.ts')).toEqual([pair]);
+    expect(judged.unattributed).toEqual([]);
+    const cleared = clearedCauses(['u:packages/foo/index.ts'], {
+      uncertain: { 'u:packages/foo/index.ts': ['c1'] },
+      causeKinds: { 'u:packages/foo/index.ts': ['non-literal'] },
+      ran: new Set(['packages/foo/index.ts']),
+      transformed: new Set(['packages/foo/index.ts']),
+      judged,
+      enabled: true,
+    });
+    expect(cleared).toEqual([]);
+  });
+
   it('differs on a virtual target', () => {
     const { ctx, pairs } = makeEnv();
     const pair: ObservedResolution = {

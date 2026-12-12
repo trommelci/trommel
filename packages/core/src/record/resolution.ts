@@ -107,10 +107,16 @@ export function judgeResolutions(
       unattributed.push(observed);
       continue;
     }
-    if (mappedImporter.kind !== 'nodes' || mappedImporter.nodes.length !== 1 || !mappedImporter.nodes[0]!.startsWith('f:')) {
+    if (mappedImporter.kind !== 'nodes') {
       continue;
     }
-    const importer = mappedImporter.nodes[0]!.slice(2);
+    // An importer given through a workspace link maps to its one repository file and a name node:
+    // it is judged as that file (DECISIONS 64 item 7).
+    const files = mappedImporter.nodes.filter((node) => node.startsWith('f:'));
+    if (files.length !== 1) {
+      continue;
+    }
+    const importer = files[0]!.slice(2);
     const kind = observed.via === 'require' ? 'require' : 'static';
     const staticRes = pairs.resolve(importer, observed.specifier, kind);
     const target = observedTargetKey(observed.target, ctx);
