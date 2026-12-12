@@ -63,6 +63,11 @@ describe('mapLocation', () => {
     { root: 'C:\\repo', bookkeeping: ['C:\\repo\\node_modules\\.vite'] },
   );
   const pnpmCtx = makeContext({ 'pnpm-lock.yaml': PNPM_LOCK, 'src/a.ts': 'export const a = 1;' });
+  const npmNestedCtx = makeContext({
+    'package-lock.json': NPM_LOCK,
+    'tools/x/package-lock.json': NPM_LOCK,
+    'src/a.ts': 'export const a = 1;',
+  });
   const pnpmNestedCtx = makeContext({
     'pnpm-lock.yaml': PNPM_LOCK,
     'tools/x/pnpm-lock.yaml': PNPM_LOCK,
@@ -215,6 +220,14 @@ describe('mapLocation', () => {
   });
 
   it('maps node_modules below a nested project to no package node', () => {
+    expect(mapLocation('/repo/tools/x/node_modules/lodash/index.js', 'run', npmNestedCtx)).toEqual({
+      kind: 'unmapped',
+      detail: 'tools/x/node_modules/lodash/index.js',
+    });
+    expect(mapLocation('/repo/tools/x/node_modules/lodash/index.js', 'read', npmNestedCtx)).toEqual({
+      kind: 'unmapped',
+      detail: 'tools/x/node_modules/lodash/index.js',
+    });
     expect(
       mapLocation('/repo/tools/x/node_modules/.pnpm/foo@1.0.0/node_modules/foo/i.js', 'run', pnpmNestedCtx),
     ).toEqual({
