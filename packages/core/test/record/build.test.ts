@@ -283,6 +283,41 @@ describe('buildRecords', () => {
     expect(recordOf(file.records, 'test/b.test.ts').flags).toEqual([]);
   });
 
+  it('a package module’s transform deps reach the records that load it', () => {
+    const lock = JSON.stringify({
+      name: 'repo',
+      lockfileVersion: 3,
+      packages: { '': { name: 'repo' }, 'node_modules/lib': { version: '1.0.0', integrity: 'sha512-lib' } },
+    });
+    const files = { ...REPO_FILES, 'package-lock.json': lock, 'package.json': '{"name":"repo"}\n', 'src/theme.scss': '$c: red;\n' };
+    const ctx = makeBuildContext({ files });
+    const base = runEvidence();
+    const windows = base.windows.map((window) =>
+      window.testFiles[0] === '/repo/test/a.test.ts'
+        ? { ...window, scripts: [...window.scripts, '/repo/node_modules/lib/index.js', '/@id/__x00__virtual:x', '/elsewhere/y.scss'] }
+        : window,
+    );
+    const transformed = [
+      ...base.transformed,
+      { file: '/repo/node_modules/lib/style.scss', deps: ['/repo/src/theme.scss'] },
+      { file: '\0virtual:x', deps: ['/repo/src/theme.scss'] },
+      { file: '/elsewhere/y.scss', deps: ['/repo/src/theme.scss'] },
+    ];
+    const { file } = buildRecords({ ...base, windows, transformed }, ctx);
+    const a = recordOf(file.records, 'test/a.test.ts');
+    const keys = a.closure.map(([key]) => key);
+    expect(keys).toContain('p:npm:node_modules/lib');
+    expect(keys).toContain('f:src/theme.scss');
+    expect(a.flags).toEqual([
+      ['unmapped-script', '\0virtual:x'],
+      ['unmapped-script', '/@id/__x00__virtual:x'],
+      ['unmapped-script', '/elsewhere/y.scss'],
+    ]);
+    const b = recordOf(file.records, 'test/b.test.ts');
+    expect(b.closure.map(([key]) => key)).not.toContain('f:src/theme.scss');
+    expect(b.flags).toEqual([]);
+  });
+
   it('hashes the environment and adds runner and runner-config', () => {
     const { file } = buildRecords(runEvidence(), makeBuildContext());
     for (const record of file.records) {
