@@ -101,6 +101,15 @@ describe('cause kinds beside the static map', () => {
     expect(result['u:src/s.css']).toEqual([['symlink', unlexedCause('src/s.css')]]);
   });
 
+  it('tags a code file behind a symlink symlink', () => {
+    const result = kinds({
+      'src/a.ts': "import './C.vue';",
+      'src/C.vue': { mode: '120000', content: 'real.vue' },
+      'src/real.vue': '<template/>',
+    });
+    expect(result['u:src/C.vue']).toEqual([['symlink', unlexedCause('src/C.vue')]]);
+  });
+
   it("tags the JSX automatic runtime's causes jsx-runtime", () => {
     const causes = kinds({ 'package-lock.json': EMPTY_LOCK, 'src/a.tsx': 'export const x = <div/>;' })['u:src/a.tsx'] ?? [];
     const jsx = causes.filter(([, cause]) => cause.includes('JSX automatic runtime: '));
