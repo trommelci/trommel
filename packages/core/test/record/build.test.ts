@@ -247,6 +247,33 @@ describe('buildRecords', () => {
     }
   });
 
+  it('a main-process read of a transformed module’s own source is not run scope', () => {
+    const base = runEvidence();
+    const reads = base.transformed.map((module, i) => read(module.file, i + 1));
+    const bookkeeping = '/repo/node_modules/.vite';
+    const write = { op: 'write' as const, path: `${bookkeeping}/deps.json`, real: `${bookkeeping}/deps.json`, found: 'file' as const, t: 50 };
+    const ctx = makeBuildContext({ bookkeeping: [bookkeeping] });
+    const { file } = buildRecords({ ...base, files: [...reads, write], bookkeeping: [bookkeeping] }, ctx);
+    const b = recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key);
+    expect(b).toContain('f:src/b.ts');
+    expect(b).not.toContain('f:src/a.ts');
+    expect(b).not.toContain('f:src/x.ts');
+    expect(b).not.toContain('f:src/dyn.ts');
+    // Other main-process reads stay run scope.
+    const other = buildRecords({ ...base, files: [...reads, read('/repo/fixtures/data.json', 60)] }, makeBuildContext()).file;
+    expect(recordOf(other.records, 'test/b.test.ts').closure.map(([key]) => key)).toContain('f:fixtures/data.json');
+  });
+
+  it('keeps transformed modules’ reads in run scope while the main process wrote under the root', () => {
+    const base = runEvidence();
+    const reads = base.transformed.map((module, i) => read(module.file, i + 1));
+    const write = { op: 'write' as const, path: '/repo/gen/out.txt', real: '/repo/gen/out.txt', found: 'file' as const, t: 50 };
+    const { file } = buildRecords({ ...base, files: [...reads, write] }, makeBuildContext());
+    const b = recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key);
+    expect(b).toContain('f:src/a.ts');
+    expect(b).toContain('f:src/x.ts');
+  });
+
   it('flags a transformed file whose dependency maps to no node, on tests that reach it', () => {
     const base = runEvidence({
       transformed: [{ file: '/repo/src/dyn.ts', deps: ['/repo/node_modules/ghost/index.js'] }],

@@ -276,6 +276,33 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     return result;
   };
 
+  // The main process reads the source of every module Vite transforms, and a read of module M's own
+  // source is M itself (design ง4.4), which reaches a record through its scripts and the map's edges.
+  // While the main process has written under the root outside bookkeeping, those reads stay run scope:
+  // a file a transform wrote could carry M into a test that reads it (DECISIONS 64 items 3 and 6).
+  const mainWroteUnderRoot = run.files.some(
+    (event) =>
+      (event.op === 'write' || event.op === 'remove') &&
+      [event.path, event.real].some((location) => location !== null && mapLocation(location, 'read', mapCtx).kind !== 'none'),
+  );
+  const isTransformedSource = (location: string | null): boolean => {
+    if (location === null) {
+      return false;
+    }
+    const mapped = mapLocation(location, 'read', mapCtx);
+    return (
+      mapped.kind === 'nodes' &&
+      mapped.nodes.length === 1 &&
+      mapped.nodes[0]!.startsWith('f:') &&
+      transformed.has(mapped.nodes[0]!.slice(2))
+    );
+  };
+  const mainFiles = mainWroteUnderRoot
+    ? run.files
+    : run.files.filter(
+        (event) => !(event.op === 'read' && event.found === 'file' && isTransformedSource(event.path) && isTransformedSource(event.real)),
+      );
+
   // 5. One record for each held test.
   const records: TestRecord[] = [];
   const reportTests: { test: string; project: string; closure: number; dynamicOnly: number; flags: readonly Flag[] }[] = [];
@@ -313,7 +340,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
       .filter((window) => !heldSet.has(window))
       .flatMap((window) => window.files.filter((event) => event.op === 'write' || event.op === 'remove'));
 
-    const observed: Observed = observe([...run.files, ...windowFiles], windowScripts, mapCtx, otherWrites);
+    const observed: Observed = observe([...mainFiles, ...windowFiles], windowScripts, mapCtx, otherWrites);
     // What the windows themselves read through fs: not the main process's reads, which include the
     // source of every module being transformed (design ยง4.4). The main process's writes still make
     // outputs, so a window's read of one does not explain a load.
