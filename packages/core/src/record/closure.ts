@@ -27,8 +27,9 @@ function bfs(
   const visited = new Set<string>([seed]);
   const queue: string[] = [seed];
 
-  for (let head = 0; head < queue.length; head++) {
-    const u = queue[head]!;
+  let head = 0;
+  while (head < queue.length) {
+    const u = queue[head++]!;
     const out = Object.hasOwn(mapEdges, u) ? mapEdges[u] : undefined;
     if (out !== undefined) {
       for (const [v, prov] of Object.entries(out)) {
