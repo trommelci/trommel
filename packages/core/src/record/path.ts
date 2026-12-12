@@ -3,6 +3,9 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const WINDOWS_DRIVE = /^([a-zA-Z]):(\/.*)?$/;
+const WINDOWS_UNC = /^\/\/([^/]+)\/([^/]+)(\/.*)?$/;
+const WINDOWS_UNC_DEVICE = /^\/\/\?\/UNC\//i;
+const WINDOWS_DEVICE = /^\/\/[?.]\//;
 const WINDOWS_ROOT = /^(?:[a-zA-Z]:(?:[/\\]|$)|\\\\|\/\/)/;
 const FILE_SCHEME = /^file:\//i;
 
@@ -11,15 +14,21 @@ function isWindowsForm(path: string): boolean {
 }
 
 function normalizeAbsolute(raw: string, windows: boolean): string | null {
-  const slash = windows ? raw.replaceAll('\\', '/') : raw;
   if (windows) {
+    let slash = raw.replaceAll('\\', '/');
+    if (WINDOWS_UNC_DEVICE.test(slash)) {
+      slash = `//${slash.slice('//?/UNC/'.length)}`;
+    } else if (WINDOWS_DEVICE.test(slash)) {
+      slash = slash.slice('//?/'.length);
+    }
     if (slash.startsWith('//')) {
-      const normalized = posix.normalize(slash.slice(2));
-      if (normalized === '.' || normalized === '..' || normalized.startsWith('../')) {
+      const unc = WINDOWS_UNC.exec(slash);
+      if (unc === null) {
         return null;
       }
-      const trimmed = normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
-      return `//${trimmed}`;
+      const normalized = posix.normalize(unc[3] ?? '/');
+      const trimmed = normalized === '/' ? '' : normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
+      return `//${unc[1]!}/${unc[2]!}${trimmed}`;
     }
     const drive = WINDOWS_DRIVE.exec(slash);
     if (drive === null) {
@@ -33,10 +42,10 @@ function normalizeAbsolute(raw: string, windows: boolean): string | null {
     const trimmed = normalized.length > 1 && normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
     return `${drive[1]!.toUpperCase()}:${trimmed}`;
   }
-  if (!slash.startsWith('/')) {
+  if (!raw.startsWith('/')) {
     return null;
   }
-  const normalized = posix.normalize(slash);
+  const normalized = posix.normalize(raw);
   return normalized.length > 1 && normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
 }
 
@@ -75,9 +84,12 @@ export function toRepoPath(root: string, location: string): string | null {
   if (normTarget === null) {
     return null;
   }
-  if (normTarget === base) {
+  const equalPrefix = (a: string, b: string): boolean => (windows ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (normTarget.length === base.length && equalPrefix(normTarget, base)) {
     return '';
   }
   const prefix = base.endsWith('/') ? base : `${base}/`;
-  return normTarget.startsWith(prefix) ? normTarget.slice(prefix.length) : null;
+  return normTarget.length >= prefix.length && equalPrefix(normTarget.slice(0, prefix.length), prefix)
+    ? normTarget.slice(prefix.length)
+    : null;
 }
