@@ -87,6 +87,15 @@ describe('mapLocation', () => {
     }
   });
 
+  it('keeps a Windows device prefix and never cuts a file event at a question mark', () => {
+    for (const use of ['read', 'run'] as const) {
+      expect(mapLocation('\\\\?\\C:\\repo\\src\\a.ts', use, winCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
+      expect(mapLocation('//?/C:/repo/src/a.ts', use, winCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
+    }
+    expect(mapLocation('/repo/src/a.json?x', 'read', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.json?x'] });
+    expect(mapLocation('/repo/src/a.json?x', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.json'] });
+  });
+
   it('ignores node: builtins and Node internal script ids', () => {
     expect(mapLocation('node:fs', 'run', npmCtx)).toEqual({ kind: 'none', why: 'node' });
     expect(mapLocation('node:internal/modules/run_main', 'run', npmCtx)).toEqual({ kind: 'none', why: 'node' });
