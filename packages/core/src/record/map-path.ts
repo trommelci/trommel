@@ -2,7 +2,7 @@
 import type { TreeIndex } from '../git/diff.ts';
 import type { LockfileState } from '../graph/static.ts';
 import { projectOf, type NestedProject } from '../lockfile/nested.ts';
-import { toRepoPath } from './path.ts';
+import { isAbsolutePathForRoot, toRepoPath } from './path.ts';
 
 export interface MappingContext {
   readonly root: string;
@@ -111,9 +111,13 @@ export function mapLocation(location: string, use: 'run' | 'read', ctx: MappingC
   ) {
     return { kind: 'unmapped', detail: stripQuery(location) };
   }
-  const repoPath = toRepoPath(ctx.root, stripVitePrefix(stripQuery(location)));
+  const noQuery = stripQuery(location);
+  const candidate = stripVitePrefix(noQuery);
+  const repoPath = toRepoPath(ctx.root, candidate);
   if (repoPath === null) {
-    return { kind: 'none', why: 'outside' };
+    return isAbsolutePathForRoot(ctx.root, candidate)
+      ? { kind: 'none', why: 'outside' }
+      : { kind: 'unmapped', detail: noQuery };
   }
   if (isBookkeeping(repoPath, ctx.root, ctx.bookkeeping)) {
     return use === 'read' ? { kind: 'none', why: 'bookkeeping' } : { kind: 'unmapped', detail: repoPath };
