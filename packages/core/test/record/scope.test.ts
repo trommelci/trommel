@@ -123,6 +123,28 @@ describe('scopeEvidence', () => {
     ]);
   });
 
+  it('gives a test the windows its project\'s workers sent to other projects', () => {
+    const w1 = makeWindow({ project: 'p1', testFiles: ['/repo/test/a.test.ts'], pid: 10, threadId: 1 });
+    const w2 = makeWindow({ project: 'p2', testFiles: ['/repo/test/b.test.ts'], pid: 10, threadId: 1 });
+    const w3 = makeWindow({ project: 'p2', testFiles: ['/repo/test/c.test.ts'], pid: 30, threadId: 1 });
+
+    const scoped = scopeEvidence(
+      makeRun({
+        projects: [makeProject({ name: 'p1', isolated: false }), makeProject({ name: 'p2', isolated: false })],
+        windows: [w1, w2, w3],
+        outcomes: [
+          { project: 'p1', test: '/repo/test/a.test.ts', state: 'pass' },
+          { project: 'p2', test: '/repo/test/b.test.ts', state: 'pass' },
+        ],
+      }),
+    );
+
+    expect(scoped.held).toEqual([
+      { project: 'p1', test: 'test/a.test.ts', windows: [w1, w2] },
+      { project: 'p2', test: 'test/b.test.ts', windows: [w1, w2, w3] },
+    ]);
+  });
+
   it('gives a window that names two test files to both', () => {
     const wBoth = makeWindow({ testFiles: ['/repo/test/a.test.ts', '/repo/test/b.test.ts'], pid: 5, threadId: 1 });
     const scoped = scopeEvidence(
