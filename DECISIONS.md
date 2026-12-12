@@ -1751,8 +1751,8 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
 
      Every value is hashed with `envHash`. `NODE_OPTIONS` is measured with the preload's `--import` removed, and is null when nothing else remains.
   3. **Scopes** (design §4.3). They are the test file's, the worker's and the run's.
-     - The recorder tells core whether each project is isolated. In a project that is not, every test file gets the union of that project's windows.
-     - In an isolated project, two windows from one (process id, thread id) are a recorder error, and no records are written.
+     - The recorder tells core whether each project is isolated. In a project that is not, every test file gets the union of that project's windows, and only a test file that one of those windows names gets a record.
+     - Each window names its worker by an id unique in the run (a process id alone can be reused). A worker that sent a window in an isolated project and any other window, in any project, is a recorder error, and no records are written.
      - Every record holds the run's scope.
   4. **The `runner-config` digest.** It is the SHA-256 of canonical JSON of `["trommel-runner-config-1", root, project]`, over the root's and the project's resolved options, normalised:
      - a path under the repository becomes `{ "path": <repository-relative> }`;
@@ -1762,18 +1762,27 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
      - a cycle becomes `{ "cycle": true }`.
 
      The top-level keys left out are `include`, `exclude`, `project`, `shard`, `changed`, `related`, `maxWorkers`, `minWorkers`, `fileParallelism`, `reporters`, `outputFile`, `silent`, `ui`, `api`, `watch`, `coverage`, `cache` and `cacheDir`, and also `sequence.seed` unless `sequence.shuffle` is on. Every other option is in.
-  5. **Evidence time.** Every file event carries `t`, which is `performance.timeOrigin + performance.now()` in the process that saw it, so events compare across the run's processes.
+  5. **Evidence.** What the recorder guarantees, so that core never has to guess (the comments of `record/evidence.ts` repeat it):
+     - **Time.** Every file event carries `t`, which is `performance.timeOrigin + performance.now()` in the process that saw it, so events compare across the run's processes. For `read`, `stat` and `list`, `t` is taken before the call starts; for `write` and `remove`, after it returns.
+     - **Paths.** The run's `root` is the repository's top directory as `fs.realpathSync.native` gives it. A file event's `real` is the realpath of its path; for a miss, it is the realpath of the deepest ancestor that exists, joined with the rest. Each script is an absolute path or `file:` URL, realpathed the same way, so Vite's `/@fs/` ids and root-relative module URLs are resolved by the recorder.
+     - **Writes.** A `write` or `remove` is logged only when the call succeeded and created, replaced or removed the entry. A call that keeps any of the old contents (an append, an `open` with `a`, `a+` or `r+`, a positional write, a truncate to a non-zero length) also logs a `read` of the path, timed before it. A rename, copy or link from A to P also logs a `read` of A. `mkdir` of a directory that exists, `chmod` and `utimes` are no writes.
+     - **Bookkeeping** prefixes name only Vitest's results cache, Vite's `cacheDir` and the recorder's own output. Core ignores a prefix under which S holds any entry.
+     - **The working tree.** `worktreeOid` gives, for a symlink, the blob id of its target text, as `git add` stores it. `ignored` answers for directories as well as files.
   6. **Mapping** (design §4.5):
      - **Hashes come from S.** A hash is always `fileHash` or `listingHash` over S's tree, or the lockfile's own hash. The working tree never gives one.
      - **Packages.** A path under `node_modules` maps by its last `node_modules/` segment and the name after it.
        - npm: the install location, `p:npm:<location>`.
        - pnpm and yarn: the name node, `p:pnpm:<name>@*` or `p:yarn:<name>@*`, whose hash covers every copy of the name. This is coarse and sound; finding the exact entry is precision for M4.
        - A path below a nested project, a directory with its own lockfile that is no workspace member (entry 47), maps to no package node: that project's install is not the root lockfile's, so a root node could miss a change to it.
-       - A path no node owns is `unmapped-script` when it ran, and `untracked-read` when it was read.
-     - **Outputs.** A read of path P is an output, and maps to nothing, when the record's scopes hold a write or a removal of P with an earlier `t`. A write in another test's window does not make an output.
+       - A package node owns a path only when the lockfile gives it a hash: a name the lockfile lacks, or one it declares and does not install (⊥), owns none.
+       - A path no node owns is `unmapped-script` when it ran, and `untracked-read` when it was read. A miss there maps to `f:<path>` (⊥) and the lockfile node, or, below a nested project, to that project's lockfiles.
+       - A script that ran through a workspace link (an npm entry whose hash is `link:…`, or a name in the lockfile's links) maps through the link to `f:<dir>/<rest>` when exactly one directory of the repository is linked, and is `unmapped-script` otherwise. The link's own node does not cover the files behind it.
+     - **Locations.** Only an absolute path or a `file:` URL that lies outside the root is outside. Any other id that is no path of the repository (a bare name, a relative path, an `http:` or `wasm:` URL, an eval) is `unmapped-script` when it ran. For a Windows root, `\\?\`, `\\.\` and `\\?\UNC\` prefixes are removed and the root itself is compared without regard to case; the part below the root keeps its case, so a path S lacks in that case is flagged.
+     - **Outputs.** A read of path P is an output, and maps to nothing, when the record's scopes hold a write or a removal of P with an earlier `t`, and no write or removal of P outside those scopes comes between. A read whose latest earlier write or removal of P lies outside the record's scopes is flagged, `modified-read` if S has P and `untracked-read` if not.
      - **Where the run disagrees with S**, the record is flagged:
        - a file read or run that S lacks: `untracked-read`;
-       - a tracked file whose working-tree blob differs from S's: `modified-read`, compared at the path's realpath;
+       - a tracked file whose working-tree blob differs from S's: `modified-read`, compared at the path's realpath, for a read and for a `stat` that found it;
+       - a path whose realpath differs from itself, where S does not hold it as the same symlink: `modified-read` if S holds a file or a tree there, `untracked-read` if S lacks it; where S holds a symlink there, its working-tree target is compared with S's;
        - a `stat` that found what S lacks: `untracked-read`; a miss where S has the path: `modified-read`;
        - a listing with a name that S lacks and git does not ignore: `untracked-read`, with detail `d:<dir>`; a listing missing a name of S: `modified-read`.
 
