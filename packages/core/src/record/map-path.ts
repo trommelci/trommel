@@ -146,7 +146,8 @@ function mapNodeModules(repoPath: string, use: 'run' | 'read', ctx: MappingConte
           return { kind: 'unmapped', detail: repoPath };
         }
         const target = followWorkspaceLink(linked[0]!, parsed.rest);
-        return target === null ? { kind: 'unmapped', detail: repoPath } : { kind: 'nodes', nodes: [target] };
+        // Name-keyed links (pnpm and yarn) also keep the name node so a registry copy of the same name is covered (DECISIONS 64 item 6).
+        return target === null ? { kind: 'unmapped', detail: repoPath } : { kind: 'nodes', nodes: [target, parsed.key] };
       }
     }
   }

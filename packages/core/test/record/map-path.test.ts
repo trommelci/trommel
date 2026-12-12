@@ -196,7 +196,7 @@ describe('mapLocation', () => {
     });
     expect(mapLocation('/repo/node_modules/@scope/pkg/index.js', 'run', pnpmLinkCtx)).toEqual({
       kind: 'nodes',
-      nodes: ['f:packages/pkg/index.js'],
+      nodes: ['f:packages/pkg/index.js', 'p:pnpm:@scope/pkg@*'],
     });
     expect(mapLocation('/repo/node_modules/@scope/pkg/index.js', 'read', pnpmLinkCtx)).toEqual({
       kind: 'nodes',
@@ -205,6 +205,89 @@ describe('mapLocation', () => {
     expect(mapLocation('/repo/node_modules/@scope/dup/index.js', 'run', pnpmLinkCtx)).toEqual({
       kind: 'unmapped',
       detail: 'node_modules/@scope/dup/index.js',
+    });
+  });
+
+  it('maps a virtual-store copy of a name that is also linked to its name node', () => {
+    const pnpmDualLock = [
+      "lockfileVersion: '9.0'",
+      'importers:',
+      '  .:',
+      '    dependencies:',
+      '      foo:',
+      '        specifier: 1.0.0',
+      '        version: 1.0.0',
+      '  packages/app:',
+      '    dependencies:',
+      '      foo:',
+      '        specifier: link:../../forks/foo',
+      '        version: link:../../forks/foo',
+      'packages:',
+      '  foo@1.0.0:',
+      '    resolution: {integrity: sha512-foo}',
+      'snapshots:',
+      '  foo@1.0.0: {}',
+      '',
+    ].join('\n');
+    const ctx = makeContext({
+      'package.json': '{"name":"r"}',
+      'pnpm-workspace.yaml': "packages:\n  - 'packages/*'\n",
+      'pnpm-lock.yaml': pnpmDualLock,
+      'packages/app/package.json': '{"name":"app"}',
+      'forks/foo/index.js': 'fork',
+    });
+    const result = mapLocation('/repo/node_modules/.pnpm/foo@1.0.0/node_modules/foo/index.js', 'run', ctx);
+    expect(result).toEqual({
+      kind: 'nodes',
+      nodes: ['f:forks/foo/index.js', 'p:pnpm:foo@*'],
+    });
+
+    const yarnDualLock = [
+      '__metadata:',
+      '  version: 8',
+      '  cacheKey: 10c0',
+      '',
+      '"foo@npm:1.0.0":',
+      '  version: 1.0.0',
+      '  resolution: "foo@npm:1.0.0"',
+      '  checksum: 10c0/foo',
+      '  languageName: node',
+      '  linkType: hard',
+      '',
+      '"foo@workspace:packages/foo":',
+      '  version: 0.0.0-use.local',
+      '  resolution: "foo@workspace:packages/foo"',
+      '  languageName: unknown',
+      '  linkType: soft',
+      '',
+      '"bar@npm:1.0.0":',
+      '  version: 1.0.0',
+      '  resolution: "bar@npm:1.0.0"',
+      '  dependencies:',
+      '    foo: "npm:1.0.0"',
+      '  checksum: 10c0/bar',
+      '  languageName: node',
+      '  linkType: hard',
+      '',
+      '"root@workspace:.":',
+      '  version: 0.0.0-use.local',
+      '  resolution: "root@workspace:."',
+      '  dependencies:',
+      '    bar: "npm:1.0.0"',
+      '    foo: "workspace:packages/foo"',
+      '  languageName: unknown',
+      '  linkType: soft',
+      '',
+    ].join('\n');
+    const yarnCtx = makeContext({
+      'package.json': '{"name":"root","workspaces":["packages/*"]}',
+      'yarn.lock': yarnDualLock,
+      'packages/foo/package.json': '{"name":"foo"}',
+      'packages/foo/index.js': 'ws',
+    });
+    expect(mapLocation('/repo/node_modules/bar/node_modules/foo/index.js', 'run', yarnCtx)).toEqual({
+      kind: 'nodes',
+      nodes: ['f:packages/foo/index.js', 'p:yarn:foo@*'],
     });
   });
 
