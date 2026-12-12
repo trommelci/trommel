@@ -158,6 +158,20 @@ describe('observe', () => {
     expect(miss.flags).toEqual([['modified-read', 'd:fixtures']]);
   });
 
+  it('a stat of a tracked file the run changed', () => {
+    const base = makeObserveContext();
+    const ctx = makeObserveContext({
+      worktreeOid: (path) => (path === 'src/a.json' ? 'f'.repeat(40) : base.index.entry(path)?.oid ?? null),
+    });
+    const res = observe(
+      [{ op: 'stat', path: '/repo/src/a.json', real: '/repo/src/a.json', found: 'file', t: 1 }],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set(['f:src/a.json']));
+    expect(res.flags).toEqual([['modified-read', 'src/a.json']]);
+  });
+
   it('a listing with an ignored extra name', () => {
     const ctx = makeObserveContext();
     const rootNames = [...ctx.index.children('').keys(), 'dist'];
