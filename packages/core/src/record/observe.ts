@@ -67,7 +67,12 @@ function outputKey(root: string, location: string, windows: boolean): string {
  * Observe file events (`read`, `stat`, `list`, `write`, `remove`) and executed script locations
  * against snapshot `S` and working-tree checks (DECISIONS 64 item 6).
  */
-export function observe(events: readonly FileEvent[], scripts: readonly string[], ctx: ObserveContext): Observed {
+export function observe(
+  events: readonly FileEvent[],
+  scripts: readonly string[],
+  ctx: ObserveContext,
+  others: readonly FileEvent[] = [],
+): Observed {
   const windows = WINDOWS_PATH.test(ctx.root);
   const nodes = new Set<string>();
   const ran = new Set<string>();
@@ -79,35 +84,74 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
     flagMap.set(`${kind}\0${detail}`, [kind, detail]);
   };
 
-  const earliestOutput = new Map<string, number>();
-  const recordOutput = (loc: string, t: number): void => {
-    const key = outputKey(ctx.root, loc, windows);
-    const prev = earliestOutput.get(key);
-    if (prev === undefined || t < prev) {
-      earliestOutput.set(key, t);
+  const collectWrites = (source: readonly FileEvent[]): Map<string, number[]> => {
+    const writes = new Map<string, number[]>();
+    const add = (loc: string, t: number): void => {
+      const key = outputKey(ctx.root, loc, windows);
+      const list = writes.get(key) ?? [];
+      list.push(t);
+      writes.set(key, list);
+    };
+    for (const event of source) {
+      if (event.op === 'write' || event.op === 'remove') {
+        add(event.path, event.t);
+        if (event.real !== null) {
+          add(event.real, event.t);
+        }
+      }
     }
+    return writes;
   };
-  for (const event of events) {
-    if (event.op === 'write' || event.op === 'remove') {
-      recordOutput(event.path, event.t);
-      if (event.real !== null) {
-        recordOutput(event.real, event.t);
-      }
-    }
-  }
 
-  const isOutput = (event: FileEvent): boolean => {
-    const pathT = earliestOutput.get(outputKey(ctx.root, event.path, windows));
-    if (pathT !== undefined && pathT < event.t) {
-      return true;
+  const ownWrites = collectWrites(events);
+  const otherWrites = collectWrites(others);
+
+  const latestBefore = (writes: ReadonlyMap<string, readonly number[]>, loc: string | null, beforeT: number): number | undefined => {
+    if (loc === null) {
+      return undefined;
     }
-    if (event.real !== null) {
-      const realT = earliestOutput.get(outputKey(ctx.root, event.real, windows));
-      if (realT !== undefined && realT < event.t) {
-        return true;
+    const times = writes.get(outputKey(ctx.root, loc, windows));
+    if (times === undefined) {
+      return undefined;
+    }
+    let best: number | undefined;
+    for (const t of times) {
+      if (t < beforeT && (best === undefined || t > best)) {
+        best = t;
       }
     }
-    return false;
+    return best;
+  };
+
+  const maxDefined = (a: number | undefined, b: number | undefined): number | undefined =>
+    a === undefined ? b : b === undefined ? a : Math.max(a, b);
+
+  const flagOtherWrite = (
+    loc: string,
+    mapped: { readonly repoPath: string | null; readonly nodes: readonly string[]; readonly unmapped?: string },
+    op: FileEvent['op'],
+  ): void => {
+    if (mapped.unmapped !== undefined) {
+      const existsInS = ctx.index.entry(mapped.unmapped) !== undefined;
+      addFlag(existsInS ? 'modified-read' : 'untracked-read', mapped.unmapped);
+      return;
+    }
+    if (mapped.repoPath !== null) {
+      if (op === 'list' || (op === 'stat' && ctx.index.listing(mapped.repoPath) !== null)) {
+        const existsInS = ctx.index.listing(mapped.repoPath) !== null;
+        addFlag(existsInS ? 'modified-read' : 'untracked-read', `d:${mapped.repoPath}`);
+      } else {
+        const existsInS = ctx.index.entry(mapped.repoPath) !== undefined;
+        addFlag(existsInS ? 'modified-read' : 'untracked-read', mapped.repoPath);
+      }
+      return;
+    }
+    if (mapped.nodes.length > 0) {
+      const rel = toRepoPath(ctx.root, loc);
+      if (rel !== null && rel !== '') {
+        addFlag(ctx.index.entry(rel) !== undefined ? 'modified-read' : 'untracked-read', rel);
+      }
+    }
   };
 
   const checkSymlinkPath = (repoPath: string, found: 'file' | 'dir' | null, asDirNode: boolean): void => {
@@ -255,7 +299,16 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
   };
 
   for (const event of events) {
-    if (event.op === 'write' || event.op === 'remove' || isOutput(event)) {
+    if (event.op === 'write' || event.op === 'remove') {
+      continue;
+    }
+    const ownPathT = latestBefore(ownWrites, event.path, event.t);
+    const ownRealT = latestBefore(ownWrites, event.real, event.t);
+    const ownT = maxDefined(ownPathT, ownRealT);
+    const otherPathT = latestBefore(otherWrites, event.path, event.t);
+    const otherRealT = latestBefore(otherWrites, event.real, event.t);
+    const otherT = maxDefined(otherPathT, otherRealT);
+    if (ownT !== undefined && (otherT === undefined || ownT > otherT)) {
       continue;
     }
     const pathLoc = mapLocation(event.path, 'read', ctx);
@@ -263,6 +316,17 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
     const realInside = realLoc !== null && realLoc.kind !== 'none';
     const pathMapped = endpointFromMapped(event.path, pathLoc, !realInside);
     const realMapped = realLoc === null ? { repoPath: null, nodes: [] } : endpointFromMapped(event.real!, realLoc, true);
+
+    if (otherPathT !== undefined && (ownT === undefined || otherPathT >= ownT)) {
+      if (pathLoc.kind === 'none' && realInside && event.real !== null) {
+        flagOtherWrite(event.real, realMapped, event.op);
+      } else {
+        flagOtherWrite(event.path, pathMapped, event.op);
+      }
+    }
+    if (otherRealT !== undefined && event.real !== null && (ownT === undefined || otherRealT >= ownT)) {
+      flagOtherWrite(event.real, realMapped, event.op);
+    }
 
     if (pathMapped.unmapped !== undefined) {
       handleUnmapped(pathMapped.unmapped, event.op, event.found);
