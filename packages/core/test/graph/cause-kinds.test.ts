@@ -46,6 +46,10 @@ const REPOS: readonly { readonly name: string; readonly files: Record<string, st
     name: 'nested-lockfile',
     files: { 'tools/x/package-lock.json': EMPTY_LOCK, 'tools/x/a.ts': "import 'lodash';" },
   },
+  {
+    name: 'glob',
+    files: { 'src/a.ts': "import.meta.glob('./x/{a,b/*.ts');\nimport.meta.glob('../../outside/*.ts');" },
+  },
 ];
 
 describe('cause kinds beside the static map', () => {
@@ -67,6 +71,18 @@ describe('cause kinds beside the static map', () => {
   it('tags an unresolved literal import resolution', () => {
     expect(kinds({ 'src/a.ts': "import './missing';" })['u:src/a.ts']).toEqual([
       ['resolution', expect.stringContaining('./missing is unresolved')],
+    ]);
+  });
+
+  it('tags a glob it cannot expand resolution', () => {
+    expect(kinds({ 'src/a.ts': "import.meta.glob('./x/{a,b/*.ts');" })['u:src/a.ts']).toEqual([
+      ['resolution', expect.stringContaining('unsupported glob')],
+    ]);
+  });
+
+  it('tags a glob that leaves the repository resolution', () => {
+    expect(kinds({ 'src/a.ts': "import.meta.glob('../../outside/*.ts');" })['u:src/a.ts']).toEqual([
+      ['resolution', expect.stringContaining('outside repository')],
     ]);
   });
 
