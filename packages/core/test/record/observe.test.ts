@@ -179,7 +179,7 @@ describe('observe', () => {
       [],
       ctx,
     );
-    expect(res.nodes).toEqual(new Set(['f:src/a.json']));
+    expect(res.nodes).toEqual(new Set(['f:src', 'f:src/a.json']));
     expect(res.flags).toEqual([['modified-read', 'src/a.json']]);
     expect(res.fsRead).toEqual(new Set());
   });
@@ -191,9 +191,28 @@ describe('observe', () => {
       [],
       ctx,
     );
-    expect(res.nodes).toEqual(new Set(['f:src/nope.ts']));
+    expect(res.nodes).toEqual(new Set(['f:src', 'f:src/nope.ts']));
     expect(res.flags).toEqual([]);
     expect(res.fsRead).toEqual(new Set());
+  });
+
+  it('a miss depends on each ancestor of its path', () => {
+    const ctx = makeObserveContext();
+    const miss = observe(
+      [{ op: 'stat', path: '/repo/x/y.json', real: '/repo/x/y.json', found: null, t: 1 }],
+      [],
+      ctx,
+    );
+    expect(miss.nodes).toEqual(new Set(['f:x', 'f:x/y.json']));
+    expect(miss.flags).toEqual([]);
+
+    const deep = observe(
+      [{ op: 'read', path: '/repo/a/b/c.json', real: '/repo/a/b/c.json', found: null, t: 1 }],
+      [],
+      ctx,
+    );
+    expect(deep.nodes).toEqual(new Set(['f:a', 'f:a/b', 'f:a/b/c.json']));
+    expect(deep.flags).toEqual([]);
   });
 
   it('maps a stat of a directory S holds as a tree to d:<path>', () => {
@@ -306,6 +325,46 @@ describe('observe', () => {
     expect(res.flags).toEqual([['modified-read', 'link.json']]);
   });
 
+  it('a miss through a tracked symlinked directory is flagged', () => {
+    const repo = fakeRepo({
+      'data/one.json': '1',
+      link: { mode: '120000', content: 'data' },
+    });
+    const ctx: ObserveContext = {
+      root: '/repo',
+      index: repo.index,
+      lockfile: readLockfile(repo.vfs),
+      nested: [],
+      bookkeeping: [],
+      worktreeOid: (path) => repo.index.entry(path)?.oid ?? null,
+      ignored: () => false,
+    };
+
+    const readMiss = observe(
+      [{ op: 'read', path: '/repo/link/x.json', real: '/repo/data/x.json', found: null, t: 1 }],
+      [],
+      ctx,
+    );
+    expect(readMiss.flags).toEqual([['untracked-read', 'link/x.json']]);
+    expect(readMiss.nodes).toEqual(new Set(['f:link', 'f:link/x.json', 'f:data', 'f:data/x.json']));
+
+    const statMiss = observe(
+      [{ op: 'stat', path: '/repo/link/x.json', real: '/repo/data/x.json', found: null, t: 1 }],
+      [],
+      ctx,
+    );
+    expect(statMiss.flags).toEqual([['untracked-read', 'link/x.json']]);
+    expect(statMiss.nodes).toEqual(new Set(['f:link', 'f:link/x.json', 'f:data', 'f:data/x.json']));
+
+    const listMiss = observe(
+      [{ op: 'list', path: '/repo/link/sub', real: '/repo/data/sub', found: null, t: 1 }],
+      [],
+      ctx,
+    );
+    expect(listMiss.flags).toEqual([['untracked-read', 'link/sub']]);
+    expect(listMiss.nodes).toEqual(new Set(['d:link/sub', 'f:link', 'd:data/sub', 'f:data']));
+  });
+
   it('a read through a symlinked root maps through real', () => {
     const ctx = makeObserveContext();
     const res = observe(
@@ -342,7 +401,9 @@ describe('observe', () => {
       [],
       rootCtx,
     );
-    expect(rootMiss.nodes).toEqual(new Set(['f:node_modules/nobody/x.js', 'p:npm:#lockfile']));
+    expect(rootMiss.nodes).toEqual(
+      new Set(['f:node_modules', 'f:node_modules/nobody', 'f:node_modules/nobody/x.js', 'p:npm:#lockfile']),
+    );
     expect(rootMiss.flags).toEqual([]);
 
     const nestedRepo = fakeRepo({
@@ -363,7 +424,16 @@ describe('observe', () => {
       [],
       nestedCtx,
     );
-    expect(nestedMiss.nodes).toEqual(new Set(['f:tools/x/node_modules/nobody/x.js', 'f:tools/x/package-lock.json']));
+    expect(nestedMiss.nodes).toEqual(
+      new Set([
+        'f:tools',
+        'f:tools/x',
+        'f:tools/x/node_modules',
+        'f:tools/x/node_modules/nobody',
+        'f:tools/x/node_modules/nobody/x.js',
+        'f:tools/x/package-lock.json',
+      ]),
+    );
     expect(nestedMiss.flags).toEqual([]);
 
     const noLockRepo = fakeRepo({ 'src/a.json': '{"a":1}' });
@@ -413,9 +483,17 @@ describe('observe', () => {
       ctx,
     );
     expect(miss.nodes).toEqual(
-      new Set(['f:link-miss.json', 'f:tools/x/node_modules/lodash/index.js', 'f:tools/x/package-lock.json']),
+      new Set([
+        'f:link-miss.json',
+        'f:tools',
+        'f:tools/x',
+        'f:tools/x/node_modules',
+        'f:tools/x/node_modules/lodash',
+        'f:tools/x/node_modules/lodash/index.js',
+        'f:tools/x/package-lock.json',
+      ]),
     );
-    expect(miss.flags).toEqual([]);
+    expect(miss.flags).toEqual([['untracked-read', 'link-miss.json']]);
   });
 
   it('a read outside the repository', () => {
