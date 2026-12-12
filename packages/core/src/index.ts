@@ -13,7 +13,7 @@ export { parseJsonc } from './resolve/jsonc.ts';
 export { dirname, exportsTargets, globKey, joinPath, MemoryVfs, Resolver, type EntryKind, type GlobEvidence, type Hub, type PathEvidence, type Resolution, type ResolutionKind, type ResolveRequest, type Vfs } from './resolve/resolver.ts';
 export { parsePnpmWorkspace } from './resolve/yaml.ts';
 export { detectLockfile, LOCKFILE_PATHS, NpmLockfile, npmLockfile, parseNpmLockfile, type DetectedLockfile, type LockedPackage, type Unparseable } from './lockfile/npm.ts';
-export { buildStaticMap, ENGINE, fileHash, globHash, hubHash, isHub, isLexed, isModule, listingHash, MAP_VERSION, readLockfile, sha256, type DeclaredRule, type LockfileState, type MapLockfile, type TrommelMap, type StaticInput } from './graph/static.ts';
+export { analyzeStatic, buildStaticMap, CLEARABLE, ENGINE, fileHash, globHash, hubHash, isHub, isLexed, isModule, listingHash, MAP_VERSION, readLockfile, sha256, type CauseKind, type DeclaredRule, type LockfileState, type MapLockfile, type StaticAnalysis, type StaticInput, type TrommelMap } from './graph/static.ts';
 export { aliasRecords, type RunnerAlias } from './graph/alias.ts';
 export { MapError, mapGraph, mapIndex } from './graph/map.ts';
 export { CONFIG_PATH, runAll, selectStatic, type Escalation, type HeadState, type PlanRules, type Selection } from './select/plan.ts';

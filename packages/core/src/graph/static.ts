@@ -190,6 +190,27 @@ export interface TrommelMap {
   readonly uncertain: Readonly<Record<string, readonly string[]>>;
 }
 
+/** Why a file became uncertain (`DECISIONS 63`), in the order of `map.uncertain[key]`. */
+export type CauseKind =
+  | 'lexer'
+  | 'non-literal'
+  | 'unlexed'
+  | 'resolution'
+  | 'nested-lockfile'
+  | 'jsx-runtime'
+  | 'alias'
+  | 'stylesheet'
+  | 'symlink';
+
+/** Cause kinds that dynamic observation can clear when a test covers the file (`DECISIONS 63`). */
+export const CLEARABLE: ReadonlySet<CauseKind> = new Set(['lexer', 'non-literal', 'unlexed']);
+
+export interface StaticAnalysis {
+  readonly map: TrommelMap;
+  /** Parallel to `map.uncertain[key]`: one kind for every cause. */
+  readonly causeKinds: Readonly<Record<string, readonly CauseKind[]>>;
+}
+
 export interface DeclaredRule {
   readonly match: string;
   readonly affects: string;
@@ -281,7 +302,7 @@ class MapBuilder {
   readonly nodes = new Map<string, string | null>();
   readonly edges = new Map<string, Map<string, number>>();
   readonly globs = new Map<string, readonly string[]>();
-  readonly causes = new Map<string, string[]>();
+  readonly causes = new Map<string, { readonly text: string; readonly kind: CauseKind }[]>();
   /** The node each hub key links to: the hub, or the file of an exact one. */
   private readonly linked = new Map<string, string>();
   private readonly index: TreeIndex;
@@ -346,14 +367,18 @@ class MapBuilder {
     out.set(to, (out.get(to) ?? 0) | provenance);
   }
 
-  uncertain(path: string, cause: string): void {
+  uncertain(path: string, cause: string, kind: CauseKind): void {
     const list = this.causes.get(path) ?? [];
-    list.push(cause);
+    list.push({ text: cause, kind });
     this.causes.set(path, list);
   }
 }
 
 export function buildStaticMap(input: StaticInput): TrommelMap {
+  return analyzeStatic(input).map;
+}
+
+export function analyzeStatic(input: StaticInput): StaticAnalysis {
   const { index, vfs } = input;
   const lockfile = readLockfile(vfs);
   const resolver = new Resolver(vfs, lockfile.kind === 'parsed' ? lockfile.lockfile.links?.() : undefined);
@@ -400,7 +425,7 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
     b.edge(from, b.hub(`c:${dirname(path)}`), STATIC); // the file's own configs
     const lexed = lexImportsFromBytes(bytes, dialectOf(path));
     for (const diagnostic of lexed.diagnostics) {
-      b.uncertain(path, `line ${diagnostic.line}: lexer ${diagnostic.code}`);
+      b.uncertain(path, `line ${diagnostic.line}: lexer ${diagnostic.code}`, 'lexer');
     }
     for (const record of lexed.imports) {
       if (record.typeOnly === true) {
@@ -413,7 +438,7 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
         patterns: record.patterns ?? null,
         ...(record.base === undefined ? {} : { base: record.base }),
       });
-      addResolution(b, from, path, record, resolution, lockfile);
+      addResolution(b, from, path, record, resolution, lockfile, 'module');
       if (record.kind !== 'url') {
         resolution.targets.forEach((target) => loaded.add(target));
       }
@@ -452,26 +477,32 @@ export function buildStaticMap(input: StaticInput): TrommelMap {
   }
 
   const uncertain: Record<string, string[]> = {};
+  const causeKinds: Record<string, CauseKind[]> = {};
   for (const [path, causes] of b.causes) {
-    const key = b.node(`u:${path}`, sha256(canonicalJson(causes)));
+    const texts = causes.map((cause) => cause.text);
+    const key = b.node(`u:${path}`, sha256(canonicalJson(texts)));
     b.edge(`f:${path}`, key, STATIC);
-    uncertain[key] = causes;
+    uncertain[key] = texts;
+    causeKinds[key] = causes.map((cause) => cause.kind);
   }
 
   return {
-    version: MAP_VERSION,
-    engine: ENGINE,
-    objectFormat: input.objectFormat,
-    rootTree: index.rootOid,
-    undecodable: index.undecodable,
-    config: input.config ?? null,
-    lockfile: lockfile.kind === 'parsed' ? { kind: lockfile.lockfile.kind, path: lockfile.lockfile.path } : lockfile,
-    snapshot: index.entries().map((entry) => [entry.mode, entry.oid, entry.path] as const),
-    nodes: Object.fromEntries(b.nodes),
-    edges: Object.fromEntries([...b.edges].map(([from, out]) => [from, Object.fromEntries(out)])),
-    globs: Object.fromEntries(b.globs),
-    tests,
-    uncertain,
+    map: {
+      version: MAP_VERSION,
+      engine: ENGINE,
+      objectFormat: input.objectFormat,
+      rootTree: index.rootOid,
+      undecodable: index.undecodable,
+      config: input.config ?? null,
+      lockfile: lockfile.kind === 'parsed' ? { kind: lockfile.lockfile.kind, path: lockfile.lockfile.path } : lockfile,
+      snapshot: index.entries().map((entry) => [entry.mode, entry.oid, entry.path] as const),
+      nodes: Object.fromEntries(b.nodes),
+      edges: Object.fromEntries([...b.edges].map(([from, out]) => [from, Object.fromEntries(out)])),
+      globs: Object.fromEntries(b.globs),
+      tests,
+      uncertain,
+    },
+    causeKinds,
   };
 }
 
@@ -512,7 +543,7 @@ function addNestedProjects(b: MapBuilder, input: StaticInput, resolver: Resolver
       causes.push(...packages.map((key) => `${key}: ${project.dir} has its own lockfile`));
     }
     for (const cause of causes) {
-      b.uncertain(path, cause);
+      b.uncertain(path, cause, 'nested-lockfile');
     }
     for (const lock of causes.length > 0 ? project.lockfiles : []) {
       b.edge(`f:${path}`, b.file(lock), STATIC);
@@ -520,7 +551,15 @@ function addNestedProjects(b: MapBuilder, input: StaticInput, resolver: Resolver
   }
 }
 
-function addResolution(b: MapBuilder, from: string, path: string, record: ImportRecord, resolution: Resolution, lockfile: LockfileState): void {
+function addResolution(
+  b: MapBuilder,
+  from: string,
+  path: string,
+  record: ImportRecord,
+  resolution: Resolution,
+  lockfile: LockfileState,
+  origin: 'module' | 'stylesheet',
+): void {
   for (const key of resolution.hubs) {
     b.edge(from, b.hub(key), STATIC);
   }
@@ -538,14 +577,16 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
 
   const label = record.specifier ?? `a ${record.kind} import with a non-literal specifier`;
   const where = `line ${record.line}`;
+  const causeKind: CauseKind = origin === 'stylesheet' ? 'stylesheet' : record.specifier === null ? 'non-literal' : 'resolution';
   if (resolution.kind === 'unresolved') {
-    b.uncertain(path, `${where}: ${label} is unresolved (${resolution.reason ?? 'unknown'})`);
+    b.uncertain(path, `${where}: ${label} is unresolved (${resolution.reason ?? 'unknown'})`, causeKind);
   } else if (resolution.uncertain === true) {
     b.uncertain(
       path,
       resolution.reason === undefined
         ? `${where}: ${label} depends on a config that cannot be read`
         : `${where}: ${label} is uncertain (${resolution.reason})`,
+      causeKind,
     );
   }
   const names = resolution.packageNames ?? (resolution.packageName === undefined ? [] : [resolution.packageName]);
@@ -555,7 +596,7 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
   for (const link of resolution.links ?? []) {
     if (isOutsideRepository(link)) {
       // Its files are not in the tree, so no edge can reach them (M6, probe 5).
-      b.uncertain(path, `${where}: ${names.join(', ')} is linked outside the repository (${link})`);
+      b.uncertain(path, `${where}: ${names.join(', ')} is linked outside the repository (${link})`, causeKind);
     }
   }
   // A bare specifier may load from node_modules even when tsconfig paths also found a file, or a
@@ -579,7 +620,7 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
       }
       b.edge(from, b.node(`p:npm:node_modules/${name}`, null), STATIC);
       if (onlyPackage) {
-        b.uncertain(path, `${where}: ${name} is not in ${lockfile.lockfile.path}`);
+        b.uncertain(path, `${where}: ${name} is not in ${lockfile.lockfile.path}`, causeKind);
       }
     }
   } else if (lockfile.kind === 'unparseable') {
@@ -589,7 +630,7 @@ function addResolution(b: MapBuilder, from: string, path: string, record: Import
   } else if (onlyPackage || resolution.workspace !== undefined || resolution.links !== undefined) {
     // With no lockfile, which copy of a workspace or linked name is nearest is unknowable (M6, probes 5, 6).
     for (const name of names) {
-      b.uncertain(path, `${where}: ${name}: there is no lockfile`);
+      b.uncertain(path, `${where}: ${name}: there is no lockfile`, causeKind);
     }
   }
 }
@@ -619,7 +660,7 @@ function addJsxRuntime(b: MapBuilder, resolver: Resolver, path: string, bytes: U
   if (!pragmas.certain) {
     const configured = resolver.jsxImportSource(dirname(path));
     if (configured.uncertain) {
-      b.uncertain(path, `line ${line}: ${JSX_CAUSE}the import source depends on a tsconfig that cannot be read`);
+      b.uncertain(path, `line ${line}: ${JSX_CAUSE}the import source depends on a tsconfig that cannot be read`, 'jsx-runtime');
     }
     sources.push({ source: configured.source ?? 'react', line });
   }
@@ -633,12 +674,12 @@ function addJsxRuntime(b: MapBuilder, resolver: Resolver, path: string, bytes: U
       seen.add(specifier);
       const record: ImportRecord = { kind: 'static', specifier, line, start: 0, end: 0 };
       const before = b.causes.get(path)?.length ?? 0;
-      addResolution(b, from, path, record, resolver.resolve({ from: path, specifier, kind: 'static' }), lockfile);
+      addResolution(b, from, path, record, resolver.resolve({ from: path, specifier, kind: 'static' }), lockfile, 'module');
       // Say which causes the runtime's imports gave, once each: both modules share a package.
-      const added = (b.causes.get(path) ?? []).splice(before).map((cause) => cause.replace(/^line \d+: /, (head) => `${head}${JSX_CAUSE}`));
+      const added = (b.causes.get(path) ?? []).splice(before).map((cause) => cause.text.replace(/^line \d+: /, (head) => `${head}${JSX_CAUSE}`));
       for (const cause of added) {
-        if (!(b.causes.get(path) ?? []).includes(cause)) {
-          b.uncertain(path, cause);
+        if (!(b.causes.get(path) ?? []).some((entry) => entry.text === cause)) {
+          b.uncertain(path, cause, 'jsx-runtime');
         }
       }
     }
@@ -652,11 +693,11 @@ function addJsxRuntime(b: MapBuilder, resolver: Resolver, path: string, bytes: U
 function addAliased(b: MapBuilder, from: string, path: string, record: ImportRecord, aliases: readonly RunnerAlias[], resolver: Resolver, lockfile: LockfileState, loaded: Set<string>): void {
   for (const item of aliases.length === 0 && record.kind !== 'glob' ? [] : aliasRecords(record, path, aliases)) {
     if ('cause' in item) {
-      b.uncertain(path, `line ${record.line}: ${item.cause}`);
+      b.uncertain(path, `line ${record.line}: ${item.cause}`, 'alias');
       continue;
     }
     const resolution = resolver.resolve({ from: path, specifier: item.specifier, kind: item.kind, patterns: item.patterns ?? null, ...(item.base === undefined ? {} : { base: item.base }) });
-    addResolution(b, from, path, item, resolution, lockfile);
+    addResolution(b, from, path, item, resolution, lockfile, 'module');
     resolution.targets.forEach((target) => loaded.add(target));
   }
 }
@@ -677,7 +718,7 @@ function addLoaded(b: MapBuilder, input: StaticInput, resolver: Resolver, lockfi
       continue;
     }
     if (kind === 'code' || input.vfs.kind(path) !== 'file') {
-      b.uncertain(path, unlexedCause(path));
+      b.uncertain(path, unlexedCause(path), kind === 'code' && input.vfs.kind(path) === 'file' ? 'unlexed' : 'symlink');
       continue;
     }
     const bytes = input.sources.get(path);
@@ -687,10 +728,10 @@ function addLoaded(b: MapBuilder, input: StaticInput, resolver: Resolver, lockfi
     const from = b.file(path);
     for (const item of stylesheetImports(path, bytes, resolver, input.vfs)) {
       if ('cause' in item) {
-        b.uncertain(path, item.cause);
+        b.uncertain(path, item.cause, 'stylesheet');
         continue;
       }
-      addResolution(b, from, path, item.record, item.resolution, lockfile);
+      addResolution(b, from, path, item.record, item.resolution, lockfile, 'stylesheet');
       for (const target of item.loads ? item.resolution.targets : []) {
         if (!queued.has(target)) {
           queued.add(target);
