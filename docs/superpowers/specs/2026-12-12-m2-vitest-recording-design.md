@@ -138,8 +138,8 @@ So a record made under `-t smoke` never matches a run under another command (rev
 **Transform-time reads.** In the main process, a read of module M's own source is M itself. Any other read becomes an edge from M only when Vite's module graph ties the file to M as a dependency M's transform declared, such as a Sass, Less or PostCSS dependency, which Vite's CSS plugin registers. Every other main-process read is run scope. Anything finer is unsound because of caches: a PostCSS config read while the first stylesheet is transformed is not read again for the second.
 
 **Resolutions.** The recorder logs each resolution it can observe as (importer, specifier, target). Vite's are logged by wrapping the `resolveId` of each project's plugin container in the main process; native `require`, by wrapping `Module._resolveFilename` in the worker. `trommel record` resolves each pair again with the static resolver, probes included, and compares the two targets as nodes, so two files of one package agree.
-- **They agree.** The pair's probes become closure nodes of every test whose scope ran the importer.
-- **They differ.** Every test whose scope ran the importer gets a `resolution-mismatch` flag (§4.6).
+- **They agree.** The pair's probes become closure nodes of every test whose scope ran the importer. A pair agrees only when the static resolution of it is certain, raising no uncertainty cause of its own (DECISIONS 64).
+- **They differ.** Every test whose scope ran the importer gets a `resolution-mismatch` flag (§4.6). A pair whose static resolution is uncertain differs, whatever its target.
 
 The pairs are logged run-wide, so a test gets every pair the run saw for that importer, a superset of its own.
 
