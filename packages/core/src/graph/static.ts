@@ -648,7 +648,8 @@ function addResolution(
 
   const label = record.specifier ?? `a ${record.kind} import with a non-literal specifier`;
   const where = `line ${record.line}`;
-  const causeKind: CauseKind = origin === 'stylesheet' ? 'stylesheet' : record.specifier === null ? 'non-literal' : 'resolution';
+  const causeKind: CauseKind =
+    origin === 'stylesheet' ? 'stylesheet' : record.specifier === null && record.kind !== 'glob' ? 'non-literal' : 'resolution';
   if (resolution.kind === 'unresolved') {
     b.uncertain(path, `${where}: ${label} is unresolved (${resolution.reason ?? 'unknown'})`, causeKind);
   } else if (resolution.uncertain === true) {
