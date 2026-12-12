@@ -58,6 +58,11 @@ function normalizeExternal(location: string, windows: boolean): string {
   return slash.startsWith('/') ? posix.normalize(slash) : slash;
 }
 
+/** A location outside the repository, normalized as the run report names it. */
+export function externalPath(root: string, location: string): string {
+  return normalizeExternal(location, WINDOWS_PATH.test(root));
+}
+
 function outputKey(root: string, location: string, windows: boolean): string {
   const repo = toRepoPath(root, location);
   return repo !== null ? `r:${repo}` : `x:${normalizeExternal(location, windows)}`;

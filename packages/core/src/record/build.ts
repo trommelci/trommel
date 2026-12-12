@@ -9,7 +9,7 @@ import { closureOf, type ClosureContext, type DynamicGraph } from './closure.ts'
 import type { ProjectEvidence, RunEvidence, Window } from './evidence.ts';
 import { closureDigest, compareRecordsCanonical, compareStrings } from './file.ts';
 import { mapLocation } from './map-path.ts';
-import { observe, type ObserveContext, type Observed } from './observe.ts';
+import { externalPath, observe, type ObserveContext, type Observed } from './observe.ts';
 import { isAbsolutePathForRoot, toRepoPath } from './path.ts';
 import { clearedCauses, judgeResolutions, unexplainedLoads, type Judged } from './resolution.ts';
 import { EvidenceError, scopeEvidence, type Held } from './scope.ts';
@@ -200,20 +200,43 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
   const transformed = new Set<string>();
   const moduleEdges = new Map<string, Set<string>>();
   const moduleFlags = new Map<string, Flag[]>();
+  // A transformed module that maps to no node has no source for its dependencies' edges; a record that
+  // ran it is flagged instead (DECISIONS 64 item 3). Keyed as a script's location is.
+  const loneModules = new Map<string, string>();
+  const scriptKey = (location: string): { readonly key: string; readonly detail: string } | null => {
+    const mapped = mapLocation(location, 'run', mapCtx);
+    if (mapped.kind === 'unmapped') {
+      const detail = mapped.detail.startsWith('/@id/__x00__') ? `\0${mapped.detail.slice('/@id/__x00__'.length)}` : mapped.detail;
+      return { key: `u:${detail.startsWith('/@id/') ? detail.slice('/@id/'.length) : detail}`, detail: mapped.detail };
+    }
+    if (mapped.kind === 'none') {
+      const detail = externalPath(run.root, location);
+      return { key: `x:${detail}`, detail };
+    }
+    return null;
+  };
   for (const module of run.transformed) {
     const own = mapLocation(module.file, 'run', mapCtx);
     if (own.kind !== 'nodes') {
+      if (module.deps.length > 0) {
+        const lone = scriptKey(module.file);
+        if (lone !== null) {
+          loneModules.set(lone.key, lone.detail);
+        }
+      }
       continue;
     }
-    const fromKeys = own.nodes.filter((node) => node.startsWith('f:'));
-    for (const key of fromKeys) {
-      transformed.add(key.slice(2));
+    for (const key of own.nodes) {
+      if (key.startsWith('f:')) {
+        transformed.add(key.slice(2));
+      }
     }
     const deps = observe([], module.deps, mapCtx);
     for (const item of deps.external) {
       external.add(item);
     }
-    for (const from of fromKeys) {
+    // Every node the module maps to is an edge source, a package node included.
+    for (const from of own.nodes) {
       for (const node of deps.nodes) {
         addEdge(moduleEdges, from, node);
       }
@@ -398,6 +421,15 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     for (const [from, out] of pairEdges) {
       for (const to of out) {
         addEdge(dynamicEdges, from, to);
+      }
+    }
+
+    // A transformed module with dependencies and no node: the records that ran it are flagged.
+    for (const script of windowScripts) {
+      const lone = scriptKey(script);
+      const detail = lone === null ? undefined : loneModules.get(lone.key);
+      if (detail !== undefined) {
+        flags.push(['unmapped-script', detail]);
       }
     }
 
