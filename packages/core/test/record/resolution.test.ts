@@ -174,6 +174,40 @@ describe('judgeResolutions', () => {
     expect(cleared).toEqual([]);
   });
 
+  it('an absolute importer in an unowned package or bookkeeping is skipped, not unattributed', () => {
+    const { ctx, pairs } = makeEnv();
+    const withBookkeeping: MappingContext = { ...ctx, bookkeeping: ['/repo/node_modules/.vite'] };
+    for (const importer of [
+      '/repo/node_modules/nobody/x.js',
+      '/repo/node_modules/.vite/vitest/deps/chunk.js',
+      '/repo/tools/x/node_modules/foo/y.js',
+    ]) {
+      const pair: ObservedResolution = { importer, specifier: './y', target: '/repo/src/b.ts', via: 'vite' };
+      const judged = judgeResolutions([pair], pairs, withBookkeeping);
+      expect(judged.unattributed, importer).toEqual([]);
+      expect(judged.agree.size, importer).toBe(0);
+      expect(judged.differ.size, importer).toBe(0);
+    }
+  });
+
+  it('a virtual importer is skipped', () => {
+    const { ctx, pairs } = makeEnv();
+    for (const importer of ['\0virtual:x', '/@id/__x00__virtual:x', '/@id/virtual:x']) {
+      const pair: ObservedResolution = { importer, specifier: './y', target: '/repo/src/b.ts', via: 'vite' };
+      const judged = judgeResolutions([pair], pairs, ctx);
+      expect(judged.unattributed, importer).toEqual([]);
+      expect(judged.agree.size + judged.differ.size, importer).toBe(0);
+    }
+  });
+
+  it('a /@fs/ importer is unattributed', () => {
+    const { ctx, pairs } = makeEnv();
+    const pair: ObservedResolution = { importer: '/@fs/repo/src/a.ts', specifier: './b', target: '/repo/src/b.ts', via: 'vite' };
+    const judged = judgeResolutions([pair], pairs, ctx);
+    expect(judged.unattributed).toEqual([pair]);
+    expect(judged.agree.size + judged.differ.size).toBe(0);
+  });
+
   it('differs on a virtual target', () => {
     const { ctx, pairs } = makeEnv();
     const pair: ObservedResolution = {
