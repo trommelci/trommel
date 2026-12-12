@@ -23,7 +23,7 @@ import { jsxImportSources } from '../lex/pragma.ts';
 import { dialectOf, lexImportsFromBytes, type ImportRecord, type LexResult } from '../lex/ts.ts';
 import type { Lockfile, LockfileKind } from '../lockfile/lockfile.ts';
 import { lockfileFromModel, type ResolvedModel } from '../lockfile/model.ts';
-import { loadsFromNodeModules, nestedProjects, projectOf } from '../lockfile/nested.ts';
+import { loadsFromNodeModules, nestedProjects, projectOf, type NestedProject } from '../lockfile/nested.ts';
 import { detectLockfile, LOCKFILE_PATHS, npmLockfile, parseNpmLockfile, type Unparseable } from '../lockfile/npm.ts';
 import { parsePnpmLockfile } from '../lockfile/pnpm.ts';
 import { parseYarnBerryLockfile } from '../lockfile/yarn-berry.ts';
@@ -515,6 +515,8 @@ export interface PairResolution {
   /** The probes as the map would hold them: node → hash, and edges from `f:<importer>` down. */
   readonly nodes: Readonly<Record<string, string | null>>;
   readonly edges: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** Why the map's own resolution of this pair is uncertain; empty when it is certain. Sorted. */
+  readonly causes: readonly string[];
 }
 
 /** Resolves an observed `(importer, specifier)` pair with the map's own resolver, aliases and lockfile. */
@@ -523,12 +525,14 @@ export class PairResolver {
   private readonly lockfile: LockfileState;
   private readonly resolver: Resolver;
   private readonly aliases: readonly RunnerAlias[];
+  private readonly nested: readonly NestedProject[];
 
   constructor(input: Pick<StaticInput, 'index' | 'vfs' | 'aliases'>) {
     this.index = input.index;
     this.lockfile = readLockfile(input.vfs);
     this.resolver = new Resolver(input.vfs, this.lockfile.kind === 'parsed' ? this.lockfile.lockfile.links?.() : undefined);
     this.aliases = input.aliases ?? [];
+    this.nested = nestedProjects(input.vfs.files(), this.resolver.workspaces().members);
   }
 
   resolve(importer: string, specifier: string, kind: 'static' | 'require'): PairResolution {
@@ -537,9 +541,10 @@ export class PairResolver {
     const base: ImportRecord = { kind, specifier, line: 0, start: 0, end: 0 };
     const targets = new Set<string>();
     const packages = new Set<string>();
+    const causes = new Set<string>();
     let builtin = false;
 
-    const add = (record: ImportRecord): void => {
+    const add = (record: ImportRecord): Resolution => {
       const resolution = this.resolver.resolve({
         from: importer,
         specifier: record.specifier,
@@ -558,12 +563,38 @@ export class PairResolver {
       if (resolution.kind === 'builtin') {
         builtin = true;
       }
+      return resolution;
     };
 
-    add(base);
+    const baseResolution = add(base);
     for (const item of this.aliases.length === 0 ? [] : aliasRecords(base, importer, this.aliases)) {
-      if (!('cause' in item)) {
+      if ('cause' in item) {
+        causes.add(item.cause);
+      } else {
         add(item);
+      }
+    }
+    for (const cause of b.causes.get(importer) ?? []) {
+      causes.add(cause.text);
+    }
+
+    const project = projectOf(importer, this.nested);
+    if (project !== null) {
+      if (loadsFromNodeModules(specifier) && baseResolution.kind !== 'builtin') {
+        causes.add(`line 0: ${specifier}: ${project.dir} has its own lockfile`);
+        for (const lock of project.lockfiles) {
+          b.edge(from, b.file(lock), STATIC);
+        }
+      } else {
+        const pkgKeys = [...(b.edges.get(from)?.keys() ?? [])].filter((key) => key.startsWith('p:')).sort(compareStrings);
+        if (pkgKeys.length > 0) {
+          for (const key of pkgKeys) {
+            causes.add(`${key}: ${project.dir} has its own lockfile`);
+          }
+          for (const lock of project.lockfiles) {
+            b.edge(from, b.file(lock), STATIC);
+          }
+        }
       }
     }
 
@@ -573,6 +604,7 @@ export class PairResolver {
       builtin,
       nodes: Object.fromEntries(b.nodes),
       edges: Object.fromEntries([...b.edges].map(([node, out]) => [node, Object.fromEntries(out)])),
+      causes: [...causes].sort(compareStrings),
     };
   }
 }

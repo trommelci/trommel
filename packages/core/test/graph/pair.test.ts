@@ -112,4 +112,103 @@ describe('PairResolver', () => {
     expect(missingPkg.nodes['p:npm:node_modules/missing-pkg']).toBeNull();
     expect(missingPkg.nodes['p:npm:node_modules/missing-pkg']).toBe(map.nodes['p:npm:node_modules/missing-pkg']);
   });
+
+  it('a clean pair has no causes', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/a.ts': '',
+      'src/b.ts': 'export const b = 1;\n',
+    });
+    const resolver = new PairResolver(repo);
+    expect(resolver.resolve('src/a.ts', './b', 'static').causes).toEqual([]);
+    expect(resolver.resolve('src/a.ts', 'lodash', 'static').causes).toEqual([]);
+  });
+
+  const stripLine = (cause: string): string => cause.replace(/^line \d+: /, '');
+
+  it('is uncertain under a config that cannot be read', () => {
+    const repo = fakeRepo({
+      'package-lock.json': JSON.stringify({
+        lockfileVersion: 3,
+        packages: { '': { name: 'app' }, 'node_modules/foo': { version: '1.0.0', integrity: 'sha512-F' } },
+      }),
+      'tsconfig.json': JSON.stringify({ extends: '@company/tsconfig-base' }),
+      'src/a.ts': "import 'foo';\n",
+    });
+    const map = buildStaticMap({ objectFormat: 'sha1', index: repo.index, vfs: repo.vfs, sources: repo.sources, tests: [] });
+    const pair = new PairResolver(repo).resolve('src/a.ts', 'foo', 'static');
+    const mapCauses = map.uncertain['u:src/a.ts'] ?? [];
+    expect(mapCauses.length).toBeGreaterThan(0);
+    expect(pair.causes.length).toBeGreaterThan(0);
+    for (const cause of mapCauses) {
+      expect(pair.causes.some((c) => c.includes(stripLine(cause)))).toBe(true);
+    }
+    expect(pair.causes.some((c) => c.includes('foo depends on a config that cannot be read'))).toBe(true);
+  });
+
+  it('is uncertain below a nested lockfile', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'tools/x/package-lock.json': LOCK,
+      'tools/x/a.ts': "import 'lodash';\n",
+    });
+    const map = buildStaticMap({ objectFormat: 'sha1', index: repo.index, vfs: repo.vfs, sources: repo.sources, tests: [] });
+    const pair = new PairResolver(repo).resolve('tools/x/a.ts', 'lodash', 'static');
+    const mapCauses = map.uncertain['u:tools/x/a.ts'] ?? [];
+    expect(mapCauses.length).toBeGreaterThan(0);
+    expect(pair.causes.length).toBeGreaterThan(0);
+    for (const cause of mapCauses) {
+      expect(pair.causes.some((c) => c.includes(stripLine(cause)))).toBe(true);
+    }
+    expect(pair.edges['f:tools/x/a.ts']?.['f:tools/x/package-lock.json']).toBe(map.edges['f:tools/x/a.ts']?.['f:tools/x/package-lock.json']);
+    expect(pair.edges['f:tools/x/a.ts']?.['f:tools/x/package-lock.json']).toBe(STATIC);
+    expect(pair.nodes['f:tools/x/package-lock.json']).toBe(map.nodes['f:tools/x/package-lock.json']);
+  });
+
+  it('is uncertain for a package the lockfile lacks', () => {
+    const repo = fakeRepo({
+      'package-lock.json': LOCK,
+      'src/a.ts': "import 'left-pad';\n",
+    });
+    const map = buildStaticMap({ objectFormat: 'sha1', index: repo.index, vfs: repo.vfs, sources: repo.sources, tests: [] });
+    const pair = new PairResolver(repo).resolve('src/a.ts', 'left-pad', 'static');
+    const mapCauses = map.uncertain['u:src/a.ts'] ?? [];
+    expect(mapCauses.length).toBeGreaterThan(0);
+    expect(pair.causes.length).toBeGreaterThan(0);
+    for (const cause of mapCauses) {
+      expect(pair.causes.some((c) => c.includes(stripLine(cause)))).toBe(true);
+    }
+    expect(pair.causes.some((c) => c.includes('left-pad is not in package-lock.json'))).toBe(true);
+  });
+
+  it('is uncertain with no lockfile', () => {
+    const repo = fakeRepo({
+      'src/a.ts': "import 'left-pad';\n",
+    });
+    const map = buildStaticMap({ objectFormat: 'sha1', index: repo.index, vfs: repo.vfs, sources: repo.sources, tests: [] });
+    const pair = new PairResolver(repo).resolve('src/a.ts', 'left-pad', 'static');
+    const mapCauses = map.uncertain['u:src/a.ts'] ?? [];
+    expect(mapCauses.length).toBeGreaterThan(0);
+    expect(pair.causes.length).toBeGreaterThan(0);
+    for (const cause of mapCauses) {
+      expect(pair.causes.some((c) => c.includes(stripLine(cause)))).toBe(true);
+    }
+    expect(pair.causes.some((c) => c.includes('left-pad: there is no lockfile'))).toBe(true);
+  });
+
+  it('is uncertain through an alias that names nothing', () => {
+    const aliases = [{ find: '@', replacement: './nowhere' }];
+    const repo = fakeRepo({
+      'src/a.ts': "import '@/../../x';\n",
+    });
+    const map = buildStaticMap({ objectFormat: 'sha1', index: repo.index, vfs: repo.vfs, sources: repo.sources, tests: [], aliases });
+    const pair = new PairResolver({ ...repo, aliases }).resolve('src/a.ts', '@/../../x', 'static');
+    const mapCauses = map.uncertain['u:src/a.ts'] ?? [];
+    expect(mapCauses.length).toBeGreaterThan(0);
+    expect(pair.causes.length).toBeGreaterThan(0);
+    for (const cause of mapCauses) {
+      expect(pair.causes.some((c) => c.includes(stripLine(cause)))).toBe(true);
+    }
+    expect(pair.causes.some((c) => c.includes('through the alias'))).toBe(true);
+  });
 });
