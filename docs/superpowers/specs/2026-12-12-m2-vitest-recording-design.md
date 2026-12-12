@@ -96,7 +96,7 @@ A test file that failed gets no record. `unrecorded` lists it with the reason: f
 
 ### 4.2 Environment components
 
-Measured in the worker that ran the test. Values are hashed with `envHash`, so a record never holds one.
+Measured in the worker that ran the test. Values are hashed with `envHash`, so a record never holds one. `runner-config` is the exception: it is already a digest, the key of the project's stored config, and is stored as it is.
 - `runtime`: the full Node version (`node 24.11.1`). `environment.ts` keeps major.minor today; the review's C3 asks for the full version.
 - `platform`: OS and architecture, as today.
 - `runner`: `vitest <version>`.
@@ -135,7 +135,7 @@ So a record made under `-t smoke` never matches a run under another command (rev
 
 ### 4.4 Main-process evidence and resolution evidence
 
-**Transform-time reads.** In the main process, a read of module M's own source is M itself. Any other read becomes an edge from M only when Vite's module graph ties the file to M as a dependency M's transform declared, such as a Sass, Less or PostCSS dependency, which Vite's CSS plugin registers. Every other main-process read is run scope. Anything finer is unsound because of caches: a PostCSS config read while the first stylesheet is transformed is not read again for the second.
+**Transform-time reads.** In the main process, a read of module M's own source is M itself. Any other read becomes an edge from M only when Vite's module graph ties the file to M as a dependency M's transform declared, such as a Sass, Less or PostCSS dependency, which Vite's CSS plugin registers. Every other main-process read is run scope. While the main process has written anything under the root outside bookkeeping, a read of a module's own source stays run scope too, because a file a transform wrote could carry the module into a test that reads it. Anything finer is unsound because of caches: a PostCSS config read while the first stylesheet is transformed is not read again for the second.
 
 **Resolutions.** The recorder logs each resolution it can observe as (importer, specifier, target). Vite's are logged by wrapping the `resolveId` of each project's plugin container in the main process; native `require`, by wrapping `Module._resolveFilename` in the worker. `trommel record` resolves each pair again with the static resolver, probes included, and compares the two targets as nodes, so two files of one package agree.
 - **They agree.** The pair's probes become closure nodes of every test whose scope ran the importer. A pair agrees only when the static resolution of it is certain, raising no uncertainty cause of its own (DECISIONS 64).

@@ -57,7 +57,7 @@ Expected: `## 63. M2's design: …`. The new entry is 64. If `origin/main` has m
 Title: `## 64. The record contract: what M2's records hold, how evidence becomes nodes, and how shards merge (<date>)`, with Context, Decision, Evidence and Implication, as entry 63 has. The Context points to the design's §4 and says that this entry comes before any record is written (design §10). The Decision states each of these, as a decision made:
 
 1. **The records file** (design §4.1): format `trommel-records-1`; the fields `configs`, `records` and `unrecorded`; each record's fields as in the design's table; the `unrecorded` reasons `failed`, `skipped`, `browser` and `typecheck`.
-2. **The environment** (design §4.2): `runtime` is the full Node version, then `platform`, `image` (`ImageOS`), `runner` and `runner-config`, and `env/<NAME>` for `env.track` plus `TZ`, `LANG`, `LC_ALL`, `NODE_ENV` and `NODE_OPTIONS`. Every value is hashed with `envHash`. `NODE_OPTIONS` is measured with the preload's `--import` removed, and is null when nothing else remains.
+2. **The environment** (design §4.2): `runtime` is the full Node version, then `platform`, `image` (`ImageOS`), `runner` and `runner-config`, and `env/<NAME>` for `env.track` plus `TZ`, `LANG`, `LC_ALL`, `NODE_ENV` and `NODE_OPTIONS`. Every value is hashed with `envHash`, except `runner-config`, which is the digest that keys the stored configs and is stored as it is. `NODE_OPTIONS` is measured with the preload's `--import` removed, and is null when nothing else remains.
 3. **Scopes** (design §4.3): test file, worker and run. The recorder tells core whether each project is isolated. In a project that is not isolated, every test file gets the union of that project's windows. In an isolated project, two windows from one (process id, thread id) are a recorder error, and no records are written.
 4. **The `runner-config` digest:** SHA-256 of canonical JSON of `["trommel-runner-config-1", root, project]`. The root's and the project's resolved options are normalised: a path under the repository becomes `{ "path": <repository-relative> }`, a RegExp becomes `{ "regexp", "flags" }`, a function becomes `{ "function": true }`, and a Map, Set, Date or other class instance is kept with its class name and contents. The top-level keys left out are `include`, `exclude`, `project`, `shard`, `changed`, `related`, `maxWorkers`, `minWorkers`, `fileParallelism`, `reporters`, `outputFile`, `silent`, `ui`, `api`, `watch`, `coverage`, `cache` and `cacheDir`, plus `sequence.seed` unless `sequence.shuffle` is on.
 5. **Evidence time:** every file event carries `t`, which is `performance.timeOrigin + performance.now()` in the process that saw it. That makes events comparable across the run's processes.
@@ -935,14 +935,14 @@ Expected: FAIL.
 The order:
 1. `scopeEvidence`.
 2. One `PairResolver`; `judgeResolutions` over the run's and every window's resolutions.
-3. The transformed set, and module edges from each transformed file to its mapped deps.
+3. The transformed set, and module edges from every node each transformed file maps to (a package node included) to its mapped deps. Run scope leaves out the main process's reads of transformed modules' own sources, unless the main process wrote under the root outside bookkeeping (DECISIONS 64 item 3).
 4. For each project: its stored config and its digest. Run-scope nodes come from the files and packages the config names. An environment that is a package name resolves through the lockfile like a bare import from the root. Without a parsed lockfile, a package the config names gives no node and flags `untracked-read` with its name.
 5. For each held test:
    - `observe` over the record's events and scripts;
    - the flags;
    - the `DynamicGraph`, with edges from `f:<test>` to the observed and config nodes, the module edges, and every agreeing pair's nodes and edges;
    - `closureOf`, then `clearedCauses` over the closure's `u:` keys;
-   - the environment, which is the windows' environment plus `runner` and `runner-config`, all hashed;
+   - the environment, which is the windows' environment plus `runner` and `runner-config`, each value 64 lower-case hex characters or null (`runner-config` is the digest itself);
    - `envRead`, sorted and unique.
 
    The test's windows must agree on their environment, or `EvidenceError` is thrown.
@@ -1095,3 +1095,5 @@ The reviews of this plan's units found these. They belong to the recorder or to 
 4. **Shared package stores** outside the repository, such as Yarn's global cache and pnpm's global virtual store, map to `outside`. They are covered today by reaching `p:<kind>:#lockfile` and by resolution evidence. Plan 2 confirms this on a Yarn 4 and a pnpm fixture.
 5. **Clock skew.** Cross-process `t` relies on each process's clock. The spike measures the skew between the main process and its workers.
 6. **Precision.** A tracked file under a `node_modules` directory, such as a resolver fixture, is flagged rather than mapped to `f:`. Checking S's index first would fix that in M4.
+7. **Main-process stats.** Vite's resolver stats each file it resolves, in the main process, so a stat of every resolved module is run scope, and its contents reach every record. The spike measures how much this adds. The candidate rule is that a stat of a transformed module is that module, as its read is: its resolution is covered by the pairs that load it.
+8. **One worker, two environments.** When projects that are not isolated share a worker whose windows disagree on the environment, the run throws and writes no records. This is fail-safe. The spike checks whether Vitest ever does this.
