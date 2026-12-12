@@ -47,12 +47,12 @@
 **Interfaces:**
 - Produces: the entry number, which Tasks 2 to 13 cite in comments as "DECISIONS <n>".
 
-- [ ] **Step 1: Find the next free number**
+- [x] **Step 1: Find the next free number**
 
 Run: `git fetch origin main` then `git show origin/main:DECISIONS.md | grep -n "^## " | tail -1`
 Expected: `## 63. M2's design: …`. The new entry is 64. If `origin/main` has moved past 63, use the next free number and merge `origin/main` first.
 
-- [ ] **Step 2: Write the entry**
+- [x] **Step 2: Write the entry**
 
 Title: `## 64. The record contract: what M2's records hold, how evidence becomes nodes, and how shards merge (<date>)`, with Context, Decision, Evidence and Implication, as entry 63 has. The Context points to the design's §4 and says that this entry comes before any record is written (design §10). The Decision states each of these, as a decision made:
 
@@ -93,11 +93,11 @@ Title: `## 64. The record contract: what M2's records hold, how evidence becomes
     - `configs` are united. One key with two different contents is an error.
     - `unrecorded` entries are united, without duplicates.
 
-- [ ] **Step 3: Index it**
+- [x] **Step 3: Index it**
 
 Add the entry's row to HANDOFF §13's table, in the style of row 63. Add a clause to the header's last update line: "and the record contract (DECISIONS 64)". In architecture §3.2's "Dynamic edges" list, end the "Three capture scopes" bullet with "The record contract is DECISIONS 64."
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add DECISIONS.md HANDOFF.md docs/architecture.md

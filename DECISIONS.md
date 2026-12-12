@@ -1731,3 +1731,85 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - Ubuntu's Node 22.22.1 in WSL was built without TypeScript support (`process.features.typescript` is false), so the runs use an official build of Node 22.18 or later.
   - No code changed.
 - **Implication.** Roadmap §1's M2 row drops Jest's reporter, and roadmap §6's two recommendations are decided. Architecture §8.1's risk 4 and §8.3's question 4 are answered for Vitest. M2 is built in three plans, each its own pull request: the record contract and core, the recorder on Trommel, and the open-source runs with T7 (design §10).
+
+## 64. The record contract: what M2's records hold, how evidence becomes nodes, and how shards merge (2026-12-12)
+
+- **Context.** ADR-0005 fixes what a record is: the closure C_R(t) as (node, hash) pairs over the union graph, its digest, the environment, the engine and recorder versions, completeness flags and time, with three capture scopes. It leaves the details to M2. M2's design ([docs/superpowers/specs/2026-12-12-m2-vitest-recording-design.md](docs/superpowers/specs/2026-12-12-m2-vitest-recording-design.md) §4) settles them, and its §10 asks for them in one entry before any record is written. This is that entry. M2's first plan ([docs/superpowers/plans/2026-12-12-m2-record-core.md](docs/superpowers/plans/2026-12-12-m2-record-core.md)) builds it, and adds the rules for turning evidence into nodes that the design left to the builder.
+- **Decision.**
+  1. **The records file** (design §4.1). One canonical JSON file in format `trommel-records-1`, with three fields:
+     - `configs`: each project's reported configuration, keyed by its `runner-config` digest;
+     - `records`: each record with the fields of the design's table (`test`, `project`, `snapshot`, `config`, `engine`, `recorder`, `time`, `environment`, `closure`, `digest`, `discharged`, `flags`, `sources`, `envRead`);
+     - `unrecorded`: each test file that got no record, with its reason: `failed`, `skipped`, `browser` or `typecheck`.
+
+     The recorder is `trommel-vitest-1`.
+  2. **The environment** (design §4.2). Its components:
+     - `runtime`, the full Node version;
+     - `platform`;
+     - `image` (`ImageOS`);
+     - `runner` and `runner-config`;
+     - `env/<NAME>` for `env.track` plus `TZ`, `LANG`, `LC_ALL`, `NODE_ENV` and `NODE_OPTIONS`.
+
+     Every value is hashed with `envHash`. `NODE_OPTIONS` is measured with the preload's `--import` removed, and is null when nothing else remains.
+  3. **Scopes** (design §4.3). They are the test file's, the worker's and the run's.
+     - The recorder tells core whether each project is isolated. In a project that is not, every test file gets the union of that project's windows.
+     - In an isolated project, two windows from one (process id, thread id) are a recorder error, and no records are written.
+     - Every record holds the run's scope.
+  4. **The `runner-config` digest.** It is the SHA-256 of canonical JSON of `["trommel-runner-config-1", root, project]`, over the root's and the project's resolved options, normalised:
+     - a path under the repository becomes `{ "path": <repository-relative> }`;
+     - a RegExp becomes `{ "regexp", "flags" }`;
+     - a function becomes `{ "function": true }`;
+     - a Map, Set, Date or other class instance keeps its class name and its contents;
+     - a cycle becomes `{ "cycle": true }`.
+
+     The top-level keys left out are `include`, `exclude`, `project`, `shard`, `changed`, `related`, `maxWorkers`, `minWorkers`, `fileParallelism`, `reporters`, `outputFile`, `silent`, `ui`, `api`, `watch`, `coverage`, `cache` and `cacheDir`, and also `sequence.seed` unless `sequence.shuffle` is on. Every other option is in.
+  5. **Evidence time.** Every file event carries `t`, which is `performance.timeOrigin + performance.now()` in the process that saw it, so events compare across the run's processes.
+  6. **Mapping** (design §4.5):
+     - **Hashes come from S.** A hash is always `fileHash` or `listingHash` over S's tree, or the lockfile's own hash. The working tree never gives one.
+     - **Packages.** A path under `node_modules` maps by its last `node_modules/` segment and the name after it.
+       - npm: the install location, `p:npm:<location>`.
+       - pnpm and yarn: the name node, `p:pnpm:<name>@*` or `p:yarn:<name>@*`, whose hash covers every copy of the name. This is coarse and sound; finding the exact entry is precision for M4.
+       - A path no node owns is `unmapped-script` when it ran, and `untracked-read` when it was read.
+     - **Outputs.** A read of path P is an output, and maps to nothing, when the record's scopes hold a write or a removal of P with an earlier `t`. A write in another test's window does not make an output.
+     - **Where the run disagrees with S**, the record is flagged:
+       - a file read or run that S lacks: `untracked-read`;
+       - a tracked file whose working-tree blob differs from S's: `modified-read`, compared at the path's realpath;
+       - a `stat` that found what S lacks: `untracked-read`; a miss where S has the path: `modified-read`;
+       - a listing with a name that S lacks and git does not ignore: `untracked-read`, with detail `d:<dir>`; a listing missing a name of S: `modified-read`.
+
+       Names that git ignores, such as `node_modules` and build output, are left out of the listing comparison, because the runner lists the repository root itself. Reading such a file is still flagged.
+     - **Outside the repository**, and the runner's bookkeeping, map to nothing. The run report lists them.
+  7. **Resolution pairs and clearing** (design §4.4, entry 63).
+     - A pair agrees when its observed target is among the static resolution's target files or package names, when both are builtins, or when both fail.
+     - An agreeing pair's probes become dynamic edges from the importer. One pair that differs flags every test whose scope ran the importer.
+     - Causes are cleared under entry 63's three conditions, and only when the run's evidence says clearing is on. The recorder turns it off for a Vitest major whose spike did not confirm that every import of a transformed file passes through its hooks.
+  8. **The closure** (design §4.5). It is the forward reach from `f:<test>` over the union graph, and its digest is the SHA-256 of canonical JSON of `["trommel-closure-1", closure]`, as ADR-0005 says. `sources` counts a closure node as:
+     - `static` when static edges alone reach it;
+     - `declared` when static and declared edges do;
+     - `dynamic` otherwise.
+  9. **Flags and their details:**
+
+     | Flag | Detail |
+     |---|---|
+     | `subprocess` | the command's name |
+     | `unmapped-script` | the normalised id or path |
+     | `untracked-read`, `modified-read` | the repository path, or `d:<dir>` |
+     | `resolution-mismatch` | `<importer> <specifier>` |
+     | `unexplained-load` | the repository path |
+     | `preload-missing` | the empty string |
+
+     Flags are sorted and unique.
+  10. **The merge** (design §6.2).
+      - Records are keyed by (project, test).
+      - Records with equal digest, environment and flags are one: the one with the earliest `time` is kept, and a tie goes to the smaller canonical JSON.
+      - Records are sorted by test, project, environment digest, digest and time.
+      - `configs` are united, and one key with two different contents is an error.
+      - `unrecorded` entries are united without duplicates.
+
+      The merge is commutative, associative and idempotent.
+- **Evidence.** The design's §4, and its builder check. The code that the rules of item 6 rest on:
+  - `fileHash` and `listingHash` in `packages/core/src/graph/static.ts`;
+  - the name nodes of entry 45, whose hash covers every copy of a name;
+  - `TreeIndex.listing`, which gives S's names for a directory.
+
+  No code changed.
+- **Implication.** M2's first plan builds this contract in `packages/core/src/record/`, from synthetic evidence. Plan 2's recorder writes the evidence it reads, in the shape of `record/evidence.ts`. M3's union assembly and validity checks read the records file this entry defines.
