@@ -24,6 +24,7 @@ function makeObserveContext(
   const repo = fakeRepo({
     'package-lock.json': NPM_LOCK,
     'src/a.json': '{"a":1}',
+    'src/b.json': '{"b":2}',
     'src/exec.sh': { mode: '100755', content: '#!/bin/sh\necho hi\n' },
     'fixtures/one.txt': 'one',
     'link.json': { mode: '120000', content: 'src/a.json' },
@@ -211,6 +212,34 @@ describe('observe', () => {
     );
     expect(modified.nodes).toEqual(new Set(['f:link.json', 'f:src/a.json']));
     expect(modified.flags).toEqual([['modified-read', 'src/a.json']]);
+  });
+
+  it('flags modified-read when reading a symlink where S holds a regular file', () => {
+    const ctx = makeObserveContext();
+    const res = observe([readEvent('/repo/src/a.json', { real: '/repo/src/b.json' })], [], ctx);
+    expect(res.nodes).toEqual(new Set(['f:src/a.json', 'f:src/b.json']));
+    expect(res.flags).toEqual([['modified-read', 'src/a.json']]);
+  });
+
+  it('flags modified-read when stating a symlink to a directory where S holds a regular file', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [{ op: 'stat', path: '/repo/src/a.json', real: '/repo/fixtures', found: 'dir', t: 1 }],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set(['f:src/a.json', 'd:fixtures']));
+    expect(res.flags).toEqual([['modified-read', 'src/a.json']]);
+  });
+
+  it('flags modified-read when a tracked symlink is retargeted', () => {
+    const base = makeObserveContext();
+    const ctx = makeObserveContext({
+      worktreeOid: (path) => (path === 'link.json' ? 'd'.repeat(40) : base.index.entry(path)?.oid ?? null),
+    });
+    const res = observe([readEvent('/repo/link.json', { real: '/repo/src/b.json' })], [], ctx);
+    expect(res.nodes).toEqual(new Set(['f:link.json', 'f:src/b.json']));
+    expect(res.flags).toEqual([['modified-read', 'link.json']]);
   });
 
   it('a read through a symlinked root maps through real', () => {
