@@ -112,12 +112,13 @@ export function judgeResolutions(
     }
 
     if (pairAgrees(staticRes, target.key)) {
-      const bucket = agreeBuckets.get(importer) ?? new Map();
+      const bucket =
+        agreeBuckets.get(importer) ?? new Map<string, { readonly sortKey: string; readonly res: PairResolution }>();
       const sortKey = `${observed.specifier}\0${kind}`;
       bucket.set(sortKey, { sortKey, res: staticRes });
       agreeBuckets.set(importer, bucket);
     } else {
-      const bucket = differBuckets.get(importer) ?? new Map();
+      const bucket = differBuckets.get(importer) ?? new Map<string, ObservedResolution>();
       const dedupKey = `${observed.specifier}\0${observed.via}\0${observed.target ?? ''}\0${observed.importer}`;
       bucket.set(dedupKey, observed);
       differBuckets.set(importer, bucket);
