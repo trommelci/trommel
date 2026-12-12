@@ -10,6 +10,16 @@
 
 **Spec:** [docs/superpowers/specs/2026-11-21-golden-graphs-design.md](../specs/2026-11-21-golden-graphs-design.md). Read it first. Section numbers below (§n) are the spec's.
 
+**Status:** done (2026-12-12). The plan's final review ticked each step from its task's commits on `main`:
+- Task 1: `fa858af`, in #31 (DECISIONS 41).
+- Tasks 2 to 10: `eb41380` to `4bbfb30`, in #32 (DECISIONS 43).
+- Task 11: the first reviews from `d3face3`, in #33.
+- Task 12: `55dec28`, in #38.
+- Task 13: `7931006`, in #45 (DECISIONS 58).
+- Task 14: `36bba33`, in #32. Later merges kept its documents current.
+
+The final review itself (DECISIONS 62) is the final pass of the six reviews and the triage of [the deferred notes](2026-11-21-golden-graphs-deferred.md).
+
 **Scope.** This plan is the spec's landing step 1 (§12), plus the one fix that must merge before it: Task 1, `createRequire`, which the check reports as unsafe on hono, vuejs/core and es-toolkit (§5). The other four known gaps of §8.1 and the phantom-dependency fix of §8.2 each get their own plan after this one lands, and each regenerates the summaries it moves.
 
 **Branches.**
@@ -51,7 +61,7 @@
 **Interfaces:**
 - Produces: no new exports. `lexImports` gains records of kind `require` and `require-resolve` for calls through a `createRequire` result.
 
-- [ ] **Step 1: Write the failing tests** in `lexer.test.ts`, with `const specs = (src: string) => lexImports(src, 'js').imports.map((r) => [r.kind, r.specifier]);`
+- [x] **Step 1: Write the failing tests** in `lexer.test.ts`, with `const specs = (src: string) => lexImports(src, 'js').imports.map((r) => [r.kind, r.specifier]);`
 
 ```ts
 describe('createRequire', () => {
@@ -85,12 +95,12 @@ Add `create-require.mjs` with the hono, vuejs/core and es-toolkit lines from §5
 
 In `static.test.ts`, add `it('links a test that resolves through createRequire to the package')`: a repository whose test calls `createRequire(import.meta.url).resolve('typescript/bin/tsc')` and whose lockfile has `typescript`. The map has an edge from the test toward `typescript`'s `p:` node, and the file is not in `uncertain`.
 
-- [ ] **Step 2: Run them and watch them fail**
+- [x] **Step 2: Run them and watch them fail**
 
 Run: `npm test -- packages/core/test/lex packages/core/test/graph/static.test.ts`
 Expected: the seven new `createRequire` tests and the fixture fail with missing records; everything else passes.
 
-- [ ] **Step 3: Implement in `recognize`**
+- [x] **Step 3: Implement in `recognize`**
 
 A pre-pass over the tokens finds each identifier `createRequire` followed by `(`, after a dot or not, and its matching `)` at `close`:
 - `close + 1` is `(`: `call('require', i, close + 1)`;
@@ -100,13 +110,13 @@ A pre-pass over the tokens finds each identifier `createRequire` followed by `(`
 
 In the main loop, a word in `aliases` (not after a dot) is handled like `require`: `X(` gives `call('require', …)`, and `X.resolve(` gives `call('require-resolve', …)`. Any other occurrence except its binding gives `push('require', i, null)`. Names are file-wide, with no scope analysis: a second variable of the same name costs precision only.
 
-- [ ] **Step 4: Run the tests and watch them pass.** Run the same command. Expected: PASS.
+- [x] **Step 4: Run the tests and watch them pass.** Run the same command. Expected: PASS.
 
-- [ ] **Step 5: Prove the tests can fail.** Remove the escape rule. Expected: the escape test fails. Restore it.
+- [x] **Step 5: Prove the tests can fail.** Remove the escape rule. Expected: the escape test fails. Restore it.
 
-- [ ] **Step 6: Check the engine id and replay this repository's history.** `packages/core/test/graph/golden.test.ts` and `smap/golden.test.ts` still pass unchanged, since the fixture has no `createRequire`. The engine stays `trommel-static-4` by entry 26's rule: a map from the older builder lacks only edges that were missing anyway, so planning from it is no less safe than before. Replay the last 70 non-merge commits of this repository with `main`'s CLI and this branch's, as memory `sieve-planner-history-replay` describes. Expected: identical `run` minus `wouldSkip` on all 70.
+- [x] **Step 6: Check the engine id and replay this repository's history.** `packages/core/test/graph/golden.test.ts` and `smap/golden.test.ts` still pass unchanged, since the fixture has no `createRequire`. The engine stays `trommel-static-4` by entry 26's rule: a map from the older builder lacks only edges that were missing anyway, so planning from it is no less safe than before. Replay the last 70 non-merge commits of this repository with `main`'s CLI and this branch's, as memory `sieve-planner-history-replay` describes. Expected: identical `run` minus `wouldSkip` on all 70.
 
-- [ ] **Step 7: Write the DECISIONS entry and HANDOFF edits, then commit**
+- [x] **Step 7: Write the DECISIONS entry and HANDOFF edits, then commit**
 
 The DECISIONS entry gives context (review M6 probe 7, found on three golden repositories), the decision (the rules of Step 3, the engine id kept) and evidence (the tests, the mutation, the replay counts).
 
@@ -128,9 +138,9 @@ Message: `fix(core/lex): record calls through createRequire under any name`.
 **Interfaces:**
 - Produces: `interface Pin { readonly name: string; readonly url: string; readonly commit: string; readonly tree: string; readonly objectFormat: 'sha1' | 'sha256' }`, `class PinError extends Error`, `parsePins(text: string): Pin[]`, and `dirName(pin: Pin): string` (`'honojs/hono'` → `'honojs__hono'`).
 
-- [ ] **Step 1: Write `package.json` and `repos.json`.** The package is `@trommel/tool-golden`, private, Apache-2.0, `"type": "module"`, with `"dependencies": { "@trommel/core": "0.0.0", "@trommel/cli": "0.0.0", "typescript": "6.0.3" }`. `repos.json` is `{ "repos": [ … ] }`, holding the six pins of §5 in the table's order, each `{ name, url: "https://github.com/<name>.git", commit, tree, objectFormat: "sha1" }`. Then run `npm install --package-lock-only --offline`. Expected: `package-lock.json` gains `tools/golden` and its link, and nothing is downloaded.
+- [x] **Step 1: Write `package.json` and `repos.json`.** The package is `@trommel/tool-golden`, private, Apache-2.0, `"type": "module"`, with `"dependencies": { "@trommel/core": "0.0.0", "@trommel/cli": "0.0.0", "typescript": "6.0.3" }`. `repos.json` is `{ "repos": [ … ] }`, holding the six pins of §5 in the table's order, each `{ name, url: "https://github.com/<name>.git", commit, tree, objectFormat: "sha1" }`. Then run `npm install --package-lock-only --offline`. Expected: `package-lock.json` gains `tools/golden` and its link, and nothing is downloaded.
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 ```ts
 it('reads the six pins in order', () => {
@@ -151,10 +161,10 @@ it('refuses a repeated name', () => expect(() => parsePins(JSON.stringify({ repo
 
 (`HONO` is the first pin as a literal object.)
 
-- [ ] **Step 3: Run them and watch them fail.** Run: `npm test -- tools/golden/test/pins.test.ts`. Expected: FAIL, `parsePins` not defined.
-- [ ] **Step 4: Implement `pins.ts`.** Validate by hand, as `packages/cli/src/config.ts` does. The commit and the tree are lowercase hex of 40 characters for SHA-1, or 64 for SHA-256.
-- [ ] **Step 5: Run them and watch them pass;** mutate (accept a duplicate name) and restore.
-- [ ] **Step 6: Commit.** `README.md` states the three commands, the local rule of §9, and that a pin moves only in a reviewed pull request. Message: `feat(tools/golden): the workspace and the six pins`.
+- [x] **Step 3: Run them and watch them fail.** Run: `npm test -- tools/golden/test/pins.test.ts`. Expected: FAIL, `parsePins` not defined.
+- [x] **Step 4: Implement `pins.ts`.** Validate by hand, as `packages/cli/src/config.ts` does. The commit and the tree are lowercase hex of 40 characters for SHA-1, or 64 for SHA-256.
+- [x] **Step 5: Run them and watch them pass;** mutate (accept a duplicate name) and restore.
+- [x] **Step 6: Commit.** `README.md` states the three commands, the local rule of §9, and that a pin moves only in a reviewed pull request. Message: `feat(tools/golden): the workspace and the six pins`.
 
 ---
 
@@ -172,7 +182,7 @@ it('refuses a repeated name', () => expect(() => parsePins(JSON.stringify({ repo
   - `class TreeError extends Error`;
   - in the test helper, `makeRepo(files: Record<string, string>): { dir: string; commit: string; tree: string }`, which uses git with the `-c user.*` and `core.autocrlf=false` settings of `packages/cli/test/cli.test.ts`.
 
-- [ ] **Step 1: Write the failing tests.** Each uses a source directory `clones/<owner>__<name>` made by `makeRepo`:
+- [x] **Step 1: Write the failing tests.** Each uses a source directory `clones/<owner>__<name>` made by `makeRepo`:
   - `fetches from local clones and verifies the tree`: after `fetchPin`, `git -C <repo> rev-parse <commit>^{tree}` equals `pin.tree`;
   - `does not fetch again`: delete the source, and a second `fetchPin` still returns;
   - `refuses a tree that is not the pin's`, a `TreeError` naming `pin.name`;
@@ -181,12 +191,12 @@ it('refuses a repeated name', () => expect(() => parsePins(JSON.stringify({ repo
   - `never writes to the source`: the source's refs and `git count-objects -v` are unchanged;
   - `makes the same golden commit everywhere`: two cache directories give equal `commit` values; `git show <commit>:trommel.config.json` gives the config bytes; `configBlob` equals `git hash-object` of them; and the golden tree minus `trommel.config.json` equals the pinned tree's entries;
   - `refuses a pinned tree that has trommel.config.json`.
-- [ ] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/tree.test.ts`.
-- [ ] **Step 3: Implement `tree.ts`**
+- [x] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/tree.test.ts`.
+- [x] **Step 3: Implement `tree.ts`**
   - **Fetching:** `git init -q`, then `git fetch --depth 1 --no-tags <source> <commit>`. The source is `pin.url`, or `pathToFileURL(join(from, dirName(pin))).href`. If a local clone refuses a want by commit id, pass `--upload-pack "git -c uploadpack.allowAnySHA1InWant=true upload-pack"`; that setting applies only to the local process.
   - **The golden commit:** `git hash-object -w --stdin`, then `git mktree` fed by `git ls-tree <tree>` plus the config entry, then `git commit-tree <tree> -m golden`. Set the environment `GIT_AUTHOR_NAME=trommel-golden`, `GIT_AUTHOR_EMAIL=golden@trommel.invalid` and `GIT_AUTHOR_DATE=2026-11-21T00:00:00Z`, and the same three for the committer.
-- [ ] **Step 4: Run them and watch them pass;** mutate (skip the tree check) and restore.
-- [ ] **Step 5: Commit.** Message: `feat(tools/golden): fetch a pinned tree and add the golden config`.
+- [x] **Step 4: Run them and watch them pass;** mutate (skip the tree check) and restore.
+- [x] **Step 5: Commit.** Message: `feat(tools/golden): fetch a pinned tree and add the golden config`.
 
 ---
 
@@ -207,7 +217,7 @@ it('refuses a repeated name', () => expect(() => parsePins(JSON.stringify({ repo
   - `causeClass(reason: string): string`, `renderSummary(s: Summary): string` (`canonicalJsonPretty`) and `diffSummaries(committed: Summary, current: Summary): string[]`.
 - Until Task 8 lands, `Patterns` is declared in `summary.ts` with Task 8's five fields (`unlexedImports`, `fileLinks`, `createRequire`, `globBars`, `shadowedWorkspaces`), and Task 8 moves it to `patterns.ts`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - **build:** on a fixture repository with a golden commit, `createHash('sha256').update(built.json)` equals the hash of `canonicalJson(built.map)`, and `decodeSmap(built.smap).map` deep-equals `built.map`.
   - **sample:** the same map gives the same sample; `size` caps it; every stratum (`<kind of from>><kind of to>`, such as `f>r`) appears when `size` is at least the number of strata. Add a seeded property test over random edge sets: removing an edge that is not sampled, from a stratum with more edges than it had sampled, leaves the sample unchanged.
   - **summary:** on a hand-built map, check node counts by key prefix, edge counts by provenance bit, `testsReachingUncertain` (tests whose forward closure holds a `u:` node), and `testsSha256` (the SHA-256 of the sorted tests joined by `\n`).
@@ -221,13 +231,13 @@ it('refuses a repeated name', () => expect(() => parsePins(JSON.stringify({ repo
     ```
 
   - **diffSummaries:** one changed node count and one added uncertain file give exactly `['counts.nodes.f: 607 → 610', '+ uncertain src/x.ts: line 3: lexer jsx-syntax']`, and equal summaries give `[]`.
-- [ ] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/build.test.ts tools/golden/test/sample.test.ts tools/golden/test/summary.test.ts`. Expected: FAIL, the functions not defined.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/build.test.ts tools/golden/test/sample.test.ts tools/golden/test/summary.test.ts`. Expected: FAIL, the functions not defined.
+- [x] **Step 3: Implement.**
   - The sample ranks each edge by the SHA-256 of `` `${from}\0${to}` ``, then takes the lowest-ranked remaining edge from each stratum in turn, in sorted stratum order, until `size`. It returns the edges sorted by `from`, then `to`.
   - `causeClass` drops the `line N: ` prefix and replaces a leading specifier before ` is ` with `<name>`, unless the reason starts with `a `.
   - The default size is 100.
-- [ ] **Step 4: Run them and watch them pass;** mutate (rank by key instead of hash) and restore.
-- [ ] **Step 5: Commit.** Message: `feat(tools/golden): build, sample and summarize a golden map`.
+- [x] **Step 4: Run them and watch them pass;** mutate (rank by key instead of hash) and restore.
+- [x] **Step 5: Commit.** Message: `feat(tools/golden): build, sample and summarize a golden map`.
 
 ---
 
@@ -245,7 +255,7 @@ it('refuses a repeated name', () => expect(() => parsePins(JSON.stringify({ repo
   - `importSites(path: string, text: string): SiteScan`;
   - the call lists `VITEST_MOCK = ['mock', 'doMock', 'unmock', 'doUnmock', 'importMock']`, `VITEST_ACTUAL = ['importActual']`, `JEST_MOCK = ['mock', 'doMock', 'unmock', 'deepUnmock', 'dontMock', 'setMock', 'requireMock', 'createMockFromModule', 'genMockFromModule']` and `JEST_ACTUAL = ['requireActual']`, from the Vitest and Jest API documentation, not from the lexer.
 
-- [ ] **Step 1: Write the failing tests**, with `const kinds = (src: string, path = 'a.ts') => importSites(path, src).sites.map((s) => [s.kind, s.specifier]);`
+- [x] **Step 1: Write the failing tests**, with `const kinds = (src: string, path = 'a.ts') => importSites(path, src).sites.map((s) => [s.kind, s.specifier]);`
 
 ```ts
 it('reads the twelve kinds', () => {
@@ -276,14 +286,14 @@ it('reads a one-line minified bundle', () => {
 });
 ```
 
-- [ ] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/sites.test.ts`. Expected: FAIL, `importSites` not defined.
-- [ ] **Step 3: Implement `importSites`** with `ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKindOf(path))` and one recursive walk.
+- [x] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/sites.test.ts`. Expected: FAIL, `importSites` not defined.
+- [x] **Step 3: Implement `importSites`** with `ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKindOf(path))` and one recursive walk.
   - **What it skips:** `ImportDeclaration` and `ExportDeclaration` with `isTypeOnly`, `ImportEqualsDeclaration` with `isTypeOnly`, a `ModuleDeclaration` whose name is a string literal (the whole block), and every type node (`ts.isTypeNode` stops the walk).
   - **Literals:** a `StringLiteral` or `NoSubstitutionTemplateLiteral` is a literal specifier, and anything else is `null`.
   - **Parse errors:** `parseErrors` is `(sf as unknown as { parseDiagnostics: readonly unknown[] }).parseDiagnostics.length`.
   - **`createRequire`:** a binding `const X = createRequire(…)`, under any receiver, makes calls `X(…)` and `X.resolve(…)` sites. So does a call chained straight on `createRequire(…)`.
-- [ ] **Step 4: Run them and watch them pass;** mutate (do not skip `declare module`) and restore.
-- [ ] **Step 5: Commit.** Message: `feat(tools/golden): import sites from TypeScript's parser`.
+- [x] **Step 4: Run them and watch them pass;** mutate (do not skip `declare module`) and restore.
+- [x] **Step 5: Commit.** Message: `feat(tools/golden): import sites from TypeScript's parser`.
 
 ---
 
@@ -305,7 +315,7 @@ it('reads a one-line minified bundle', () => {
   - `interface Landing { readonly mode: Mode | 'url' | 'glob'; readonly paths: boolean; readonly file: string }`;
   - `class Resolutions`, constructed as `new Resolutions(host: TreeHost, tree: Vfs)`, with `land(importer: string, site: Site): Landing[]` and `configsOf(file: string): string[]`, which gives the nearest `package.json`, the nearest `tsconfig.json` and that config's `extends` chain.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - **workspaces:**
     - `{"workspaces":["packages/*"]}` with `packages/a/package.json` named `@x/a` gives `Map { '@x/a' => 'packages/a' }`;
     - `{"workspaces":{"packages":["libs/**"]}}` works the same way;
@@ -325,16 +335,16 @@ it('reads a one-line minified bundle', () => {
     - an extensionless `./e`, imported from a `"type": "module"` package, has no `node16` landing but has a `bundler` one;
     - `new URL('./data/', import.meta.url)` lands on every file below `data/`, and `import.meta.glob('./g/*.ts')` lands on each match;
     - `fs` and `node:fs` land nowhere.
-- [ ] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/host.test.ts tools/golden/test/workspaces.test.ts tools/golden/test/resolve.test.ts`. Expected: FAIL, the modules not found.
-- [ ] **Step 3: Implement**
+- [x] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/host.test.ts tools/golden/test/workspaces.test.ts tools/golden/test/resolve.test.ts`. Expected: FAIL, the modules not found.
+- [x] **Step 3: Implement**
   - **Each run's options:** `{ ...parsed, moduleResolution, module, ignoreDeprecations: '6.0', allowJs: true, resolveJsonModule: true, noDtsResolution: true }`, without `paths` and `baseUrl` in the runs without paths. `noDtsResolution` is an internal TypeScript option that the `h.d.ts` test pins.
   - **Modules by mode:** `bundler` uses `ESNext`, `node16` uses `Node16`, and `node10` uses `CommonJS`.
   - **The `node16` resolution mode:** `ESNext` for `dynamic` and `meta-resolve` sites; `CommonJS` for `require`, `require-resolve` and `import-equals`; and the file's implied format (`ts.getImpliedNodeFormatForFile`) for the rest.
   - **What lands:** a landing under `node_modules/` that `realpath` does not map into a member is dropped, and so is a `.d.ts`.
   - **Globs** match with `path.posix.matchesGlob`, after joining the pattern with the importer's directory and removing `./`.
   - **Workspace members** come from the check's own small reader of the `packages:` list, never from `parsePnpmWorkspace` or `Resolver.workspaces()`.
-- [ ] **Step 4: Run them and watch them pass;** mutate (leave `noDtsResolution` out) and restore.
-- [ ] **Step 5: Commit.** Message: `feat(tools/golden): a TypeScript host and resolutions over a snapshot`.
+- [x] **Step 4: Run them and watch them pass;** mutate (leave `noDtsResolution` out) and restore.
+- [x] **Step 5: Commit.** Message: `feat(tools/golden): a TypeScript host and resolutions over a snapshot`.
 
 ---
 
@@ -358,7 +368,7 @@ it('reads a one-line minified bundle', () => {
   - `pickFiles(paths: readonly string[]): string[]`: every `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs` path except `.d.ts`, `.d.mts` and `.d.cts`, by extension and never through `isLexed` (§7.2). A picked file the builder skipped has no `c:` hub, so `checkConfigs` reports it;
   - in `accepted.ts`, `type AcceptClass = 'not-runtime' | 'builtin' | 'oracle-error' | 'open'`, `interface Accepted { check: CheckName; file: string; specifier: string | null; mode?: string; class: AcceptClass; reason: string }`, `parseAccepted(text: string): Accepted[]`, and `applyAccepted(found: readonly Disagreement[], accepted: readonly Accepted[]): { unaccepted: Disagreement[]; accepted: number; open: Accepted[]; stale: Accepted[] }`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - **checkImports:**
     - a site that no lexer record has gives detail `'missing'`;
     - a runtime site whose record is `typeOnly` gives `'type-only'`;
@@ -380,10 +390,10 @@ it('reads a one-line minified bundle', () => {
     - an entry that matches nothing is `stale`;
     - `open` entries are listed and are never failures;
     - a `builtin` entry whose specifier is not a builtin accepts nothing.
-- [ ] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/check.test.ts tools/golden/test/accepted.test.ts`. Expected: FAIL, the modules not found.
-- [ ] **Step 3: Implement** the functions as specified. A check never reads a file that Trommel marks uncertain (`'u:' + file` in `map.uncertain`).
-- [ ] **Step 4: Run them and watch them pass;** mutate (let `evidenceOf` cross an `f:` node) and restore.
-- [ ] **Step 5: Commit.** Message: `feat(tools/golden): containment checks and the accepted list`.
+- [x] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/check.test.ts tools/golden/test/accepted.test.ts`. Expected: FAIL, the modules not found.
+- [x] **Step 3: Implement** the functions as specified. A check never reads a file that Trommel marks uncertain (`'u:' + file` in `map.uncertain`).
+- [x] **Step 4: Run them and watch them pass;** mutate (let `evidenceOf` cross an `f:` node) and restore.
+- [x] **Step 5: Commit.** Message: `feat(tools/golden): containment checks and the accepted list`.
 
 ---
 
@@ -397,16 +407,16 @@ it('reads a one-line minified bundle', () => {
 - Consumes: `Site` (Task 5), `workspaceMembers` (Task 6) and `TrommelMap`.
 - Produces: `interface Patterns { readonly unlexedImports: number; readonly fileLinks: number; readonly createRequire: number; readonly globBars: number; readonly shadowedWorkspaces: number }`, and `knownGapPatterns(sites: ReadonlyMap<string, SiteScan>, tree: Vfs, members: ReadonlyMap<string, string>, map: TrommelMap): Patterns`.
 
-- [ ] **Step 1: Write the failing tests.** Each count is checked on a small input:
+- [x] **Step 1: Write the failing tests.** Each count is checked on a small input:
   - `unlexedImports` counts import sites whose specifier ends in `.vue`, `.svelte`, `.astro`, `.mdx`, `.css`, `.scss`, `.sass`, `.less` or `.styl`, but not URL or glob sites;
   - `createRequire` counts sites with `viaCreateRequire`;
   - `globBars` counts glob sites with a pattern containing `|`;
   - `fileLinks` counts `file:` values in any `package.json`'s dependency fields whose target is not a member directory;
   - `shadowedWorkspaces` counts members whose name is also a `p:pnpm:`, `p:yarn:` or `p:npm:` entry that is not a `link:`.
-- [ ] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/patterns.test.ts`. Expected: FAIL, `knownGapPatterns` not defined.
-- [ ] **Step 3: Implement `knownGapPatterns`** as specified, and move `Patterns` out of `summary.ts`.
-- [ ] **Step 4: Run them and watch them pass;** mutate (count URL sites) and restore.
-- [ ] **Step 5: Commit.** Message: `feat(tools/golden): count the review's known-gap patterns`.
+- [x] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/patterns.test.ts`. Expected: FAIL, `knownGapPatterns` not defined.
+- [x] **Step 3: Implement `knownGapPatterns`** as specified, and move `Patterns` out of `summary.ts`.
+- [x] **Step 4: Run them and watch them pass;** mutate (count URL sites) and restore.
+- [x] **Step 5: Commit.** Message: `feat(tools/golden): count the review's known-gap patterns`.
 
 ---
 
@@ -425,7 +435,7 @@ it('reads a one-line minified bundle', () => {
 
   `--root` defaults to the directory above `src/` (`join(import.meta.dirname, '..')`), and `--cache` to `.trommel/golden` under the repository root (`git rev-parse --show-toplevel` from the root). Exit 0 when clean; 1 on drift, an unaccepted disagreement or a stale entry; 2 on a usage or setup error, such as a missing or unverified tree, or a config the CLI rejects. `update` writes `summary.json` and exits 1 if anything is unaccepted or stale. It never writes `accepted.json`.
 
-- [ ] **Step 1: Write the failing tests** on a temporary root with one pin, a fixture repository and an empty `accepted.json`:
+- [x] **Step 1: Write the failing tests** on a temporary root with one pin, a fixture repository and an empty `accepted.json`:
   - `fetch --from` exits 0;
   - `update` writes a `summary.json` equal to `renderSummary(...)` of a fresh build;
   - `check` then exits 0;
@@ -433,10 +443,10 @@ it('reads a one-line minified bundle', () => {
   - adding a stale entry gives 1 and `stale`;
   - deleting the cache gives 2 and `run fetch first`;
   - an invalid `trommel.config.json` makes `update` exit 2, naming the file, with no summary written.
-- [ ] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/main.test.ts`. Expected: FAIL, `main` not defined.
-- [ ] **Step 3: Implement** with `node:util` `parseArgs`, in the style of `tools/corpus/src/main.ts`. For each pin: verify the tree, make the golden commit, `buildGolden`, then take `pickFiles` of the tree, scan each picked file, and lex it with `lexImportsFromBytes`. Run the five checks, `applyAccepted` and `knownGapPatterns`, then `summarize`. Print `open` entries in every run.
-- [ ] **Step 4: Run them and watch them pass;** mutate (skip the stale test) and restore.
-- [ ] **Step 5: Commit.** Message: `feat(tools/golden): fetch, update and check`.
+- [x] **Step 2: Run them and watch them fail.** Run: `npm test -- tools/golden/test/main.test.ts`. Expected: FAIL, `main` not defined.
+- [x] **Step 3: Implement** with `node:util` `parseArgs`, in the style of `tools/corpus/src/main.ts`. For each pin: verify the tree, make the golden commit, `buildGolden`, then take `pickFiles` of the tree, scan each picked file, and lex it with `lexImportsFromBytes`. Run the five checks, `applyAccepted` and `knownGapPatterns`, then `summarize`. Print `open` entries in every run.
+- [x] **Step 4: Run them and watch them pass;** mutate (skip the stale test) and restore.
+- [x] **Step 5: Commit.** Message: `feat(tools/golden): fetch, update and check`.
 
 ---
 
@@ -445,17 +455,17 @@ it('reads a one-line minified bundle', () => {
 **Files:**
 - Create: `tools/golden/repos/<owner>__<name>/trommel.config.json`, `summary.json` and `accepted.json`, for the six repositories
 
-- [ ] **Step 1: Write each golden config** from the runner config at the pinned commit, read with `git -C ~/Projects/trommel-clones/<dir> show <commit>:<file>`. Name the runner, its include and exclude patterns as `projects`, and any setup file `DEFAULT_GLOBAL` misses, under `inputs.global`. For prettier's environment-dependent `jest.config.js`, take the variant a plain local run gets. Keep a reason for every setting, for Task 11. Check each config with the CLI's `parseConfig`.
-- [ ] **Step 2: Fetch.** Run: `node tools/golden/src/main.ts fetch --from ~/Projects/trommel-clones`. Expected: six verified trees under `.trommel/golden/`.
-- [ ] **Step 3: Update.** Run: `node tools/golden/src/main.ts update > <scratchpad>/golden-update.txt`. Expected: six `summary.json` files and a disagreement report.
-- [ ] **Step 4: Triage every disagreement in the report:**
+- [x] **Step 1: Write each golden config** from the runner config at the pinned commit, read with `git -C ~/Projects/trommel-clones/<dir> show <commit>:<file>`. Name the runner, its include and exclude patterns as `projects`, and any setup file `DEFAULT_GLOBAL` misses, under `inputs.global`. For prettier's environment-dependent `jest.config.js`, take the variant a plain local run gets. Keep a reason for every setting, for Task 11. Check each config with the CLI's `parseConfig`.
+- [x] **Step 2: Fetch.** Run: `node tools/golden/src/main.ts fetch --from ~/Projects/trommel-clones`. Expected: six verified trees under `.trommel/golden/`.
+- [x] **Step 3: Update.** Run: `node tools/golden/src/main.ts update > <scratchpad>/golden-update.txt`. Expected: six `summary.json` files and a disagreement report.
+- [x] **Step 4: Triage every disagreement in the report:**
   - **a missed runtime import, a wrong target or a missing config edge:** stop. Write it up, and fix it on its own branch with its own test and DECISIONS entry. Its pull request merges before `m1/golden-graphs`, which rebases onto it (§7.3);
   - **a fix that needs a design of its own:** an `open` entry naming the planned fix, also listed in HANDOFF §8;
   - **a resolution only the type checker makes:** `not-runtime`;
   - **a builtin:** find out why the lexer missed it. If the lexer lost its place, it is a bug and gets fixed; otherwise it is `builtin`, with the reason;
   - **TypeScript is wrong:** `oracle-error`, naming the evidence.
-- [ ] **Step 5: Check.** Run `update` again, then `node tools/golden/src/main.ts check`. Expected: exit 0, with any `open` entries printed.
-- [ ] **Step 6: Commit** the configs, summaries and accepted lists. Message: `feat(tools/golden): the six golden configs and their first summaries`.
+- [x] **Step 5: Check.** Run `update` again, then `node tools/golden/src/main.ts check`. Expected: exit 0, with any `open` entries printed.
+- [x] **Step 6: Commit** the configs, summaries and accepted lists. Message: `feat(tools/golden): the six golden configs and their first summaries`.
 
 ---
 
@@ -464,13 +474,13 @@ it('reads a one-line minified bundle', () => {
 **Files:**
 - Create: `tools/golden/repos/<owner>__<name>/REVIEW.md`, for the six repositories
 
-- [ ] **Step 1: Write each REVIEW.md** under the headings of §10, in this order: Config, Runner aliases, Governing tsconfig, Sampled edges, Uncertain causes, Known-gap patterns, Precision costs for M4, Findings.
+- [x] **Step 1: Write each REVIEW.md** under the headings of §10, in this order: Config, Runner aliases, Governing tsconfig, Sampled edges, Uncertain causes, Known-gap patterns, Precision costs for M4, Findings.
   - **Sampled edges:** a table with the edge, a verdict (right or wrong) and the reason, each judged by reading the source with `git -C .trommel/golden/<dir> show <golden commit>:<path>`.
   - **Runner aliases:** every alias and module mapper in the runner config, with the static resolution of each. A mismatch is unsafe, and goes to §8.1's runner-alias fix as an `open` finding.
   - **Uncertain causes:** each class with its count, the tests it forces, and whether it is safe.
   - **Known-gap patterns:** each count, with where it falls.
   - **Findings:** each with its fix and status.
-- [ ] **Step 2: Commit each repository's review on its own,** so that each can be read and rejected apart. Message: `docs(tools/golden): first review of <name>`.
+- [x] **Step 2: Commit each repository's review on its own,** so that each can be read and rejected apart. Message: `docs(tools/golden): first review of <name>`.
 
 ---
 
@@ -479,11 +489,11 @@ it('reads a one-line minified bundle', () => {
 **Files:**
 - Create: `.github/workflows/golden.yml`
 
-- [ ] **Step 1: Write the workflow.** Copy `ci.yml`'s `on`, `permissions` and `concurrency` (with group `golden-…`).
+- [x] **Step 1: Write the workflow.** Copy `ci.yml`'s `on`, `permissions` and `concurrency` (with group `golden-…`).
   - **Two jobs:** `golden (ubuntu)`, `runs-on: ubuntu-latest` on Node 26, and `golden (windows)`, `runs-on: windows-latest` on Node 22.
   - **Steps:** `actions/checkout@v7`; `actions/setup-node@v7` with `cache: npm`; `npm ci`; then `actions/cache@v6` with `path: .trommel/golden` and `key: golden-trees-${{ runner.os }}-${{ hashFiles('tools/golden/repos.json') }}`; `node tools/golden/src/main.ts fetch`; `node tools/golden/src/main.ts check`.
-- [ ] **Step 2: Verify the same commands locally** from an empty cache: `fetch --from ~/Projects/trommel-clones`, then `check`. Expected: exit 0. The workflow itself first runs on the pull request, after Ojas approves the push.
-- [ ] **Step 3: Commit.** Message: `ci: check the golden graphs on Ubuntu and Windows`.
+- [x] **Step 2: Verify the same commands locally** from an empty cache: `fetch --from ~/Projects/trommel-clones`, then `check`. Expected: exit 0. The workflow itself first runs on the pull request, after Ojas approves the push.
+- [x] **Step 3: Commit.** Message: `ci: check the golden graphs on Ubuntu and Windows`.
 
 ---
 
@@ -514,11 +524,11 @@ it('reads a one-line minified bundle', () => {
 **Files:**
 - Modify: `DECISIONS.md`, `HANDOFF.md`, `docs/roadmap.md`, `docs/architecture.md`, `CONTRIBUTING.md`, and the spec's status line
 
-- [ ] **Step 1: Write the DECISIONS entry.** Fetch `origin/main` first and take the next free number.
+- [x] **Step 1: Write the DECISIONS entry.** Fetch `origin/main` first and take the next free number.
   - **Context:** M1's exit criterion and the first look.
   - **Decision:** the bar of §2; item 17 answered, with phantom dependencies fixed coarse and sound; the review's known gaps all fixed in M1; approach A; the calls marked "my call" in the spec.
   - **Evidence:** the six summaries' totals, the triage counts, and T6.
-- [ ] **Step 2: Update HANDOFF.**
+- [x] **Step 2: Update HANDOFF.**
   - The header's update line.
   - §1: a bullet for this work.
   - §1.1: M6 and L2 are now M1 work.
@@ -529,10 +539,10 @@ it('reads a one-line minified bundle', () => {
   - §11: `createRequire` gone.
   - §13: the new entries.
   - §3: the expected test count, after `npm test`.
-- [ ] **Step 3: Update the rest.**
+- [x] **Step 3: Update the rest.**
   - The roadmap's progress line.
   - Architecture §7.3: what is committed and how CI enforces it.
   - CONTRIBUTING.md: a pull request that changes the engine runs `fetch --from`, `update` and `check`, and explains every summary diff in its description.
   - The spec's status line gains "built on `m1/golden-graphs`", with any amendment the build made.
-- [ ] **Step 4: Verify.** Run `npm test`, `npm run lint`, `npm run typecheck` and `npm run check:deps`. Expected: all clean. No engine change is in this branch, so no golden hash moves.
-- [ ] **Step 5: Commit, then ask Ojas before pushing and opening the pull request.** Message: `docs: record the golden graphs (DECISIONS <n>)`.
+- [x] **Step 4: Verify.** Run `npm test`, `npm run lint`, `npm run typecheck` and `npm run check:deps`. Expected: all clean. No engine change is in this branch, so no golden hash moves.
+- [x] **Step 5: Commit, then ask Ojas before pushing and opening the pull request.** Message: `docs: record the golden graphs (DECISIONS <n>)`.
