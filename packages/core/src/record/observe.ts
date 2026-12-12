@@ -4,14 +4,17 @@ import { fileURLToPath } from 'node:url';
 
 import type { FileEvent } from './evidence.ts';
 import { compareStrings } from './file.ts';
-import { mapLocation, type MappingContext } from './map-path.ts';
+import { mapLocation, type Mapped, type MappingContext } from './map-path.ts';
 import { toRepoPath } from './path.ts';
 import type { Flag, FlagKind } from './types.ts';
 
 export interface ObserveContext extends MappingContext {
-  /** The git blob id of the working-tree file at a repository path, in S's object format; null when there is none. */
+  /**
+   * The git blob id of the working-tree entry at a repository path, in S's object format (for a symlink,
+   * the blob id of its target text, as `git add` stores it); `null` when there is none (DECISIONS 64 item 5).
+   */
   readonly worktreeOid: (path: string) => string | null;
-  /** Whether git ignores the repository path. */
+  /** Whether git ignores the repository path; answers for directories as well as files (DECISIONS 64 item 5). */
   readonly ignored: (path: string) => boolean;
 }
 
@@ -172,15 +175,13 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
     }
   };
 
-  const mapEndpoint = (
-    location: string | null,
+  const endpointFromMapped = (
+    location: string,
+    mapped: Mapped,
+    recordExternal: boolean,
   ): { readonly repoPath: string | null; readonly nodes: readonly string[]; readonly unmapped?: string } => {
-    if (location === null) {
-      return { repoPath: null, nodes: [] };
-    }
-    const mapped = mapLocation(location, 'read', ctx);
     if (mapped.kind === 'none') {
-      if (mapped.why === 'outside' || mapped.why === 'bookkeeping') {
+      if (recordExternal && (mapped.why === 'outside' || mapped.why === 'bookkeeping')) {
         external.add(normalizeExternal(location, windows));
       }
       return { repoPath: null, nodes: [] };
@@ -199,8 +200,11 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
     if (event.op === 'write' || event.op === 'remove' || isOutput(event)) {
       continue;
     }
-    const pathMapped = mapEndpoint(event.path);
-    const realMapped = mapEndpoint(event.real);
+    const pathLoc = mapLocation(event.path, 'read', ctx);
+    const realLoc = event.real === null ? null : mapLocation(event.real, 'read', ctx);
+    const realInside = realLoc !== null && realLoc.kind !== 'none';
+    const pathMapped = endpointFromMapped(event.path, pathLoc, !realInside);
+    const realMapped = realLoc === null ? { repoPath: null, nodes: [] } : endpointFromMapped(event.real!, realLoc, true);
 
     if (pathMapped.unmapped !== undefined && event.found !== null) {
       addFlag('untracked-read', pathMapped.unmapped);

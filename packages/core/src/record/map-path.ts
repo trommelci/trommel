@@ -43,10 +43,17 @@ function hasNodeModulesSegment(repoPath: string): boolean {
   return repoPath.startsWith(ROOT_NODE_MODULES) || repoPath.includes(NODE_MODULES_SEG);
 }
 
-function isBookkeeping(repoPath: string, root: string, bookkeeping: readonly string[]): boolean {
-  for (const prefix of bookkeeping) {
-    const rel = toRepoPath(root, prefix);
-    if (rel !== null && rel !== '' && (repoPath === rel || repoPath.startsWith(`${rel}/`))) {
+function hasSnapshotEntry(index: TreeIndex, repoPath: string): boolean {
+  return index.entry(repoPath) !== undefined || index.children(repoPath).size > 0;
+}
+
+function isBookkeeping(repoPath: string, ctx: MappingContext): boolean {
+  for (const prefix of ctx.bookkeeping) {
+    const rel = toRepoPath(ctx.root, prefix);
+    if (rel === null || rel === '' || hasSnapshotEntry(ctx.index, rel)) {
+      continue;
+    }
+    if (repoPath === rel || repoPath.startsWith(`${rel}/`)) {
       return true;
     }
   }
@@ -119,7 +126,7 @@ export function mapLocation(location: string, use: 'run' | 'read', ctx: MappingC
       ? { kind: 'none', why: 'outside' }
       : { kind: 'unmapped', detail: noQuery };
   }
-  if (isBookkeeping(repoPath, ctx.root, ctx.bookkeeping)) {
+  if (isBookkeeping(repoPath, ctx)) {
     return use === 'read' ? { kind: 'none', why: 'bookkeeping' } : { kind: 'unmapped', detail: repoPath };
   }
   if (hasNodeModulesSegment(repoPath)) {
