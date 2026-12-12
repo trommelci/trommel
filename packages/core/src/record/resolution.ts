@@ -5,6 +5,7 @@ import { CLEARABLE, type CauseKind, type PairResolution, type PairResolver } fro
 import type { ObservedResolution } from './evidence.ts';
 import { compareStrings } from './file.ts';
 import { mapLocation, type MappingContext } from './map-path.ts';
+import { isAbsolutePathForRoot } from './path.ts';
 
 export interface Judged {
   /** By importer's repository path: the agreeing pairs' static resolutions. */
@@ -13,7 +14,7 @@ export interface Judged {
   readonly differ: ReadonlyMap<string, readonly ObservedResolution[]>;
   /** Repository paths that observed resolutions loaded. */
   readonly targets: ReadonlySet<string>;
-  /** Pairs whose importer maps to `unmapped`; any of them blocks every clearing (DECISIONS 64 item 7). */
+  /** Pairs whose importer can name a repository file by another path; any of them blocks every clearing (DECISIONS 64 item 7). */
   readonly unattributed: readonly ObservedResolution[];
 }
 
@@ -77,6 +78,22 @@ function pairAgrees(staticRes: PairResolution, targetKey: string | null): boolea
   return false;
 }
 
+/**
+ * Whether a pair's importer blocks clearing (DECISIONS 64 item 7): a form that can name a repository file
+ * by another path, which item 5 rules out. That is a `/@fs/` id, whatever it maps to, and an importer that
+ * maps to no node and is no absolute path, `file:` URL or virtual id. Any other importer that maps to no
+ * repository file (outside the root, in a package, in bookkeeping, virtual) is skipped.
+ */
+function blocksClearing(root: string, importer: string, unmapped: boolean): boolean {
+  if (importer.startsWith('/@fs/')) {
+    return true;
+  }
+  if (!unmapped || importer.startsWith('\0') || importer.startsWith('/@id/')) {
+    return false;
+  }
+  return !isAbsolutePathForRoot(root, importer);
+}
+
 function compareObserved(a: ObservedResolution, b: ObservedResolution): number {
   return (
     compareStrings(a.specifier, b.specifier) ||
@@ -103,7 +120,7 @@ export function judgeResolutions(
 
   for (const observed of resolutions) {
     const mappedImporter = mapLocation(observed.importer, 'run', ctx);
-    if (mappedImporter.kind === 'unmapped') {
+    if (blocksClearing(ctx.root, observed.importer, mappedImporter.kind === 'unmapped')) {
       unattributed.push(observed);
       continue;
     }
@@ -113,7 +130,12 @@ export function judgeResolutions(
     // An importer given through a workspace link maps to its one repository file and a name node:
     // it is judged as that file (DECISIONS 64 item 7).
     const files = mappedImporter.nodes.filter((node) => node.startsWith('f:'));
-    if (files.length !== 1) {
+    if (files.length > 1) {
+      // No such mapping exists; an importer that names several repository files cannot be tied to one.
+      unattributed.push(observed);
+      continue;
+    }
+    if (files.length === 0) {
       continue;
     }
     const importer = files[0]!.slice(2);
