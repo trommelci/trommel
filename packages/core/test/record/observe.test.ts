@@ -529,6 +529,15 @@ describe('observe', () => {
     expect(res.flags).toEqual([['untracked-read', 'missing/x.json']]);
   });
 
+  it('a relative miss with a node_modules segment is flagged', () => {
+    const ctx = makeObserveContext();
+    for (const form of ['node_modules/foo/x.js', '../node_modules/foo/x.js', './tools/x/node_modules/foo/x.js']) {
+      const res = observe([readEvent(form, { found: null })], [], ctx);
+      expect(res.flags, form).toEqual([['untracked-read', form]]);
+      expect(res.nodes, form).toEqual(new Set());
+    }
+  });
+
   it('a read outside the repository', () => {
     const ctx = makeObserveContext();
     const res = observe([readEvent('/etc/hosts')], [], ctx);
