@@ -108,7 +108,32 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
     return false;
   };
 
-  const checkFile = (repoPath: string, found: 'file' | 'dir' | null, compareBytes: boolean): void => {
+  const checkSymlinkPath = (repoPath: string, found: 'file' | 'dir' | null, asDirNode: boolean): void => {
+    const entry = ctx.index.entry(repoPath);
+    if (entry === undefined) {
+      if (found !== null) {
+        addFlag('untracked-read', repoPath);
+      }
+      return;
+    }
+    if (entry.type === 'tree') {
+      addFlag('modified-read', asDirNode ? `d:${repoPath}` : repoPath);
+      return;
+    }
+    if (entry.mode === '120000') {
+      if (found === null || ctx.worktreeOid(repoPath) !== entry.oid) {
+        addFlag('modified-read', repoPath);
+      }
+      return;
+    }
+    addFlag('modified-read', repoPath);
+  };
+
+  const checkFile = (repoPath: string, found: 'file' | 'dir' | null, viaSymlink: boolean): void => {
+    if (viaSymlink) {
+      checkSymlinkPath(repoPath, found, false);
+      return;
+    }
     const entry = ctx.index.entry(repoPath);
     if (entry === undefined || entry.type === 'tree') {
       if (found !== null) {
@@ -120,20 +145,24 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
       addFlag('modified-read', repoPath);
       return;
     }
-    if (compareBytes && entry.mode !== '120000' && ctx.worktreeOid(repoPath) !== entry.oid) {
+    if (ctx.worktreeOid(repoPath) !== entry.oid) {
       addFlag('modified-read', repoPath);
     }
   };
 
-  const checkStatTarget = (repoPath: string, found: 'file' | 'dir' | null, isSymlink: boolean): void => {
+  const checkStatTarget = (repoPath: string, found: 'file' | 'dir' | null, viaSymlink: boolean): void => {
     if (ctx.index.listing(repoPath) !== null) {
       nodes.add(`d:${repoPath}`);
-      if (found !== 'dir') {
+      if (viaSymlink || found !== 'dir') {
         addFlag('modified-read', `d:${repoPath}`);
       }
       return;
     }
     nodes.add(`f:${repoPath}`);
+    if (viaSymlink) {
+      checkSymlinkPath(repoPath, found, false);
+      return;
+    }
     const entry = ctx.index.entry(repoPath);
     if (entry === undefined) {
       if (found !== null) {
@@ -141,7 +170,7 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
       }
       return;
     }
-    if (found === null || (!isSymlink && entry.mode !== '120000' && found === 'dir')) {
+    if (found === null || (entry.mode !== '120000' && found === 'dir')) {
       addFlag('modified-read', repoPath);
     }
   };
@@ -231,10 +260,10 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
       }
       const isSymlink = realRepo !== null && realRepo !== repoPath;
       if (repoPath !== null) {
-        checkFile(repoPath, event.found, !isSymlink);
+        checkFile(repoPath, event.found, isSymlink);
       }
       if (isSymlink) {
-        checkFile(realRepo, event.found, true);
+        checkFile(realRepo, event.found, false);
       }
       continue;
     }
@@ -263,12 +292,13 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
     }
     if (repoPath !== null) {
       nodes.add(`d:${repoPath}`);
-      let listDir = repoPath;
       if (realRepo !== null && realRepo !== repoPath) {
         nodes.add(`d:${realRepo}`);
-        listDir = realRepo;
+        checkSymlinkPath(repoPath, event.found, true);
+        checkListing(realRepo, event);
+      } else {
+        checkListing(repoPath, event);
       }
-      checkListing(listDir, event);
     } else if (realRepo !== null) {
       nodes.add(`d:${realRepo}`);
       checkListing(realRepo, event);
@@ -292,7 +322,7 @@ export function observe(events: readonly FileEvent[], scripts: readonly string[]
       if (node.startsWith('f:')) {
         const repoPath = node.slice(2);
         ran.add(repoPath);
-        checkFile(repoPath, 'file', true);
+        checkFile(repoPath, 'file', false);
       }
     }
   }
