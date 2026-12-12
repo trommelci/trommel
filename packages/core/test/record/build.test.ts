@@ -391,42 +391,64 @@ describe('buildRecords', () => {
     const extra: Window[] = base.windows.map((w) => ({
       ...w,
       files: [...w.files, read('/repo/src/b.ts', 11), { ...read('/repo/src/a.ts', 12), op: 'stat' as const }],
-      envRead: ['TZ', 'LANG'],
+      resolutions: [...w.resolutions, { importer: '/repo/src/a.ts', specifier: './b', target: '/repo/src/b.ts', via: 'vite' as const }],
+      testFiles: [...w.testFiles, '/repo/test/shared.setup.ts'],
+      children: [
+        { command: 'git', allowed: false },
+        { command: 'esbuild', allowed: true },
+      ],
+      envRead: ['TZ', 'LANG', 'NODE_ENV'],
     }));
     const evidence = {
       ...base,
       windows: extra,
-      files: [read('/repo/vitest.config.ts', 1), read('/repo/fixtures/data.json', 2)],
+      files: [read('/repo/vitest.config.ts', 1), read('/repo/fixtures/data.json', 2), read('/repo/src/x.ts', 3)],
+      children: [
+        { command: 'esbuild', allowed: true },
+        { command: 'tsc', allowed: false },
+      ],
+      transformed: [...base.transformed, { file: '/repo/src/dyn.ts', deps: ['/repo/fixtures/data.json', '/repo/src/x.ts', '/repo/src/b.ts'] }],
+      bookkeeping: ['/repo/node_modules/.vite', '/repo/.vitest-cache'],
     };
     const baseline = encodeRecords(buildRecords(evidence, ctx).file);
-    const shuffled = <T>(items: readonly T[]) => fc.shuffledSubarray([...items], { minLength: items.length, maxLength: items.length });
+    // Every list of the evidence is shuffled with a seeded generator, so a failure replays from its seed.
     fc.assert(
-      fc.property(
-        shuffled(evidence.windows),
-        shuffled(evidence.files),
-        shuffled(evidence.resolutions),
-        shuffled(evidence.transformed),
-        shuffled(evidence.outcomes),
-        shuffled(evidence.windows[0]!.scripts),
-        shuffled(evidence.windows[0]!.files),
-        shuffled(evidence.windows[0]!.resolutions),
-        (windows, files, resolutions, transformed, outcomes, scripts, windowFiles, windowResolutions) => {
-          const [first, ...rest] = windows;
-          const patch = (w: Window): Window =>
-            w.worker === evidence.windows[0]!.worker
-              ? { ...w, scripts: [...scripts], files: [...windowFiles], resolutions: [...windowResolutions] }
-              : w;
-          const run = {
-            ...evidence,
-            windows: [first!, ...rest].map(patch),
-            files,
-            resolutions,
-            transformed,
-            outcomes,
-          };
-          expect(encodeRecords(buildRecords(run, ctx).file)).toBe(baseline);
-        },
-      ),
+      fc.property(fc.integer({ min: 1, max: 0x7ffffffe }), (seed) => {
+        let state = seed;
+        const next = (): number => {
+          state = (state * 1103515245 + 12345) & 0x7fffffff;
+          return state / 0x80000000;
+        };
+        const shuffle = <T>(items: readonly T[]): T[] => {
+          const out = [...items];
+          for (let i = out.length - 1; i > 0; i--) {
+            const j = Math.floor(next() * (i + 1));
+            [out[i], out[j]] = [out[j]!, out[i]!];
+          }
+          return out;
+        };
+        const run = {
+          ...evidence,
+          windows: shuffle(evidence.windows).map(
+            (w): Window => ({
+              ...w,
+              files: shuffle(w.files),
+              scripts: shuffle(w.scripts),
+              resolutions: shuffle(w.resolutions),
+              children: shuffle(w.children),
+              envRead: shuffle(w.envRead),
+              testFiles: shuffle(w.testFiles),
+            }),
+          ),
+          files: shuffle(evidence.files),
+          resolutions: shuffle(evidence.resolutions),
+          transformed: shuffle(evidence.transformed).map((module) => ({ ...module, deps: shuffle(module.deps) })),
+          children: shuffle(evidence.children),
+          outcomes: shuffle(evidence.outcomes),
+          bookkeeping: shuffle(evidence.bookkeeping),
+        };
+        expect(encodeRecords(buildRecords(run, ctx).file)).toBe(baseline);
+      }),
       { numRuns: 60 },
     );
   });
