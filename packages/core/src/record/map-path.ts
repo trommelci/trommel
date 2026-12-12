@@ -26,9 +26,14 @@ const NODE_MODULES_SEG = '/node_modules/';
 const ROOT_NODE_MODULES = 'node_modules/';
 const DRIVE_OR_FILE = /^[a-zA-Z]:[/\\]|^file:/i;
 
+const DEVICE_PREFIX = /^(?:\\\\[?.]\\|\/\/[?.]\/)/;
+
+/** Cut a script id's query; a leading `\\?\`, `\\.\`, `//?/` or `//./` is a Windows device prefix, not a query. */
 function stripQuery(location: string): string {
-  const q = location.indexOf('?');
-  return q < 0 ? location : location.slice(0, q);
+  const prefix = DEVICE_PREFIX.exec(location)?.[0] ?? '';
+  const rest = location.slice(prefix.length);
+  const q = rest.indexOf('?');
+  return prefix + (q < 0 ? rest : rest.slice(0, q));
 }
 
 function stripVitePrefix(location: string): string {
@@ -179,7 +184,8 @@ export function mapLocation(location: string, use: 'run' | 'read', ctx: MappingC
   ) {
     return { kind: 'unmapped', detail: stripQuery(location) };
   }
-  const noQuery = stripQuery(location);
+  // Only a script id has a query; a file event's path is never cut at a `?` (DECISIONS 64 item 6).
+  const noQuery = use === 'run' ? stripQuery(location) : location;
   const candidate = stripVitePrefix(noQuery);
   const repoPath = toRepoPath(ctx.root, candidate);
   if (repoPath === null) {
