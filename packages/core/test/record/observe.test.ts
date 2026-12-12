@@ -166,6 +166,29 @@ describe('observe', () => {
     expect(kept.flags).toEqual([]);
   });
 
+  it('a removal of an ancestor in another case undoes an output', () => {
+    const ctx = makeObserveContext();
+    const own: FileEvent[] = [
+      { op: 'write', path: '/repo/out/x.json', real: '/repo/out/x.json', found: 'file', t: 1 },
+      { op: 'read', path: '/repo/out/x.json', real: '/repo/out/x.json', found: null, t: 3 },
+    ];
+    const res = observe(own, [], ctx, [{ op: 'remove', path: '/repo/OUT', real: '/repo/OUT', found: null, t: 2 }]);
+    expect(res.flags).toEqual([['untracked-read', 'out/x.json']]);
+    // The same path in another case, written by another test, is the same path too.
+    const same = observe(own, [], ctx, [{ op: 'write', path: '/repo/Out/X.json', real: '/repo/Out/X.json', found: 'file', t: 2 }]);
+    expect(same.flags).toEqual([['untracked-read', 'out/x.json']]);
+    // A record's own write does not undo an output of a path that differs in case.
+    const folded = observe(
+      [
+        { op: 'write', path: '/repo/OUT/x.json', real: '/repo/OUT/x.json', found: 'file', t: 1 },
+        { op: 'read', path: '/repo/out/x.json', real: '/repo/out/x.json', found: 'file', t: 3 },
+      ],
+      [],
+      ctx,
+    );
+    expect(folded.flags).toEqual([['untracked-read', 'out/x.json']]);
+  });
+
   it('a read after another test renames onto its directory is flagged', () => {
     const ctx = makeObserveContext();
     const res = observe(

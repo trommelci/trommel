@@ -63,9 +63,10 @@ export function externalPath(root: string, location: string): string {
   return normalizeExternal(location, WINDOWS_PATH.test(root));
 }
 
-function outputKey(root: string, location: string, windows: boolean): string {
+function outputKey(root: string, location: string, windows: boolean, fold: boolean): string {
   const repo = toRepoPath(root, location);
-  return repo !== null ? `r:${repo}` : `x:${normalizeExternal(location, windows)}`;
+  const key = repo !== null ? `r:${repo}` : `x:${normalizeExternal(location, windows)}`;
+  return fold ? key.toLowerCase() : key;
 }
 
 /**
@@ -89,10 +90,13 @@ export function observe(
     flagMap.set(`${kind}\0${detail}`, [kind, detail]);
   };
 
-  const collectWrites = (source: readonly FileEvent[]): Map<string, number[]> => {
+  // Another test's writes and removals are matched without regard to case (DECISIONS 64 item 6): on
+  // Windows and macOS `FIXTURES` and `fixtures` are one directory. Only a record's own writes need the
+  // exact path to undo an output, so folding the case can only add flags.
+  const collectWrites = (source: readonly FileEvent[], fold: boolean): Map<string, number[]> => {
     const writes = new Map<string, number[]>();
     const add = (loc: string, t: number): void => {
-      const key = outputKey(ctx.root, loc, windows);
+      const key = outputKey(ctx.root, loc, windows, fold);
       const list = writes.get(key) ?? [];
       list.push(t);
       writes.set(key, list);
@@ -108,15 +112,20 @@ export function observe(
     return writes;
   };
 
-  const ownWrites = collectWrites(events);
-  const otherWrites = collectWrites(others);
+  const ownWrites = collectWrites(events, false);
+  const otherWrites = collectWrites(others, true);
 
-  const latestBefore = (writes: ReadonlyMap<string, readonly number[]>, loc: string | null, beforeT: number): number | undefined => {
+  const latestBefore = (
+    writes: ReadonlyMap<string, readonly number[]>,
+    loc: string | null,
+    beforeT: number,
+    fold: boolean,
+  ): number | undefined => {
     if (loc === null) {
       return undefined;
     }
     // A write, removal or rename onto an ancestor directory counts as one of the path (DECISIONS 64 item 6).
-    const key = outputKey(ctx.root, loc, windows);
+    const key = outputKey(ctx.root, loc, windows, fold);
     let best: number | undefined;
     let end = key.length;
     while (end > 2) {
@@ -331,11 +340,11 @@ export function observe(
     if (event.op === 'write' || event.op === 'remove') {
       continue;
     }
-    const ownPathT = latestBefore(ownWrites, event.path, event.t);
-    const ownRealT = latestBefore(ownWrites, event.real, event.t);
+    const ownPathT = latestBefore(ownWrites, event.path, event.t, false);
+    const ownRealT = latestBefore(ownWrites, event.real, event.t, false);
     const ownT = maxDefined(ownPathT, ownRealT);
-    const otherPathT = latestBefore(otherWrites, event.path, event.t);
-    const otherRealT = latestBefore(otherWrites, event.real, event.t);
+    const otherPathT = latestBefore(otherWrites, event.path, event.t, true);
+    const otherRealT = latestBefore(otherWrites, event.real, event.t, true);
     const otherT = maxDefined(otherPathT, otherRealT);
     if (ownT !== undefined && (otherT === undefined || ownT > otherT)) {
       continue;
