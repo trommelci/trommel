@@ -1,0 +1,303 @@
+// Turn file events and executed scripts into closure nodes, flags, and unexplained-load inputs (DECISIONS 64 item 6).
+import { posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import type { FileEvent } from './evidence.ts';
+import { compareStrings } from './file.ts';
+import { mapLocation, type MappingContext } from './map-path.ts';
+import { toRepoPath } from './path.ts';
+import type { Flag, FlagKind } from './types.ts';
+
+export interface ObserveContext extends MappingContext {
+  /** The git blob id of the working-tree file at a repository path, in S's object format; null when there is none. */
+  readonly worktreeOid: (path: string) => string | null;
+  /** Whether git ignores the repository path. */
+  readonly ignored: (path: string) => boolean;
+}
+
+export interface Observed {
+  readonly nodes: ReadonlySet<string>;
+  readonly flags: readonly Flag[];
+  /** Repository paths of the scripts that ran. */
+  readonly ran: ReadonlySet<string>;
+  /** Repository paths read through fs. */
+  readonly fsRead: ReadonlySet<string>;
+  /** Reads outside the repository or in bookkeeping, normalized, for the run report. */
+  readonly external: readonly string[];
+}
+
+const WINDOWS_PATH = /^(?:[a-zA-Z]:[/\\]|\\\\|\/\/)/;
+const WINDOWS_DRIVE = /^([a-zA-Z]):(\/.*)?$/;
+const FILE_SCHEME = /^file:/i;
+
+function normalizeExternal(location: string, windows: boolean): string {
+  let raw = location;
+  if (FILE_SCHEME.test(location)) {
+    try {
+      raw = fileURLToPath(location, { windows });
+    } catch {
+      return location;
+    }
+  }
+  const useWindows = windows || WINDOWS_PATH.test(raw);
+  const slash = useWindows ? raw.replaceAll('\\', '/') : raw;
+  if (useWindows) {
+    if (slash.startsWith('//')) {
+      return `//${posix.normalize(slash.slice(2))}`;
+    }
+    const drive = WINDOWS_DRIVE.exec(slash);
+    if (drive?.[2] !== undefined) {
+      return `${drive[1]!.toUpperCase()}:${posix.normalize(drive[2])}`;
+    }
+  }
+  return slash.startsWith('/') ? posix.normalize(slash) : slash;
+}
+
+function outputKey(root: string, location: string, windows: boolean): string {
+  const repo = toRepoPath(root, location);
+  return repo !== null ? `r:${repo}` : `x:${normalizeExternal(location, windows)}`;
+}
+
+/**
+ * Observe file events (`read`, `stat`, `list`, `write`, `remove`) and executed script locations
+ * against snapshot `S` and working-tree checks (DECISIONS 64 item 6).
+ */
+export function observe(events: readonly FileEvent[], scripts: readonly string[], ctx: ObserveContext): Observed {
+  const windows = WINDOWS_PATH.test(ctx.root);
+  const nodes = new Set<string>();
+  const ran = new Set<string>();
+  const fsRead = new Set<string>();
+  const external = new Set<string>();
+  const flagMap = new Map<string, Flag>();
+
+  const addFlag = (kind: FlagKind, detail: string): void => {
+    flagMap.set(`${kind}\0${detail}`, [kind, detail]);
+  };
+
+  const earliestOutput = new Map<string, number>();
+  const recordOutput = (loc: string, t: number): void => {
+    const key = outputKey(ctx.root, loc, windows);
+    const prev = earliestOutput.get(key);
+    if (prev === undefined || t < prev) {
+      earliestOutput.set(key, t);
+    }
+  };
+  for (const event of events) {
+    if (event.op === 'write' || event.op === 'remove') {
+      recordOutput(event.path, event.t);
+      if (event.real !== null) {
+        recordOutput(event.real, event.t);
+      }
+    }
+  }
+
+  const isOutput = (event: FileEvent): boolean => {
+    const pathT = earliestOutput.get(outputKey(ctx.root, event.path, windows));
+    if (pathT !== undefined && pathT < event.t) {
+      return true;
+    }
+    if (event.real !== null) {
+      const realT = earliestOutput.get(outputKey(ctx.root, event.real, windows));
+      if (realT !== undefined && realT < event.t) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const checkFile = (repoPath: string, found: 'file' | 'dir' | null, compareBytes: boolean): void => {
+    const entry = ctx.index.entry(repoPath);
+    if (entry === undefined || entry.type === 'tree') {
+      if (found !== null) {
+        addFlag('untracked-read', repoPath);
+      }
+      return;
+    }
+    if (found !== 'file') {
+      addFlag('modified-read', repoPath);
+      return;
+    }
+    if (compareBytes && entry.mode !== '120000' && ctx.worktreeOid(repoPath) !== entry.oid) {
+      addFlag('modified-read', repoPath);
+    }
+  };
+
+  const checkStatTarget = (repoPath: string, found: 'file' | 'dir' | null, isSymlink: boolean): void => {
+    if (ctx.index.listing(repoPath) !== null) {
+      nodes.add(`d:${repoPath}`);
+      if (found !== 'dir') {
+        addFlag('modified-read', `d:${repoPath}`);
+      }
+      return;
+    }
+    nodes.add(`f:${repoPath}`);
+    const entry = ctx.index.entry(repoPath);
+    if (entry === undefined) {
+      if (found !== null) {
+        addFlag('untracked-read', repoPath);
+      }
+      return;
+    }
+    if (found === null || (!isSymlink && entry.mode !== '120000' && found === 'dir')) {
+      addFlag('modified-read', repoPath);
+    }
+  };
+
+  const checkListing = (dir: string, event: FileEvent): void => {
+    const sListing = ctx.index.listing(dir);
+    if (event.found === null) {
+      if (sListing !== null) {
+        addFlag('modified-read', `d:${dir}`);
+      }
+      return;
+    }
+    if (sListing === null) {
+      addFlag('untracked-read', `d:${dir}`);
+      return;
+    }
+    const sNames = new Set(sListing.map(([name]) => name));
+    const seen = new Set(event.names ?? []);
+    for (const name of seen) {
+      const childPath = dir === '' ? name : `${dir}/${name}`;
+      if (!sNames.has(name) && !ctx.ignored(childPath)) {
+        addFlag('untracked-read', `d:${dir}`);
+        break;
+      }
+    }
+    for (const name of sNames) {
+      if (!seen.has(name)) {
+        addFlag('modified-read', `d:${dir}`);
+        break;
+      }
+    }
+  };
+
+  const mapEndpoint = (
+    location: string | null,
+  ): { readonly repoPath: string | null; readonly nodes: readonly string[]; readonly unmapped?: string } => {
+    if (location === null) {
+      return { repoPath: null, nodes: [] };
+    }
+    const mapped = mapLocation(location, 'read', ctx);
+    if (mapped.kind === 'none') {
+      if (mapped.why === 'outside' || mapped.why === 'bookkeeping') {
+        external.add(normalizeExternal(location, windows));
+      }
+      return { repoPath: null, nodes: [] };
+    }
+    if (mapped.kind === 'unmapped') {
+      return { repoPath: null, nodes: [], unmapped: mapped.detail };
+    }
+    const first = mapped.nodes[0];
+    return {
+      repoPath: first?.startsWith('f:') ? first.slice(2) : null,
+      nodes: mapped.nodes,
+    };
+  };
+
+  for (const event of events) {
+    if (event.op === 'write' || event.op === 'remove' || isOutput(event)) {
+      continue;
+    }
+    const pathMapped = mapEndpoint(event.path);
+    const realMapped = mapEndpoint(event.real);
+
+    if (pathMapped.unmapped !== undefined && event.found !== null) {
+      addFlag('untracked-read', pathMapped.unmapped);
+    }
+    if (realMapped.unmapped !== undefined && event.found !== null) {
+      addFlag('untracked-read', realMapped.unmapped);
+    }
+
+    const repoPath = pathMapped.repoPath;
+    const realRepo = realMapped.repoPath;
+
+    if (event.op === 'read') {
+      for (const node of pathMapped.nodes) {
+        nodes.add(node);
+      }
+      for (const node of realMapped.nodes) {
+        nodes.add(node);
+      }
+      if (repoPath !== null && event.found !== null) {
+        fsRead.add(repoPath);
+      }
+      if (realRepo !== null && event.found !== null) {
+        fsRead.add(realRepo);
+      }
+      const isSymlink = realRepo !== null && realRepo !== repoPath;
+      if (repoPath !== null) {
+        checkFile(repoPath, event.found, !isSymlink);
+      }
+      if (isSymlink) {
+        checkFile(realRepo, event.found, true);
+      }
+      continue;
+    }
+
+    if (event.op === 'stat') {
+      for (const node of [...pathMapped.nodes, ...realMapped.nodes]) {
+        if (!node.startsWith('f:')) {
+          nodes.add(node);
+        }
+      }
+      const isSymlink = realRepo !== null && realRepo !== repoPath;
+      if (repoPath !== null) {
+        checkStatTarget(repoPath, event.found, isSymlink);
+      }
+      if (isSymlink) {
+        checkStatTarget(realRepo, event.found, false);
+      }
+      continue;
+    }
+
+    // event.op === 'list'
+    for (const node of [...pathMapped.nodes, ...realMapped.nodes]) {
+      if (!node.startsWith('f:')) {
+        nodes.add(node);
+      }
+    }
+    if (repoPath !== null) {
+      nodes.add(`d:${repoPath}`);
+      let listDir = repoPath;
+      if (realRepo !== null && realRepo !== repoPath) {
+        nodes.add(`d:${realRepo}`);
+        listDir = realRepo;
+      }
+      checkListing(listDir, event);
+    } else if (realRepo !== null) {
+      nodes.add(`d:${realRepo}`);
+      checkListing(realRepo, event);
+    }
+  }
+
+  for (const script of scripts) {
+    const mapped = mapLocation(script, 'run', ctx);
+    if (mapped.kind === 'none') {
+      if (mapped.why === 'outside' || mapped.why === 'bookkeeping') {
+        external.add(normalizeExternal(script, windows));
+      }
+      continue;
+    }
+    if (mapped.kind === 'unmapped') {
+      addFlag('unmapped-script', mapped.detail);
+      continue;
+    }
+    for (const node of mapped.nodes) {
+      nodes.add(node);
+      if (node.startsWith('f:')) {
+        const repoPath = node.slice(2);
+        ran.add(repoPath);
+        checkFile(repoPath, 'file', true);
+      }
+    }
+  }
+
+  return {
+    nodes,
+    flags: [...flagMap.values()].sort((a, b) => compareStrings(a[0], b[0]) || compareStrings(a[1], b[1])),
+    ran,
+    fsRead,
+    external: [...external].sort(compareStrings),
+  };
+}
