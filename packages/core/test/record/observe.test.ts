@@ -1,0 +1,283 @@
+import { describe, expect, it } from 'vitest';
+
+import { readLockfile } from '../../src/graph/static.ts';
+import type { FileEvent } from '../../src/record/evidence.ts';
+import { observe, type ObserveContext } from '../../src/record/observe.ts';
+import { fakeRepo } from '../graph/fake-repo.ts';
+
+const NPM_LOCK = JSON.stringify({
+  name: 'repo',
+  lockfileVersion: 3,
+  packages: {
+    '': { name: 'repo', dependencies: { lodash: '^4.17.21' } },
+    'node_modules/lodash': { version: '4.17.21', integrity: 'sha512-lodash' },
+  },
+});
+
+function makeObserveContext(
+  overrides: {
+    worktreeOid?: (path: string) => string | null;
+    ignored?: (path: string) => boolean;
+    bookkeeping?: readonly string[];
+  } = {},
+): ObserveContext {
+  const repo = fakeRepo({
+    'package-lock.json': NPM_LOCK,
+    'src/a.json': '{"a":1}',
+    'src/exec.sh': { mode: '100755', content: '#!/bin/sh\necho hi\n' },
+    'fixtures/one.txt': 'one',
+    'link.json': { mode: '120000', content: 'src/a.json' },
+  });
+  return {
+    root: '/repo',
+    index: repo.index,
+    lockfile: readLockfile(repo.vfs),
+    nested: [],
+    bookkeeping: overrides.bookkeeping ?? [],
+    worktreeOid: overrides.worktreeOid ?? ((path) => repo.index.entry(path)?.oid ?? null),
+    ignored: overrides.ignored ?? ((path) => path === 'dist' || path.startsWith('dist/')),
+  };
+}
+
+const readEvent = (path: string, overrides: Partial<FileEvent> = {}): FileEvent => ({
+  op: 'read',
+  path,
+  real: path,
+  found: 'file',
+  t: 1,
+  ...overrides,
+});
+
+describe('observe', () => {
+  it("a read of a tracked file with S's bytes", () => {
+    const ctx = makeObserveContext();
+    const res = observe([readEvent('/repo/src/a.json')], [], ctx);
+    expect(res.nodes).toEqual(new Set(['f:src/a.json']));
+    expect(res.flags).toEqual([]);
+    expect(res.fsRead).toEqual(new Set(['src/a.json']));
+    expect(res.ran).toEqual(new Set());
+  });
+
+  it('compares tracked executable files by git blob oid rather than mode-prefixed hash', () => {
+    const ctx = makeObserveContext();
+    const res = observe([readEvent('/repo/src/exec.sh')], [], ctx);
+    expect(res.nodes).toEqual(new Set(['f:src/exec.sh']));
+    expect(res.flags).toEqual([]);
+  });
+
+  it('a read of a tracked file the run changed', () => {
+    const ctx = makeObserveContext({
+      worktreeOid: (path) => (path === 'src/a.json' ? 'f'.repeat(40) : null),
+    });
+    const res = observe([readEvent('/repo/src/a.json')], [], ctx);
+    expect(res.nodes).toEqual(new Set(['f:src/a.json']));
+    expect(res.flags).toEqual([['modified-read', 'src/a.json']]);
+    expect(res.fsRead).toEqual(new Set(['src/a.json']));
+  });
+
+  it('a read of a file S lacks', () => {
+    const ctx = makeObserveContext();
+    const res = observe([readEvent('/repo/src/new.json')], [], ctx);
+    expect(res.nodes).toEqual(new Set(['f:src/new.json']));
+    expect(res.flags).toEqual([['untracked-read', 'src/new.json']]);
+    expect(res.fsRead).toEqual(new Set(['src/new.json']));
+  });
+
+  it('a read after a write the record holds is an output', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/repo/out.json', real: '/repo/out.json', found: 'file', t: 1 },
+        readEvent('/repo/out.json', { t: 2 }),
+      ],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set());
+    expect(res.flags).toEqual([]);
+    expect(res.fsRead).toEqual(new Set());
+  });
+
+  it('a read before the write is not', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        readEvent('/repo/out.json', { t: 1 }),
+        { op: 'write', path: '/repo/out.json', real: '/repo/out.json', found: 'file', t: 2 },
+      ],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set(['f:out.json']));
+    expect(res.flags).toEqual([['untracked-read', 'out.json']]);
+    expect(res.fsRead).toEqual(new Set(['out.json']));
+  });
+
+  it('a write in an event the record does not hold makes no output', () => {
+    const ctx = makeObserveContext();
+    const res = observe([readEvent('/repo/out.json', { t: 2 })], [], ctx);
+    expect(res.nodes).toEqual(new Set(['f:out.json']));
+    expect(res.flags).toEqual([['untracked-read', 'out.json']]);
+    expect(res.fsRead).toEqual(new Set(['out.json']));
+  });
+
+  it('a stat miss where S has the file', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [{ op: 'stat', path: '/repo/src/a.json', real: null, found: null, t: 1 }],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set(['f:src/a.json']));
+    expect(res.flags).toEqual([['modified-read', 'src/a.json']]);
+    expect(res.fsRead).toEqual(new Set());
+  });
+
+  it('a stat miss where S has nothing', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [{ op: 'stat', path: '/repo/src/nope.ts', real: null, found: null, t: 1 }],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set(['f:src/nope.ts']));
+    expect(res.flags).toEqual([]);
+    expect(res.fsRead).toEqual(new Set());
+  });
+
+  it('maps a stat of a directory S holds as a tree to d:<path>', () => {
+    const ctx = makeObserveContext();
+    const hit = observe([{ op: 'stat', path: '/repo/fixtures', real: '/repo/fixtures', found: 'dir', t: 1 }], [], ctx);
+    expect(hit.nodes).toEqual(new Set(['d:fixtures']));
+    expect(hit.flags).toEqual([]);
+
+    const miss = observe([{ op: 'stat', path: '/repo/fixtures', real: null, found: null, t: 1 }], [], ctx);
+    expect(miss.nodes).toEqual(new Set(['d:fixtures']));
+    expect(miss.flags).toEqual([['modified-read', 'd:fixtures']]);
+  });
+
+  it('a listing with an ignored extra name', () => {
+    const ctx = makeObserveContext();
+    const rootNames = [...ctx.index.children('').keys(), 'dist'];
+    const res = observe(
+      [{ op: 'list', path: '/repo', real: '/repo', found: 'dir', names: rootNames, t: 1 }],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set(['d:']));
+    expect(res.flags).toEqual([]);
+  });
+
+  it('a listing with an untracked extra name', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [{ op: 'list', path: '/repo/fixtures', real: '/repo/fixtures', found: 'dir', names: ['one.txt', 'two.txt'], t: 1 }],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set(['d:fixtures']));
+    expect(res.flags).toEqual([['untracked-read', 'd:fixtures']]);
+  });
+
+  it('a listing that misses a name of S', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [{ op: 'list', path: '/repo/fixtures', real: '/repo/fixtures', found: 'dir', names: [], t: 1 }],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set(['d:fixtures']));
+    expect(res.flags).toEqual([['modified-read', 'd:fixtures']]);
+  });
+
+  it('a read through a symlink compares bytes at the realpath', () => {
+    const cleanCtx = makeObserveContext();
+    const clean = observe(
+      [readEvent('/repo/link.json', { real: '/repo/src/a.json' })],
+      [],
+      cleanCtx,
+    );
+    expect(clean.nodes).toEqual(new Set(['f:link.json', 'f:src/a.json']));
+    expect(clean.flags).toEqual([]);
+    expect(clean.fsRead).toEqual(new Set(['link.json', 'src/a.json']));
+
+    const modifiedCtx = makeObserveContext({
+      worktreeOid: (path) => (path === 'src/a.json' ? 'e'.repeat(40) : cleanCtx.index.entry(path)?.oid ?? null),
+    });
+    const modified = observe(
+      [readEvent('/repo/link.json', { real: '/repo/src/a.json' })],
+      [],
+      modifiedCtx,
+    );
+    expect(modified.nodes).toEqual(new Set(['f:link.json', 'f:src/a.json']));
+    expect(modified.flags).toEqual([['modified-read', 'src/a.json']]);
+  });
+
+  it('a read of a package file', () => {
+    const ctx = makeObserveContext();
+    const res = observe([readEvent('/repo/node_modules/lodash/package.json')], [], ctx);
+    expect(res.nodes).toEqual(new Set(['p:npm:node_modules/lodash']));
+    expect(res.flags).toEqual([]);
+    expect(res.fsRead).toEqual(new Set());
+  });
+
+  it('a read in node_modules that no node owns', () => {
+    const ctx = makeObserveContext();
+    const res = observe([readEvent('/repo/node_modules/nobody/x.json')], [], ctx);
+    expect(res.nodes).toEqual(new Set());
+    expect(res.flags).toEqual([['untracked-read', 'node_modules/nobody/x.json']]);
+    expect(res.fsRead).toEqual(new Set());
+  });
+
+  it('a read outside the repository', () => {
+    const ctx = makeObserveContext();
+    const res = observe([readEvent('/etc/hosts')], [], ctx);
+    expect(res.nodes).toEqual(new Set());
+    expect(res.flags).toEqual([]);
+    expect(res.external).toEqual(['/etc/hosts']);
+  });
+
+  it('a script that maps to no node', () => {
+    const ctx = makeObserveContext();
+    const res = observe([], ['virtual:x'], ctx);
+    expect(res.nodes).toEqual(new Set());
+    expect(res.flags).toEqual([['unmapped-script', 'virtual:x']]);
+    expect(res.ran).toEqual(new Set());
+  });
+
+  it('a script S lacks', () => {
+    const ctx = makeObserveContext();
+    const res = observe([], ['/repo/gen/x.js'], ctx);
+    expect(res.nodes).toEqual(new Set(['f:gen/x.js']));
+    expect(res.flags).toEqual([['untracked-read', 'gen/x.js']]);
+    expect(res.ran).toEqual(new Set(['gen/x.js']));
+  });
+
+  it('normalizes Windows paths across reads, outputs, and external paths', () => {
+    const repo = fakeRepo({ 'src/a.json': '{"a":1}' });
+    const ctx: ObserveContext = {
+      root: 'C:\\repo',
+      index: repo.index,
+      lockfile: readLockfile(repo.vfs),
+      nested: [],
+      bookkeeping: [],
+      worktreeOid: (path) => repo.index.entry(path)?.oid ?? null,
+      ignored: () => false,
+    };
+    const res = observe(
+      [
+        readEvent('C:\\repo\\src\\a.json', { real: 'c:/repo/src/a.json' }),
+        { op: 'write', path: 'C:\\repo\\out.json', real: 'C:\\repo\\out.json', found: 'file', t: 1 },
+        readEvent('c:/repo/out.json', { t: 2 }),
+        readEvent('d:\\elsewhere\\..\\hosts'),
+      ],
+      ['file:///C:/repo/src/a.json'],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set(['f:src/a.json']));
+    expect(res.flags).toEqual([]);
+    expect(res.fsRead).toEqual(new Set(['src/a.json']));
+    expect(res.ran).toEqual(new Set(['src/a.json']));
+    expect(res.external).toEqual(['D:/hosts']);
+  });
+});
