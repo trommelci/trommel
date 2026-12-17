@@ -1741,7 +1741,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
      - `records`: each record with the fields of the design's table (`test`, `project`, `snapshot`, `config`, `engine`, `recorder`, `time`, `environment`, `closure`, `digest`, `discharged`, `flags`, `sources`, `envRead`);
      - `unrecorded`: each test file that got no record, with its reason: `failed`, `skipped`, `browser` or `typecheck`.
 
-     The recorder is `trommel-vitest-1`.
+     The recorder is `trommel-vitest-1`. A file that is not canonical is rejected, and so are three broken references: a `configs` key that is not a SHA-256 digest, a record whose `runner-config` names no stored config, and a `discharged` node that is not in the record's closure.
   2. **The environment** (design §4.2). Its components:
      - `runtime`, the full Node version;
      - `platform`;
@@ -1751,9 +1751,12 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
 
      Every value is hashed with `envHash`, except `runner-config`, which is already the SHA-256 digest that keys the stored configs (item 4) and is stored as it is. A value that is neither 64 lower-case hex characters nor null is a recorder error, so a raw value never reaches a records file. `NODE_OPTIONS` is measured with the preload's `--import` removed, and is null when nothing else remains.
   3. **Scopes** (design §4.3). They are the test file's, the worker's and the run's.
-     - The recorder tells core whether each project is isolated. In a project that is not, every test file gets the union of that project's windows, and of every other window sent by a worker that sent one of them, and only a test file that one of the project's windows names gets a record.
+     - The recorder tells core whether each project is isolated. In a project that is not, every test file gets the union of that project's windows, and of every other window sent by a worker that sent one of them. A passing test file that none of the project's windows names is a recorder error, and no records are written.
      - Each window names its worker by an id unique in the run (a process id alone can be reused). A worker that sent a window in an isolated project and any other window, in any project, is a recorder error, and no records are written.
-     - Every record holds the run's scope. Run scope leaves out a main-process read of a module Vite transformed: a read of module M's own source is M itself (design §4.4), and M reaches a record through its scripts and the map's edges. While the main process has written anything under the root outside bookkeeping, those reads stay run scope, because a file a transform wrote could carry M into a test that reads it.
+     - Every record holds the run's scope. Run scope leaves out a main-process read of a module Vite transformed: a read of module M's own source is M itself (design §4.4), and M reaches a record through its scripts and the map's edges. A read stays run scope when any of these holds:
+       - the main process has written anything under the root outside bookkeeping, because a file a transform wrote could carry M into a test that reads it;
+       - no window of the run ran M, because a module that runs only in the main process, such as a globalSetup file and its imports, acts for every test;
+       - any process wrote or removed M's path, or an ancestor of it, before the read, matched without regard to case, because the source the read saw is then not S's, and the output rule must judge it.
      - A transformed module's dependencies become edges from every node the module maps to, a package node included. A transformed module that maps to no node and has dependencies flags the records that ran it `unmapped-script`.
   4. **The `runner-config` digest.** It is the SHA-256 of canonical JSON of `["trommel-runner-config-1", root, project]`, over the root's and the project's resolved options, normalised:
      - a path under the repository becomes `{ "path": <repository-relative> }`;
@@ -1793,7 +1796,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   7. **Resolution pairs and clearing** (design §4.4, entry 63).
      - A pair agrees only when the static resolution of it is certain: resolving the same literal import from the importer raises no uncertainty cause. A config that cannot be read, a nested lockfile, a package the lockfile lacks, a missing lockfile and an alias that names nothing each make it uncertain.
      - A certain pair agrees when its observed target is among the static resolution's target files or package names, or when both are builtins. A specifier the static resolver cannot resolve raises a cause, so such a pair differs; only a pair the static resolver resolves to nothing without a cause (today a `data:` URL) agrees when nothing was observed either. Every other pair differs, an uncertain one included, whatever its target.
-     - An agreeing pair's probes become dynamic edges from the importer. One pair that differs flags every test whose scope ran the importer. An importer given through a workspace link is judged as the one repository file it maps to.
+     - An agreeing pair's probes become dynamic edges from the importer. One pair that differs flags every test whose scope ran the importer. A pair that differs whose importer no window ran, a module of the main process, flags every record. An importer given through a workspace link is judged as the one repository file it maps to.
      - A pair whose importer is no absolute path, `file:` URL or virtual id (one starting with `\0` or `/@id/`), or whose importer starts with `/@fs/`, blocks every clearing of the run and flags every record `resolution-mismatch`. Such a form can name a repository file by another path, which item 5 rules out.
      - Any other importer that maps to no repository file is skipped. Outside the root, in a package, in the runner's bookkeeping or virtual, it is no repository file. A record that ran one that no node owns is flagged `unmapped-script`, and a repository file that only such an importer loaded is an unexplained load.
      - A cause raised for an `import.meta.glob` is about resolution, whatever its patterns, because which files a glob matches is where it resolves. Only an import of another kind whose specifier is not a literal gives a `non-literal` cause.
@@ -1803,14 +1806,14 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
      - `declared` when static and declared edges do;
      - `dynamic` otherwise.
 
-     A node the record hashes itself must agree with the map's hash for it, or the record is not written. A `p:` node is hashed only from a parsed lockfile; without one, a package the run used is flagged `untracked-read` instead.
+     A node the record hashes itself must agree with the map's hash for it, or the run is a recorder error and no records are written. A `p:` node is hashed only from a parsed lockfile; without one, a package the run used is flagged `untracked-read` instead.
   9. **Flags and their details:**
 
      | Flag | Detail |
      |---|---|
      | `subprocess` | the command's name |
      | `unmapped-script` | the normalised id or path |
-     | `untracked-read`, `modified-read` | the repository path, or `d:<dir>` |
+     | `untracked-read`, `modified-read` | the repository path, or `d:<dir>`; for `untracked-read`, also a package's name (one the config names, with no parsed lockfile) or the location as given (a form the contract rules out) |
      | `resolution-mismatch` | `<importer> <specifier>` |
      | `unexplained-load` | the repository path |
      | `preload-missing` | the empty string |
@@ -1818,7 +1821,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
      Flags are sorted and unique.
   10. **The merge** (design §6.2).
       - Records are keyed by (project, test).
-      - Records with equal digest, environment and flags are one: the one with the earliest `time` is kept, and a tie goes to the smaller canonical JSON.
+      - Records with equal engine, recorder, config, digest, environment and flags are one: the one with the earliest `time` is kept, and a tie goes to the smaller canonical JSON.
       - Records are sorted by test, project, environment digest, digest and time, then by canonical JSON, so records equal in those five fields still have one order.
       - `configs` are united, and one key with two different contents is an error.
       - `unrecorded` entries are united without duplicates.
