@@ -15,6 +15,9 @@ import {
 import { RECORDS_FORMAT, type RecordsFile, type ReportedConfig } from '../../src/record/types.ts';
 import { sampleRecord } from './sample.ts';
 
+const CFG1 = '1'.repeat(64);
+const CFG = 'c'.repeat(64);
+
 const SAMPLE_CONFIG: ReportedConfig = {
   configFile: 'vitest.config.ts',
   configImports: ['tsconfig.json'],
@@ -52,8 +55,8 @@ describe('record file', () => {
     const u1 = { test: 'test/c.test.ts', project: 'unit', reason: 'failed' as const };
     const u2 = { test: 'test/d.test.ts', project: '', reason: 'skipped' as const };
 
-    const a = encodeRecords({ format: RECORDS_FORMAT, configs: { cfg1: SAMPLE_CONFIG }, records: [r1, r2], unrecorded: [u1, u2] });
-    const b = encodeRecords({ format: RECORDS_FORMAT, configs: { cfg1: SAMPLE_CONFIG }, records: [r2, r1], unrecorded: [u2, u1] });
+    const a = encodeRecords({ format: RECORDS_FORMAT, configs: { [CFG1]: SAMPLE_CONFIG }, records: [r1, r2], unrecorded: [u1, u2] });
+    const b = encodeRecords({ format: RECORDS_FORMAT, configs: { [CFG1]: SAMPLE_CONFIG }, records: [r2, r1], unrecorded: [u2, u1] });
     expect(a).toBe(b);
   });
 
@@ -76,6 +79,10 @@ describe('record file', () => {
   it('reads back what it writes', () => {
     const r1 = sampleRecord({
       test: 'test/a.test.ts',
+      closure: [
+        ['f:src/a.ts', 'a'.repeat(40)],
+        ['u:src/a.ts', 'd'.repeat(40)],
+      ],
       discharged: [['u:src/a.ts', 'line 1: non-literal']],
       flags: [['subprocess', 'git']],
       envRead: ['TZ'],
@@ -85,7 +92,7 @@ describe('record file', () => {
     const u2 = { test: 'test/d.test.ts', project: 'web', reason: 'browser' as const };
     const file: RecordsFile = {
       format: RECORDS_FORMAT,
-      configs: { cfg1: SAMPLE_CONFIG },
+      configs: { [CFG1]: SAMPLE_CONFIG },
       records: [r2, r1],
       unrecorded: [u2, u1],
     };
@@ -93,7 +100,7 @@ describe('record file', () => {
     const parsed = parseRecords(encodeRecords(file));
     expect(parsed).toEqual({
       format: RECORDS_FORMAT,
-      configs: { cfg1: SAMPLE_CONFIG },
+      configs: { [CFG1]: SAMPLE_CONFIG },
       records: [r1, r2],
       unrecorded: [u1, u2],
     });
@@ -102,6 +109,10 @@ describe('record file', () => {
   it('round-trips the bytes it accepts', () => {
     const r1 = sampleRecord({
       test: 'test/a.test.ts',
+      closure: [
+        ['f:src/a.ts', 'a'.repeat(40)],
+        ['u:src/a.ts', 'd'.repeat(40)],
+      ],
       discharged: [['u:src/a.ts', 'line 1: non-literal']],
       flags: [['subprocess', 'git']],
       envRead: ['LANG', 'TZ'],
@@ -111,7 +122,7 @@ describe('record file', () => {
     const u2 = { test: 'test/d.test.ts', project: 'web', reason: 'browser' as const };
     const text = encodeRecords({
       format: RECORDS_FORMAT,
-      configs: { cfg1: SAMPLE_CONFIG },
+      configs: { [CFG1]: SAMPLE_CONFIG },
       records: [r1, r2],
       unrecorded: [u1, u2],
     });
@@ -236,7 +247,7 @@ describe('record file', () => {
         const doc = makeInvalid();
         const deps: Record<string, unknown> = {};
         Object.defineProperty(deps, '__proto__', { value: { polluted: true }, enumerable: true });
-        doc['configs'] = { cfg: { ...SAMPLE_CONFIG, deps } };
+        doc['configs'] = { [CFG]: { ...SAMPLE_CONFIG, deps } };
         return JSON.stringify(doc);
       },
     },
@@ -380,10 +391,10 @@ describe('record file', () => {
     },
     {
       name: 'an unknown field on a config',
-      field: /configs\["cfg"\]/i,
+      field: new RegExp(`configs\\["${CFG}"\\]`, 'i'),
       text: () => {
         const doc = makeInvalid();
-        doc['configs'] = { cfg: { ...SAMPLE_CONFIG, extra: 1 } };
+        doc['configs'] = { [CFG]: { ...SAMPLE_CONFIG, extra: 1 } };
         return JSON.stringify(doc);
       },
     },
@@ -442,5 +453,34 @@ describe('record file', () => {
     }
     expect(caught).toBeInstanceOf(RecordsError);
     expect((caught as Error).message).toMatch(field);
+  });
+
+  it('rejects broken references', () => {
+    const digest = 'c'.repeat(64);
+    const file = (overrides: Partial<RecordsFile>): string =>
+      encodeRecords({ format: RECORDS_FORMAT, configs: {}, records: [], unrecorded: [], ...overrides });
+    const cases: { readonly text: string; readonly field: RegExp }[] = [
+      { text: file({ configs: { 'not-a-digest': SAMPLE_CONFIG } }), field: /configs key/ },
+      {
+        text: file({ records: [sampleRecord({ environment: { runtime: envHash('node 22.18.0'), 'runner-config': digest } })] }),
+        field: /runner-config/,
+      },
+      { text: file({ records: [sampleRecord({ discharged: [['f:src/other.ts', 'c:dyn']] })] }), field: /discharged/ },
+    ];
+    for (const { text, field } of cases) {
+      expect(() => parseRecords(text)).toThrow(RecordsError);
+      expect(() => parseRecords(text)).toThrow(field);
+    }
+    // The same references, kept, parse.
+    const ok = file({
+      configs: { [digest]: SAMPLE_CONFIG },
+      records: [
+        sampleRecord({
+          environment: { runtime: envHash('node 22.18.0'), 'runner-config': digest },
+          discharged: [['f:src/a.ts', 'c:dyn']],
+        }),
+      ],
+    });
+    expect(parseRecords(ok).records).toHaveLength(1);
   });
 });

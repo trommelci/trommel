@@ -8,6 +8,10 @@ import { mergeRecords } from '../../src/record/merge.ts';
 import { RECORDER, RECORDS_FORMAT, type Flag, type RecordsFile, type ReportedConfig, type TestRecord, type Unrecorded } from '../../src/record/types.ts';
 import { sampleRecord } from './sample.ts';
 
+const CFG = 'c'.repeat(64);
+const CFG_A = 'a'.repeat(64);
+const CFG_B = 'b'.repeat(64);
+
 const CONFIG_A: ReportedConfig = {
   configFile: 'vitest.config.ts',
   configImports: [],
@@ -83,13 +87,13 @@ describe('mergeRecords', () => {
             unrecBuckets[idx % shardCount]!.push(entry);
           }
 
-          const shards = buckets.map((recs, i) => makeFile(recs, { cfg: CONFIG_A }, unrecBuckets[i]));
+          const shards = buckets.map((recs, i) => makeFile(recs, { [CFG]: CONFIG_A }, unrecBuckets[i]));
           const indices = shards.map((_, i) => i).sort((a, b) => orderWeights[a]! - orderWeights[b]! || a - b);
           const shuffled = indices.map((i) => shards[i]!);
 
           const all = makeFile(
             assignedRecords.map(([r]) => r),
-            { cfg: CONFIG_A },
+            { [CFG]: CONFIG_A },
             assignedUnrecorded.map(([u]) => u),
           );
           expect(encodeRecords(mergeRecords(shuffled))).toBe(encodeRecords(mergeRecords([all])));
@@ -127,7 +131,7 @@ describe('mergeRecords', () => {
           time,
           flags,
           envRead,
-          discharged,
+          discharged: discharged.length > 0 ? [[node, 'c1']] : [],
           snapshot,
           engine,
           config,
@@ -145,10 +149,10 @@ describe('mergeRecords', () => {
       .map(({ records, unrecorded, hasA, hasB }) => {
         const configs: Record<string, ReportedConfig> = {};
         if (hasA) {
-          configs['cfgA'] = CONFIG_A;
+          configs[CFG_A] = CONFIG_A;
         }
         if (hasB) {
-          configs['cfgB'] = configB;
+          configs[CFG_B] = configB;
         }
         return makeFile(records, configs, unrecorded);
       });
@@ -187,16 +191,16 @@ describe('mergeRecords', () => {
         sampleRecord({ test: 'test/a.test.ts' }),
         sampleRecord({ test: 'test/b.test.ts', flags: [['subprocess', 'git']] }),
       ],
-      { cfg: CONFIG_A },
+      { [CFG]: CONFIG_A },
       [{ test: 'test/fail.test.ts', project: '', reason: 'failed' }],
     );
     expect(encodeRecords(mergeRecords([f, f]))).toBe(encodeRecords(mergeRecords([f])));
   });
 
   it('is associative', () => {
-    const a = makeFile([sampleRecord({ test: 'test/a.test.ts', time: '2026-12-12T03:00:00Z' })], { cfg: CONFIG_A });
-    const b = makeFile([sampleRecord({ test: 'test/a.test.ts', time: '2026-12-12T01:00:00Z' })], { cfg: CONFIG_A });
-    const c = makeFile([sampleRecord({ test: 'test/b.test.ts', flags: [['preload-missing', '']] })], { cfg: CONFIG_A });
+    const a = makeFile([sampleRecord({ test: 'test/a.test.ts', time: '2026-12-12T03:00:00Z' })], { [CFG]: CONFIG_A });
+    const b = makeFile([sampleRecord({ test: 'test/a.test.ts', time: '2026-12-12T01:00:00Z' })], { [CFG]: CONFIG_A });
+    const c = makeFile([sampleRecord({ test: 'test/b.test.ts', flags: [['preload-missing', '']] })], { [CFG]: CONFIG_A });
 
     expect(encodeRecords(mergeRecords([mergeRecords([a, b]), c]))).toBe(
       encodeRecords(mergeRecords([a, mergeRecords([b, c])])),
@@ -263,9 +267,9 @@ describe('mergeRecords', () => {
       configFile: CONFIG_A.configFile,
     };
     const u: Unrecorded = { test: 'test/fail.test.ts', project: '', reason: 'failed' };
-    const merged = mergeRecords([makeFile([], { cfg: CONFIG_A }, [u]), makeFile([], { cfg: reorderedConfig }, [u])]);
+    const merged = mergeRecords([makeFile([], { [CFG]: CONFIG_A }, [u]), makeFile([], { [CFG]: reorderedConfig }, [u])]);
     expect(merged.unrecorded).toEqual([u]);
-    expect(merged.configs['cfg']).toEqual(CONFIG_A);
+    expect(merged.configs[CFG]).toEqual(CONFIG_A);
   });
 
   it('refuses one config key with two contents', () => {
