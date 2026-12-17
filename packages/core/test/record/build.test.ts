@@ -247,7 +247,7 @@ describe('buildRecords', () => {
     }
   });
 
-  it('a main-process read of a transformed module’s own source is not run scope', () => {
+  it('a main-process read of a transformed moduleâ€™s own source is not run scope', () => {
     const plain = runEvidence();
     // Test a really ran src/x.ts, so its main-process read is not a main-only module's.
     const base = {
@@ -271,7 +271,7 @@ describe('buildRecords', () => {
     expect(recordOf(other.records, 'test/b.test.ts').closure.map(([key]) => key)).toContain('f:fixtures/data.json');
   });
 
-  it('keeps transformed modules’ reads in run scope while the main process wrote under the root', () => {
+  it('keeps transformed modulesâ€™ reads in run scope while the main process wrote under the root', () => {
     const base = runEvidence();
     const reads = base.transformed.map((module, i) => read(module.file, i + 1));
     const write = { op: 'write' as const, path: '/repo/gen/out.txt', real: '/repo/gen/out.txt', found: 'file' as const, t: 50 };
@@ -330,7 +330,7 @@ describe('buildRecords', () => {
     expect(recordOf(file.records, 'test/b.test.ts').flags).toEqual([]);
   });
 
-  it('a package module’s transform deps reach the records that load it', () => {
+  it('a package moduleâ€™s transform deps reach the records that load it', () => {
     const lock = JSON.stringify({
       name: 'repo',
       lockfileVersion: 3,
