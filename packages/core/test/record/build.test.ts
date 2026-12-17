@@ -248,7 +248,14 @@ describe('buildRecords', () => {
   });
 
   it('a main-process read of a transformed module’s own source is not run scope', () => {
-    const base = runEvidence();
+    const plain = runEvidence();
+    // Test a really ran src/x.ts, so its main-process read is not a main-only module's.
+    const base = {
+      ...plain,
+      windows: plain.windows.map((window) =>
+        window.testFiles[0] === '/repo/test/a.test.ts' ? { ...window, scripts: [...window.scripts, '/repo/src/x.ts'] } : window,
+      ),
+    };
     const reads = base.transformed.map((module, i) => read(module.file, i + 1));
     const bookkeeping = '/repo/node_modules/.vite';
     const write = { op: 'write' as const, path: `${bookkeeping}/deps.json`, real: `${bookkeeping}/deps.json`, found: 'file' as const, t: 50 };
@@ -291,6 +298,27 @@ describe('buildRecords', () => {
     const early = base.transformed.map((module, i) => read(module.file, i + 1));
     const same = buildRecords({ ...base, windows, files: early }, makeBuildContext()).file;
     expect(recordOf(same.records, 'test/b.test.ts').flags).toEqual([]);
+  });
+
+  it('a differing pair from a globalSetup import flags every record and keeps its target', () => {
+    const files = {
+      ...REPO_FILES,
+      'test/global.ts': "import { s } from './srv';\nexport default () => { void s; };\n",
+      'test/srv.ts': 'export const s = 1;\n',
+    };
+    const base = runEvidence();
+    const project = projectEvidence({ reported: reportedConfig({ globalSetup: ['/repo/test/global.ts'] }) });
+    // A plugin sends './srv' to src/x.ts; the static resolver says test/srv.ts. No window runs the importer.
+    const pair = { importer: '/repo/test/global.ts', specifier: './srv', target: '/repo/src/x.ts', via: 'vite' as const };
+    const transformed = [...base.transformed, { file: '/repo/test/global.ts', deps: [] }];
+    const reads = transformed.map((module, i) => read(module.file, i + 1));
+    const run = { ...base, projects: [project], resolutions: [...base.resolutions, pair], transformed, files: reads };
+    const { file } = buildRecords(run, makeBuildContext({ files }));
+    for (const record of file.records) {
+      expect(record.flags).toContainEqual(['resolution-mismatch', 'test/global.ts ./srv']);
+    }
+    expect(recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key)).toContain('f:src/x.ts');
+    expect(recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key)).toContain('f:test/global.ts');
   });
 
   it('flags a transformed file whose dependency maps to no node, on tests that reach it', () => {
