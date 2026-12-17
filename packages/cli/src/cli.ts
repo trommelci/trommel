@@ -5,8 +5,8 @@
 //
 // Exit codes: 0 success (a plan that fell back to running everything is a success: it must never
 // block CI), 1 an error, 2 a usage error.
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import {
   buildStaticMap,
@@ -14,6 +14,7 @@ import {
   canonicalJsonPretty,
   decodeSmap,
   diffLockfiles,
+  encodeRecords,
   encodeSmap,
   explainTest,
   GitVfs,
@@ -22,8 +23,10 @@ import {
   lsTree,
   MapError,
   merkleDiff,
+  mergeRecords,
   readBlobs,
   readLockfile,
+  parseRecords,
   readObjectFormat,
   repoRoot,
   runAll,
@@ -32,6 +35,7 @@ import {
   type LockfileState,
   type ObjectFormat,
   type Selection,
+  type RecordsFile,
   type Smap,
 } from '@trommel/core';
 
@@ -70,6 +74,8 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         return await explain(command, io);
       case 'plan':
         return await plan(command, io);
+      case 'record-merge':
+        return recordMerge(command, io);
     }
   } catch (error) {
     if (error instanceof UsageError) {
@@ -141,9 +147,7 @@ async function graph(command: Extract<Command, { name: 'graph' }>, io: Io): Prom
     written = `${text.length} bytes of JSON`;
   } else {
     const bytes = encodeSmap(map);
-    const out = resolve(io.cwd, command.out);
-    mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, bytes);
+    writeAtomically(resolve(io.cwd, command.out), bytes);
     written = `${bytes.length} bytes of SMAP`;
   }
   const edges = Object.values(map.edges).reduce((sum, out) => sum + Object.keys(out).length, 0);
@@ -151,6 +155,40 @@ async function graph(command: Extract<Command, { name: 'graph' }>, io: Io): Prom
     `trommel graph: ${files.length} files, ${lexed.length} lexed; ${Object.keys(map.nodes).length} nodes, ${edges} edges; ` +
       `${map.tests.length} tests, ${Object.keys(map.uncertain).length} uncertain files; ${written} in ${Math.round(performance.now() - started)} ms\n`,
   );
+  return 0;
+}
+
+/**
+ * Write `bytes` to `out` through a temporary file in the same directory, renamed over it, so a reader
+ * never sees half a file and an input that is also the output stays whole until the new bytes are ready.
+ */
+function writeAtomically(out: string, bytes: string | Uint8Array): void {
+  const directory = dirname(out);
+  mkdirSync(directory, { recursive: true });
+  const temporary = join(directory, `.${basename(out)}.${process.pid}.tmp`);
+  try {
+    writeFileSync(temporary, bytes);
+    renameSync(temporary, out);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+function recordMerge(command: Extract<Command, { name: 'record-merge' }>, io: Io): number {
+  const files: RecordsFile[] = [];
+  for (const name of command.files) {
+    const path = resolve(io.cwd, name);
+    try {
+      files.push(parseRecords(readFileSync(path, 'utf8')));
+    } catch (error) {
+      const cause = error as Error;
+      throw new Error(`${name}: ${cause.name === 'Error' ? '' : `${cause.name}: `}${cause.message}`, { cause: error });
+    }
+  }
+  const merged = mergeRecords(files);
+  writeAtomically(resolve(io.cwd, command.out), encodeRecords(merged));
+  io.stderr(`trommel record merge: ${files.length} files, ${merged.records.length} records, ${merged.unrecorded.length} unrecorded\n`);
   return 0;
 }
 

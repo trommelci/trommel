@@ -51,6 +51,9 @@ const repo = fakeRepo({
   'test/unicode.test.ts': `import '../src/${FACE}';\nimport '../src/link';\n`,
 });
 
+/** The golden repository, for tests that need its lockfile. */
+export const goldenRepo = repo;
+
 export const goldenMap: TrommelMap = buildStaticMap({
   objectFormat: 'sha1',
   index: repo.index,

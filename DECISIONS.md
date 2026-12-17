@@ -1699,3 +1699,138 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - **The final pass checked its claims against the source.** For example, es-toolkit's Finding 6 is live but by design: `check-dist.spec.ts` builds and packs the package at run time, and by its imports it reaches five files, itself included, and no source file. Prettier's 613 unparsed files were recounted with TypeScript's parser over the pinned tree, which gave the summary's 4,784 compared files once `git ls-tree -z` kept the three non-ASCII paths unquoted.
   - **No engine change,** so no golden summary or fixture pin moved, and `check` exits 0 as it did at `67eb828`.
 - **Implication.** M1 is done once this pull request merges. M2's design takes up the three gaps of HANDOFF §10 item 19. M4's precision work gets each review's "Precision costs for M4", items 1, 2, 4 and 5 of the deferred notes, and entry 47's alternative.
+
+## 63. M2's design: Vitest only, local runs in WSL, a coverage provider with a start-up preload, records clear causes about which imports a file has (2026-12-12)
+
+- **Context.** M1 is done (entry 62), and M2 is dynamic recording (roadmap §1). HANDOFF §1 listed what M2's design had to take up: the three gaps of HANDOFF §10 item 19, the minimum Vitest and Jest versions, the foundation review's L7, and two recommendations of roadmap §6 that were not yet decided: Vitest recording before Jest's, and the replay container started in M2. The design is [docs/superpowers/specs/2026-12-12-m2-vitest-recording-design.md](docs/superpowers/specs/2026-12-12-m2-vitest-recording-design.md), approved on 2026-12-12.
+- **Decision.**
+  - **Jest moves after K1.** M2 records Vitest only, and T7 is measured on Vitest. 13 of the 15 replay candidates use Vitest (roadmap §6). prettier, the only Jest repository among the six clones, is recorded once Jest is. Jest's minimum version is chosen then.
+  - **Vitest 3.0 is the floor.** The clones run Vitest 3.0 to 5.1, and the custom coverage provider API is in 3.0's source (tag `v3.0.0`) as it is in 5.1's. A CI job checks the recorder against Vitest 3, 4 and 5 (design §5.4).
+  - **The open-source suites run locally in WSL, with no container.** excalidraw (Vitest 3.0), vuejs/core (4.1) and hono (5.0) are each checked out from its clone at the golden-graph pin and recorded with its reviewed golden config (design §8). The replay container stays in M4. The downloads are an official Node build and three installs, and each is asked for first.
+  - **The recorder is a Vitest custom coverage provider.** `trommel record` adds `--coverage.enabled --coverage.provider=custom --coverage.customProviderModule=<recorder>` to the command, so no project file changes. `coverage` is a root-only option, so one flag covers every project, and a replayed commit needs no edit.
+  - **A preload covers the main process's start-up.** The provider loads only after Vitest has read its config and built its plugins. So `trommel record` also adds the recorder's preload to `NODE_OPTIONS`, which hooks `fs`, `fs/promises`, `child_process` and `worker_threads` from each process's first line (design §5.2).
+    - A run whose main process started without the preload, because a script overwrote `NODE_OPTIONS`, gives every record a `preload-missing` flag.
+    - A child of the main process other than Vitest's pool workers and esbuild's service gives every record a `subprocess` flag.
+    - `env/NODE_OPTIONS` is measured with the preload taken out, so a record can match a run made without the recorder.
+  - **A record may clear the causes of a `u:` node that say which imports a file has, never those that say where an import resolves** (design §4.4).
+    - Clearable: a lexer diagnostic, an import with a non-literal specifier, and a file the lexer does not read that Vite turned into a module. A record clears them when its test's scope ran the file, Vite transformed the file in that run, and every resolution observed for it agrees with the static resolver. M2's spike checks, for each Vitest major, that every import of a transformed file passes through the recorder's hooks; a major where it does not clears nothing.
+    - Never cleared: every other cause, every stylesheet cause included, and any cause the engine adds later, until a DECISIONS entry says otherwise.
+    - A record lists what it cleared as (node, cause) pairs, and a node counts as cleared only when all its causes are.
+    - The static map's builder tags each cause with its kind beside the map. The tag is in neither SMAP nor the `u:` node's hash, so the engine stays `trommel-static-6` and no golden hash moves.
+  - **The rest of the record contract (design §4) is its own entry,** written at the start of M2's first plan, before any record is written. The three gaps of entry 59 are decided in M2's third plan, each with a fixture (design §7).
+- **Alternatives.**
+  - **A Vite plugin that the project adds** gives resolutions through Vite's public hooks, but it needs a config edit in every repository and in every commit M4 replays, and projects do not inherit root plugins by default.
+  - **A preload as the whole design** follows Node children for free, but it still needs Vitest's hooks to tie a read to a test file, and a project's scripts can overwrite `NODE_OPTIONS`. It is kept for start-up, and as M4's lever for following Node subprocesses.
+  - **No preload** leaves a start-up read that leaves no trace in the final configuration as a gap that can skip a test, which the safety bar does not allow.
+  - **Clearing non-literal imports only** frees almost no test of excalidraw or vuejs/core. Every test there reaches a `u:` node (entry 62), and non-literal imports are few of the causes: 8 of excalidraw's against 72 lexer diagnostics, and 10 of vuejs/core's against 33 lexer diagnostics and 4 files not lexed.
+  - **Starting the replay container in M2** puts Docker and the container's design ahead of the first record. Docker is not installed on the development machine, and three local suites are enough for M2's exit criteria.
+- **Evidence.**
+  - The provider API (`startCoverage`, `takeCoverage`, `stopCoverage`, `initialize`, `onAfterSuiteRun` with `testFiles` and `projectName`), read from Vitest's source at `v3.0.0`, and `coverage` among Vitest's `NonProjectOptions`.
+  - The clones' Vitest versions, from their lockfiles: excalidraw 3.0.6, vuejs/core 4.1.10, hono 5.0.1, es-toolkit 4.1.10.
+  - The causes in the golden summaries at `trommel-static-6`.
+  - Ubuntu's Node 22.22.1 in WSL was built without TypeScript support (`process.features.typescript` is false), so the runs use an official build of Node 22.18 or later.
+  - No code changed.
+- **Implication.** Roadmap §1's M2 row drops Jest's reporter, and roadmap §6's two recommendations are decided. Architecture §8.1's risk 4 and §8.3's question 4 are answered for Vitest. M2 is built in three plans, each its own pull request: the record contract and core, the recorder on Trommel, and the open-source runs with T7 (design §10).
+
+## 64. The record contract: what M2's records hold, how evidence becomes nodes, and how shards merge (2026-12-12)
+
+- **Context.** ADR-0005 fixes what a record is: the closure C_R(t) as (node, hash) pairs over the union graph, its digest, the environment, the engine and recorder versions, completeness flags and time, with three capture scopes. It leaves the details to M2. M2's design ([docs/superpowers/specs/2026-12-12-m2-vitest-recording-design.md](docs/superpowers/specs/2026-12-12-m2-vitest-recording-design.md) §4) settles them, and its §10 asks for them in one entry before any record is written. This is that entry. M2's first plan ([docs/superpowers/plans/2026-12-12-m2-record-core.md](docs/superpowers/plans/2026-12-12-m2-record-core.md)) builds it, and adds the rules for turning evidence into nodes that the design left to the builder.
+- **Decision.**
+  1. **The records file** (design §4.1). One canonical JSON file in format `trommel-records-1`, with three fields:
+     - `configs`: each project's reported configuration, keyed by its `runner-config` digest;
+     - `records`: each record with the fields of the design's table (`test`, `project`, `snapshot`, `config`, `engine`, `recorder`, `time`, `environment`, `closure`, `digest`, `discharged`, `flags`, `sources`, `envRead`);
+     - `unrecorded`: each test file that got no record, with its reason: `failed`, `skipped`, `browser` or `typecheck`.
+
+     The recorder is `trommel-vitest-1`. A file that is not canonical is rejected, and so are three broken references: a `configs` key that is not a SHA-256 digest, a record whose `runner-config` names no stored config, and a `discharged` node that is not in the record's closure.
+  2. **The environment** (design §4.2). Its components:
+     - `runtime`, the full Node version;
+     - `platform`;
+     - `image` (`ImageOS`);
+     - `runner` and `runner-config`;
+     - `env/<NAME>` for `env.track` plus `TZ`, `LANG`, `LC_ALL`, `NODE_ENV` and `NODE_OPTIONS`.
+
+     Every value is hashed with `envHash`, except `runner-config`, which is already the SHA-256 digest that keys the stored configs (item 4) and is stored as it is. A value that is neither 64 lower-case hex characters nor null is a recorder error, so a raw value never reaches a records file. `NODE_OPTIONS` is measured with the preload's `--import` removed, and is null when nothing else remains.
+  3. **Scopes** (design §4.3). They are the test file's, the worker's and the run's.
+     - The recorder tells core whether each project is isolated. In a project that is not, every test file gets the union of that project's windows, and of every other window sent by a worker that sent one of them. A passing test file that none of the project's windows names is a recorder error, and no records are written.
+     - Each window names its worker by an id unique in the run (a process id alone can be reused). A worker that sent a window in an isolated project and any other window, in any project, is a recorder error, and no records are written.
+     - Every record holds the run's scope. Run scope leaves out a main-process read of a module Vite transformed: a read of module M's own source is M itself (design §4.4), and M reaches a record through its scripts and the map's edges. A read stays run scope when any of these holds:
+       - the main process has written anything under the root outside bookkeeping, because a file a transform wrote could carry M into a test that reads it;
+       - no window of the run ran M, because a module that runs only in the main process, such as a globalSetup file and its imports, acts for every test;
+       - any process wrote or removed M's path, or an ancestor of it, before the read, matched without regard to case, because the source the read saw is then not S's, and the output rule must judge it.
+     - A transformed module's dependencies become edges from every node the module maps to, a package node included. A transformed module that maps to no node and has dependencies flags the records that ran it `unmapped-script`.
+  4. **The `runner-config` digest.** It is the SHA-256 of canonical JSON of `["trommel-runner-config-1", root, project]`, over the root's and the project's resolved options, normalised:
+     - a path under the repository becomes `{ "path": <repository-relative> }`;
+     - a RegExp becomes `{ "regexp", "flags" }`;
+     - a function becomes `{ "function": true }`;
+     - a Map, Set, Date or other class instance keeps its class name and its contents;
+     - a cycle becomes `{ "cycle": true }`.
+
+     The top-level keys left out are `include`, `exclude`, `project`, `shard`, `changed`, `related`, `maxWorkers`, `minWorkers`, `fileParallelism`, `reporters`, `outputFile`, `silent`, `ui`, `api`, `watch`, `coverage`, `cache` and `cacheDir`, and also `sequence.seed` unless `sequence.shuffle` is on. Every other option is in.
+  5. **Evidence.** What the recorder guarantees, so that core never has to guess (the comments of `record/evidence.ts` repeat it):
+     - **Time.** Every file event carries `t`, which is `performance.timeOrigin + performance.now()` in the process that saw it, so events compare across the run's processes. For `read`, `stat` and `list`, `t` is taken before the call starts; for `write` and `remove`, after it returns.
+     - **Paths.** The run's `root` is the repository's top directory as `fs.realpathSync.native` gives it. A file event's `real` is the realpath of its path; for a miss, it is the realpath of the deepest ancestor that exists, joined with the rest. Each script is an absolute path or `file:` URL, realpathed the same way, so Vite's `/@fs/` ids and root-relative module URLs are resolved by the recorder. The same holds for a resolution's importer, for its target when that is a file, and for a transformed module and its dependencies.
+     - **Writes.** A `write` or `remove` is logged only when the call succeeded and created, replaced or removed the entry. A call that keeps any of the old contents (an append, an `open` with `a`, `a+` or `r+`, a positional write, a truncate to a non-zero length) also logs a `read` of the path, timed before it. A rename, copy or link from A to P also logs a `read` of A. `mkdir` of a directory that exists, `chmod` and `utimes` are no writes.
+     - **Bookkeeping** prefixes name only Vitest's results cache, Vite's `cacheDir` and the recorder's own output. Core ignores a prefix under which S holds any entry.
+     - **The working tree.** `worktreeOid` gives, for a symlink, the blob id of its target text, as `git add` stores it. `ignored` answers for directories as well as files.
+  6. **Mapping** (design §4.5):
+     - **Hashes come from S.** A hash is always `fileHash` or `listingHash` over S's tree, or the lockfile's own hash. The working tree never gives one.
+     - **Packages.** A path under `node_modules` maps by its last `node_modules/` segment and the name after it.
+       - npm: the install location, `p:npm:<location>`.
+       - pnpm and yarn: the name node, `p:pnpm:<name>@*` or `p:yarn:<name>@*`, whose hash covers every copy of the name. This is coarse and sound; finding the exact entry is precision for M4.
+       - A path below a nested project, a directory with its own lockfile that is no workspace member (entry 47), maps to no package node: that project's install is not the root lockfile's, so a root node could miss a change to it.
+       - A package node owns a path only when the lockfile gives it a hash: a name the lockfile lacks, or one it declares and does not install (⊥), owns none.
+       - A path no node owns is `unmapped-script` when it ran, and `untracked-read` when it was read. A miss there maps to `f:<path>` (⊥) and the lockfile node, or, below a nested project, to that project's lockfiles.
+       - A script that ran through a workspace link (an npm entry whose hash is `link:…`, or a name in the lockfile's links) maps through the link to `f:<dir>/<rest>` when exactly one directory of the repository is linked, and is `unmapped-script` otherwise. The link's own node does not cover the files behind it. For pnpm and yarn, whose links are keyed by name, the script maps to the name node as well, because a registry copy of the same name may be what ran.
+     - **Misses.** A miss also maps to `f:<a>` for each ancestor `a` of its path below the root. Such a node hashes ⊥ for a tree or an absent path, so it changes only when the ancestor becomes a file or a symlink, which would change what the miss finds.
+     - **Locations.** Only an absolute path or a `file:` URL that lies outside the root is outside. A file event's path is never cut at a `?`; only a script id has a query. Any other id that is no path of the repository (a bare name, a relative path, an `http:` or `wasm:` URL, an eval) is `unmapped-script` when it ran. For a Windows root, `\\?\`, `\\.\` and `\\?\UNC\` prefixes are removed and the root itself is compared without regard to case; the part below the root keeps its case, so a path S lacks in that case is flagged.
+     - **Outputs.** A read of path P is an output, and maps to nothing, when the record's scopes hold a write or a removal of P with an earlier `t`, and no write or removal of P outside those scopes comes between. A read whose latest earlier write or removal of P lies outside the record's scopes is flagged, `modified-read` if S has P and `untracked-read` if not. A write, removal or rename onto an ancestor directory of P counts as one of P. Another test's writes and removals are matched without regard to case, which can only add flags; the record's own are matched exactly, because folding them could make a read an output.
+     - **Where the run disagrees with S**, the record is flagged:
+       - a file read or run that S lacks: `untracked-read`;
+       - a tracked file whose working-tree blob differs from S's: `modified-read`, compared at the path's realpath, for a read and for a `stat` that found it;
+       - a path whose realpath differs from itself, where S does not hold it as the same symlink: `modified-read` if S holds a file or a tree there, `untracked-read` if S lacks it, whether the call found something or missed; where S holds a symlink there, its working-tree target is compared with S's;
+       - a `stat` that found what S lacks: `untracked-read`; a miss where S has the path: `modified-read`;
+       - a listing with a name that S lacks and git does not ignore: `untracked-read`, with detail `d:<dir>`; a listing missing a name of S: `modified-read`.
+
+       Names that git ignores, such as `node_modules` and build output, are left out of the listing comparison, because the runner lists the repository root itself. Reading such a file is still flagged.
+     - **Outside the repository**, and the runner's bookkeeping, map to nothing. The run report lists them.
+  7. **Resolution pairs and clearing** (design §4.4, entry 63).
+     - A pair agrees only when the static resolution of it is certain: resolving the same literal import from the importer raises no uncertainty cause. A config that cannot be read, a nested lockfile, a package the lockfile lacks, a missing lockfile and an alias that names nothing each make it uncertain.
+     - A certain pair agrees when its observed target is among the static resolution's target files or package names, or when both are builtins. A specifier the static resolver cannot resolve raises a cause, so such a pair differs; only a pair the static resolver resolves to nothing without a cause (today a `data:` URL) agrees when nothing was observed either. Every other pair differs, an uncertain one included, whatever its target.
+     - An agreeing pair's probes become dynamic edges from the importer. One pair that differs flags every test whose scope ran the importer. A pair that differs whose importer no window ran, a module of the main process, flags every record. An importer given through a workspace link is judged as the one repository file it maps to.
+     - A pair whose importer is no absolute path, `file:` URL or virtual id (one starting with `\0` or `/@id/`), or whose importer starts with `/@fs/`, blocks every clearing of the run and flags every record `resolution-mismatch`. Such a form can name a repository file by another path, which item 5 rules out.
+     - Any other importer that maps to no repository file is skipped. Outside the root, in a package, in the runner's bookkeeping or virtual, it is no repository file. A record that ran one that no node owns is flagged `unmapped-script`, and a repository file that only such an importer loaded is an unexplained load.
+     - A cause raised for an `import.meta.glob` is about resolution, whatever its patterns, because which files a glob matches is where it resolves. Only an import of another kind whose specifier is not a literal gives a `non-literal` cause.
+     - Causes are cleared under entry 63's three conditions, and only when the run's evidence says clearing is on. The recorder turns it off for a Vitest major whose spike did not confirm that every import of a transformed file passes through its hooks.
+  8. **The closure** (design §4.5). It is the forward reach from `f:<test>` over the union graph, and its digest is the SHA-256 of canonical JSON of `["trommel-closure-1", closure]`, as ADR-0005 says. `sources` counts a closure node as:
+     - `static` when static edges alone reach it;
+     - `declared` when static and declared edges do;
+     - `dynamic` otherwise.
+
+     A node the record hashes itself must agree with the map's hash for it, or the run is a recorder error and no records are written. A `p:` node is hashed only from a parsed lockfile; without one, a package the run used is flagged `untracked-read` instead.
+  9. **Flags and their details:**
+
+     | Flag | Detail |
+     |---|---|
+     | `subprocess` | the command's name |
+     | `unmapped-script` | the normalised id or path |
+     | `untracked-read`, `modified-read` | the repository path, or `d:<dir>`; for `untracked-read`, also a package's name (one the config names, with no parsed lockfile) or the location as given (a form the contract rules out) |
+     | `resolution-mismatch` | `<importer> <specifier>` |
+     | `unexplained-load` | the repository path |
+     | `preload-missing` | the empty string |
+
+     Flags are sorted and unique.
+  10. **The merge** (design §6.2).
+      - Records are keyed by (project, test).
+      - Records with equal engine, recorder, config, digest, environment and flags are one: the one with the earliest `time` is kept, and a tie goes to the smaller canonical JSON.
+      - Records are sorted by test, project, environment digest, digest and time, then by canonical JSON, so records equal in those five fields still have one order.
+      - `configs` are united, and one key with two different contents is an error.
+      - `unrecorded` entries are united without duplicates.
+
+      The merge is commutative, associative and idempotent.
+- **Evidence.** The design's §4, and its builder check. The code that the rules of item 6 rest on:
+  - `fileHash` and `listingHash` in `packages/core/src/graph/static.ts`;
+  - the name nodes of entry 45, whose hash covers every copy of a name;
+  - `TreeIndex.listing`, which gives S's names for a directory.
+
+  No code changed.
+- **Implication.** M2's first plan builds this contract in `packages/core/src/record/`, from synthetic evidence. Plan 2's recorder writes the evidence it reads, in the shape of `record/evidence.ts`. M3's union assembly and validity checks read the records file this entry defines.

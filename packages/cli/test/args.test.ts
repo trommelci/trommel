@@ -43,6 +43,27 @@ describe('parseCommand', () => {
     expect(() => parseCommand(argv)).toThrow(message);
   });
 
+  it('reads record merge with its files and --out', () => {
+    expect(parseCommand(['record', 'merge', 'a.json', 'b.json', '--out', 'm.json'])).toEqual({
+      name: 'record-merge',
+      files: ['a.json', 'b.json'],
+      out: 'm.json',
+    });
+    expect(parseCommand(['record', 'merge', '--out', 'm.json', 'a.json'])).toEqual({ name: 'record-merge', files: ['a.json'], out: 'm.json' });
+  });
+
+  it.each([
+    [['record', 'merge', '--out', 'm.json'], /record merge takes at least one file/],
+    [['record', 'merge', 'a.json'], /record merge needs --out/],
+    [['record', 'merge', 'a.json', '--out'], /out/],
+    [['record', '--', 'vitest', 'run'], /trommel record -- <command> arrives with the recorder \(M2 plan 2\); only trommel record merge is built/],
+    [['record'], /only trommel record merge is built/],
+    [['record', 'other'], /only trommel record merge is built/],
+  ])('rejects %j', (argv, message) => {
+    expect(() => parseCommand(argv)).toThrow(UsageError);
+    expect(() => parseCommand(argv)).toThrow(message);
+  });
+
   it('reads help and version', () => {
     expect(parseCommand([])).toEqual({ name: 'help' });
     expect(parseCommand(['--help'])).toEqual({ name: 'help' });
