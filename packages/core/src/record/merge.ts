@@ -7,6 +7,9 @@ function recordGroupKey(record: TestRecord): string {
   return canonicalJson([
     record.project,
     record.test,
+    record.engine,
+    record.recorder,
+    record.config,
     record.digest,
     environmentDigest(record.environment),
     record.flags,
