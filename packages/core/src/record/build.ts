@@ -322,10 +322,44 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
       transformed.has(mapped.nodes[0]!.slice(2))
     );
   };
+  // A read also stays run scope when any process wrote or removed its path, or an ancestor of it, before the
+  // read (the source it saw is then not S's), matched without regard to case (DECISIONS 64 item 3).
+  const foldPath = (location: string): string => location.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const writeTimes = new Map<string, number[]>();
+  for (const event of [...run.files, ...run.windows.flatMap((window) => window.files)]) {
+    if (event.op === 'write' || event.op === 'remove') {
+      for (const location of [event.path, event.real]) {
+        if (location !== null) {
+          const key = foldPath(location);
+          const list = writeTimes.get(key) ?? [];
+          list.push(event.t);
+          writeTimes.set(key, list);
+        }
+      }
+    }
+  }
+  const writtenBefore = (location: string, t: number): boolean => {
+    let key = foldPath(location);
+    while (key.length > 0) {
+      if ((writeTimes.get(key) ?? []).some((time) => time < t)) {
+        return true;
+      }
+      key = key.slice(0, Math.max(0, key.lastIndexOf('/')));
+    }
+    return false;
+  };
   const mainFiles = mainWroteUnderRoot
     ? run.files
     : run.files.filter(
-        (event) => !(event.op === 'read' && event.found === 'file' && isTransformedSource(event.path) && isTransformedSource(event.real)),
+        (event) =>
+          !(
+            event.op === 'read' &&
+            event.found === 'file' &&
+            isTransformedSource(event.path) &&
+            isTransformedSource(event.real) &&
+            !writtenBefore(event.path, event.t) &&
+            !(event.real !== null && writtenBefore(event.real, event.t))
+          ),
       );
 
   // 5. One record for each held test.

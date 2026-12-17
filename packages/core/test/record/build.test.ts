@@ -274,6 +274,25 @@ describe('buildRecords', () => {
     expect(b).toContain('f:src/x.ts');
   });
 
+  it('a main-process read of a module that another test rewrote first stays run scope', () => {
+    const base = runEvidence();
+    // test/a.test.ts rewrites src/b.ts at t=5 and restores it at t=9; the main process transforms it at t=6.
+    const write = { op: 'write' as const, path: '/repo/src/B.ts', real: '/repo/src/B.ts', found: 'file' as const, t: 5 };
+    const restore = { ...write, t: 9 };
+    const windows = base.windows.map((window) =>
+      window.testFiles[0] === '/repo/test/a.test.ts' ? { ...window, files: [...window.files, write, restore] } : window,
+    );
+    const reads = base.transformed.map((module, i) => read(module.file, module.file.endsWith('/src/b.ts') ? 6 : i + 1));
+    const { file } = buildRecords({ ...base, windows, files: reads }, makeBuildContext());
+    const b = recordOf(file.records, 'test/b.test.ts');
+    expect(b.flags).toEqual([['modified-read', 'src/b.ts']]);
+    expect(b.closure.map(([key]) => key)).toContain('f:src/b.ts');
+    // A read before the write is still dropped.
+    const early = base.transformed.map((module, i) => read(module.file, i + 1));
+    const same = buildRecords({ ...base, windows, files: early }, makeBuildContext()).file;
+    expect(recordOf(same.records, 'test/b.test.ts').flags).toEqual([]);
+  });
+
   it('flags a transformed file whose dependency maps to no node, on tests that reach it', () => {
     const base = runEvidence({
       transformed: [{ file: '/repo/src/dyn.ts', deps: ['/repo/node_modules/ghost/index.js'] }],
