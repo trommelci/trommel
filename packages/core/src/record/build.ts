@@ -348,6 +348,17 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     }
     return false;
   };
+  // A module no window of the run ran runs only in the main process (globalSetup and its imports): its read
+  // acts for every test and stays run scope (DECISIONS 64 item 3).
+  const everyScript = run.windows.flatMap((window) => window.scripts);
+  const windowRan = observe([], everyScript, mapCtx).ran;
+  const ranInWindow = (location: string | null): boolean => {
+    if (location === null) {
+      return false;
+    }
+    const mapped = mapLocation(location, 'read', mapCtx);
+    return mapped.kind === 'nodes' && mapped.nodes.length === 1 && windowRan.has(mapped.nodes[0]!.slice(2));
+  };
   const mainFiles = mainWroteUnderRoot
     ? run.files
     : run.files.filter(
@@ -357,6 +368,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
             event.found === 'file' &&
             isTransformedSource(event.path) &&
             isTransformedSource(event.real) &&
+            ranInWindow(event.real) &&
             !writtenBefore(event.path, event.t) &&
             !(event.real !== null && writtenBefore(event.real, event.t))
           ),
@@ -483,7 +495,8 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     // flags them all (coarse: it cannot be tied to a scope).
     flags.push(...unattributedFlags);
     for (const [importer, differing] of judged.differ) {
-      if (observed.ran.has(importer)) {
+      // An importer no window ran is a module of the main process (a globalSetup file): it acts for every test.
+      if (observed.ran.has(importer) || !windowRan.has(importer)) {
         for (const pair of differing) {
           flags.push(['resolution-mismatch', `${importer} ${pair.specifier}`]);
         }
