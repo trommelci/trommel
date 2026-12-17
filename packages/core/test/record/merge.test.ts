@@ -5,7 +5,7 @@ import { envHash } from '../../src/environment.ts';
 import { ENGINE } from '../../src/graph/static.ts';
 import { encodeRecords, parseRecords, RecordsError } from '../../src/record/file.ts';
 import { mergeRecords } from '../../src/record/merge.ts';
-import { RECORDS_FORMAT, type Flag, type RecordsFile, type ReportedConfig, type TestRecord, type Unrecorded } from '../../src/record/types.ts';
+import { RECORDER, RECORDS_FORMAT, type Flag, type RecordsFile, type ReportedConfig, type TestRecord, type Unrecorded } from '../../src/record/types.ts';
 import { sampleRecord } from './sample.ts';
 
 const CONFIG_A: ReportedConfig = {
@@ -230,6 +230,17 @@ describe('mergeRecords', () => {
 
     const merged = mergeRecords([makeFile([base]), makeFile([withFlag]), makeFile([diffEnv])]);
     expect(merged.records).toHaveLength(3);
+  });
+
+  it('keeps records of different engines apart', () => {
+    const current = sampleRecord({ time: '2026-12-12T02:00:00Z' });
+    const older = sampleRecord({ engine: 'trommel-engine-0', time: '2026-12-12T01:00:00Z' });
+    const otherRecorder = sampleRecord({ recorder: 'trommel-vitest-0' });
+    const otherConfig = sampleRecord({ config: 'f'.repeat(64) });
+
+    const merged = mergeRecords([makeFile([current]), makeFile([older]), makeFile([otherRecorder]), makeFile([otherConfig])]);
+    expect(merged.records).toHaveLength(4);
+    expect(merged.records.filter((record) => record.engine === ENGINE && record.recorder === RECORDER && record.config === current.config)).toHaveLength(1);
   });
 
   it('unites unrecorded entries without duplicates and accepts equal configs', () => {
