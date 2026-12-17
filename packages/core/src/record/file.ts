@@ -428,6 +428,9 @@ export function parseRecords(text: string): RecordsFile {
   const configs: Record<string, ReportedConfig> = {};
   for (const [key, cfg] of Object.entries(rawConfigs)) {
     assertSafeKey(key, 'configs');
+    if (!/^[0-9a-f]{64}$/.test(key)) {
+      fail(`configs key ${JSON.stringify(key)} is not a SHA-256 digest`);
+    }
     configs[key] = parseConfig(cfg, `configs[${JSON.stringify(key)}]`);
   }
   const rawRecords = asArray(doc['records'], 'records');
@@ -436,6 +439,16 @@ export function parseRecords(text: string): RecordsFile {
     const rec = parseRecord(rawRecords[i], i);
     if (i > 0) {
       assertSortedUnique(records[i - 1]!, rec, compareRecordsCanonical, 'records', i);
+    }
+    const stored = rec.environment['runner-config'];
+    if (typeof stored === 'string' && !Object.hasOwn(configs, stored)) {
+      fail(`records[${i}].environment.runner-config names no stored config`);
+    }
+    const inClosure = new Set(rec.closure.map(([node]) => node));
+    for (const [node] of rec.discharged) {
+      if (!inClosure.has(node)) {
+        fail(`records[${i}].discharged names a node outside the closure: ${JSON.stringify(node)}`);
+      }
     }
     records.push(rec);
   }
