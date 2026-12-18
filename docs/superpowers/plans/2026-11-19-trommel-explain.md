@@ -20,7 +20,7 @@
 - `packages/core/src/{graph,select}/**` may not use `process`, `node:os` or `environment.ts` (lint enforces it).
 - Paths are POSIX, repository-relative and case-sensitive.
 - Property tests are seeded through `vitest.setup.ts` (`TROMMEL_FC_SEED`, default `20261116`).
-- Commits: small, conventional, `git commit -s`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Commits: small, conventional, `git commit -s`.
 - Exit codes: 0 for any explanation (a run-all fallback included), 1 when the argument is not a test Trommel plans at the head or lies outside the repository, 2 on a usage error.
 
 ## Review Focus
@@ -66,7 +66,7 @@ Expected: PASS.
 
 ```bash
 git add packages/core/src/graph/graph.ts packages/core/src/index.ts packages/core/test/graph/graph.test.ts
-git commit -s -m "feat(core): forwardTree, a forward search with parent pointers" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -s -m "feat(core): forwardTree, a forward search with parent pointers"
 ```
 
 ### Task 2: `explainTest` in `core/select`
@@ -140,7 +140,7 @@ Expected: PASS, `plan.test.ts` included.
 
 ```bash
 git add packages/core/src/select/explain.ts packages/core/src/index.ts packages/core/test/select
-git commit -s -m "feat(core): explainTest, one test's static plan decision with its paths" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -s -m "feat(core): explainTest, one test's static plan decision with its paths"
 ```
 
 ### Task 3: The `trommel explain` command
@@ -213,7 +213,7 @@ Expected: PASS.
 
 ```bash
 git add packages/cli
-git commit -s -m "feat(cli): trommel explain, one test's static plan decision and --to" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -s -m "feat(cli): trommel explain, one test's static plan decision and --to"
 ```
 
 ### Task 4: Docs, and the whole-repository check
@@ -243,5 +243,5 @@ Expected: no output. So the engine id, the golden hashes and every selection are
 
 ```bash
 git add DECISIONS.md HANDOFF.md docs
-git commit -s -m "docs: record trommel explain (DECISIONS 38) and the corpus backlog cleared" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -s -m "docs: record trommel explain (DECISIONS 38) and the corpus backlog cleared"
 ```

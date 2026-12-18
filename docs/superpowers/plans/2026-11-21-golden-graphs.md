@@ -34,7 +34,7 @@ The final review itself (DECISIONS 62) is the final pass of the six reviews and 
 - Corpus repositories are read through git only. Their dependencies are never installed, their code never runs, and the six clones at `~/Projects/trommel-clones` are never written to.
 - Node 22.18 is the floor and `@types/node` is 22. `erasableSyntaxOnly`: no enums, namespaces or constructor parameter properties. Relative imports carry `.ts` extensions, and types use `import type`.
 - Tests come first. Property tests are seeded (`TROMMEL_FC_SEED`, default `20261116`). After a test file passes, mutate the code by hand once to prove the tests can fail, and say which mutation in the commit message.
-- Commits are small and conventional, `git commit -s`, and end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Write commit messages and scripts with the Write tool, not shell heredocs.
+- Commits are small and conventional, `git commit -s`. Write commit messages and scripts with the Write tool, not shell heredocs.
 - Ask Ojas before the session's first push and before any merge. CI's fetch of the six trees is approved (§3). No other download.
 - A change that moves a golden hash says whether the engine id changes (HANDOFF §1.1 item 2).
 - In a worktree, junction `packages/*` and `tools/golden` into `node_modules/@trommel/`, and delete `node_modules/.vitest-cache`, or tests load another checkout's code (HANDOFF §12).

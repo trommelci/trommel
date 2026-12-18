@@ -1834,3 +1834,15 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
 
   No code changed.
 - **Implication.** M2's first plan builds this contract in `packages/core/src/record/`, from synthetic evidence. Plan 2's recorder writes the evidence it reads, in the shape of `record/evidence.ts`. M3's union assembly and validity checks read the records file this entry defines.
+
+## 65. `main` was rewritten once, to drop co-author trailers (2026-12-18)
+
+- **Context.** 350 of the 471 commits on `main` ended with a `Co-Authored-By:` trailer, which GitHub reads as a second author of the commit. Entry 7 and the hand-off say that `main` is never rewritten.
+- **Decision.**
+  - `main` was rewritten once with `git filter-repo`, which removed only those trailer lines. Every tree, author, committer and date is unchanged. The old tip `235ecaf` and the new tip `877a5c3` have the same tree.
+  - filter-repo translated the commit hashes quoted in commit messages. This change translates the 144 quoted in files.
+  - The signatures GitHub put on the 51 merge commits it made are gone, because a signature covers the message and the parents.
+  - Commits carry no co-author trailer from now on.
+  - The rule stands: `main` is not rewritten again.
+  - A branch cut before the rewrite is rebased with `git rebase --onto origin/main 235ecaf <branch>`. Merged as it is, it would bring the old history back.
+- **Evidence.** A check of all 471 old and new pairs: the same tree, author, committer and encoding; parents that map; and each message equal to the old one without the trailer lines, with quoted hashes translated. GitHub's GraphQL `authors` lists one account on every commit of `main`.

@@ -198,7 +198,7 @@ They come from the kickoff brief and [CONTRIBUTING.md](CONTRIBUTING.md).
   - downloading anything, including `git clone` of corpus repos and `npm install` of a new package;
   - merging to `main`.
 
-  Never force-push, and never rewrite `main`.
+  Never force-push, and never rewrite `main`. It was rewritten once, on 2026-12-18 ([DECISIONS 65](DECISIONS.md)). A branch cut before then is rebased with `git rebase --onto origin/main 235ecaf <branch>` before it is merged.
 - **Branches.**
   - One short-lived branch and PR per roadmap day, named like `m1/d09-cli`.
   - If a merge is pending, the next day's branch builds on the unmerged one.
@@ -206,7 +206,7 @@ They come from the kickoff brief and [CONTRIBUTING.md](CONTRIBUTING.md).
   - Retarget the next PR to `main` before merging it.
 - **Commits.**
   - Small, conventional (`feat`, `fix`, `test`, `docs`, `chore`, `ci`), signed off with `git commit -s`; CI checks every PR commit.
-  - Agent-written commits also end with the `Co-Authored-By:` trailer the session asks for.
+  - Commits carry no `Co-Authored-By:` trailer, and pull request descriptions no generated-by line.
 - **Decisions already made aren't reopened.** If you think one is wrong, write the evidence and propose a new ADR. ADRs may be corrected in place until 2026-11-16; after that, a changed decision is a new ADR. Non-obvious implementation calls go in `DECISIONS.md` as context, decision and evidence.
 - **Engineering rules.**
   - Write tests first for core algorithms. Property tests are seeded: `TROMMEL_FC_SEED` overrides the default `20261116`.

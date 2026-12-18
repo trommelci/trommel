@@ -21,7 +21,7 @@
 - Constants, verbatim: format `trommel-records-1`, recorder `trommel-vitest-1`, digest frame `trommel-closure-1`, runner-config frame `trommel-runner-config-1`, engine from `ENGINE`, default tracked variables `TZ`, `LANG`, `LC_ALL`, `NODE_ENV`, `NODE_OPTIONS`.
 - Strings sort by UTF-16 code units, as `canonicalJson` sorts keys.
 - Tests come first. After a test file passes, mutate the code by hand once to prove the tests can fail, and name the mutation in the commit message.
-- Commits are small and conventional, `git commit -s`, and end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Write each message with the Write tool to a scratch file and commit with `-F`, never a shell heredoc.
+- Commits are small and conventional, `git commit -s`. Write each message with the Write tool to a scratch file and commit with `-F`, never a shell heredoc.
 - Documents state decisions as made, never who made them.
 - Ask Ojas before the first push and before any merge.
 - In a worktree, `node_modules/@trommel/{core,cli,vitest,jest}` must be junctions to this worktree's `packages/*`. Check with `Get-ChildItem node_modules/@trommel | Select-Object Name, Target`, and delete `node_modules/.vitest-cache` if it exists.

@@ -18,7 +18,7 @@
 - Node 22.18 is the floor and `@types/node` is 22. `erasableSyntaxOnly`: no enums, namespaces or constructor parameter properties. Relative imports carry `.ts` extensions, and types use `import type`.
 - Every git the helpers run drops the caller's `GIT_` variables with `withoutGitVariables` from `tools/golden/src/tree.ts`, then adds only its own.
 - Tests come first. After a test file passes, mutate the code by hand once to prove the tests can fail, and say which mutation in the commit message.
-- Commits are small and conventional, `git commit -s`, and end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Write commit messages with the Write tool to a scratch file and commit with `-F`, never a shell heredoc.
+- Commits are small and conventional, `git commit -s`. Write commit messages with the Write tool to a scratch file and commit with `-F`, never a shell heredoc.
 - Ask Ojas before the first push and before any merge.
 - `bench/TARGETS.md`'s targets are never edited. Its amendment is committed before any number is recorded.
 - In a worktree, `node_modules/@trommel/{core,cli,vitest,jest}` must be junctions to this worktree's `packages/*`; check with `Get-ChildItem node_modules/@trommel | Select-Object Name, Target`. Delete `node_modules/.vitest-cache` if it exists.
