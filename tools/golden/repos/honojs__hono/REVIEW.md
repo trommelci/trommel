@@ -313,7 +313,7 @@ Ordered by the tests a cost makes run on every plan, then by the tests one edit 
 - **Where:** before the fix, a plan from the golden commit to an edit of `src/jsx/jsx-dev-runtime.ts` selected 25 of 147 tests and skipped 19 of the 20 pragma tests in the map. Now it skips none: 21 tests reach the file (Runner aliases).
 - **Why unsafe:** a runtime import that the lexer missed without marking the file uncertain (spec §2). No oracle sees it.
 - **The planned fix:** HANDOFF §8 item 7, the JSX automatic runtime (DECISIONS 44).
-- **Status:** `fixed in a236bb6` (DECISIONS 44).
+- **Status:** `fixed in c4f7f65` (DECISIONS 44).
 
 ### 2. `hono` is both a workspace and an installed package (M6, probe 6)
 
@@ -321,7 +321,7 @@ Ordered by the tests a cost makes run on every plan, then by the tests one edit 
 - **Where:** no import on this pin went through the installed copy. The 43 bare imports in `adapters/*` are declared `workspace:*` and locked `link:../..`, and the 3 in `build/fixtures/declaration-emit/index.ts` are self-references from the root's own scope. So no hono test could skip. The oracle links every member repository-wide, so it could not show such a case anyway.
 - **Why unsafe in general:** a workspace name won even where a nearer installed copy shadows it for the importer: a wrong target (spec §2).
 - **The planned fix:** HANDOFF §8 item 3, spec §8.1's "A workspace package shadowed by a nearer installed copy" (DECISIONS 46).
-- **Status:** `fixed in 30ccdbe` (DECISIONS 46). Each bare import of `hono` keeps its edges to the root's files and also has the edge of `locate`'s answer: the importer's link lookup in `adapters/*` (sample 17), else the name node `p:pnpm:hono@*` (sample 47).
+- **Status:** `fixed in 86335fa` (DECISIONS 46). Each bare import of `hono` keeps its edges to the root's files and also has the edge of `locate`'s answer: the importer's link lookup in `adapters/*` (sample 17), else the name node `p:pnpm:hono@*` (sample 47).
 
 ### 3. `createRequire` not bound to `require` (M6, probe 7)
 
@@ -329,7 +329,7 @@ Ordered by the tests a cost makes run on every plan, then by the tests one edit 
 - **Where:** before DECISIONS 41 this gave no record, so a TypeScript bump did not select either test (spec §5).
 - **Why unsafe:** a runtime import that the lexer missed without marking the file uncertain (spec §2).
 - **The planned fix:** spec §8.1's `createRequire` under another name.
-- **Status:** `fixed in fa858af and 90488ea` (DECISIONS 41). Each site is a `require-resolve` record of `typescript/bin/tsc`, each test has an edge to `p:npm:node_modules/typescript`, and the check compares both sites with no disagreement.
+- **Status:** `fixed in a4a1347 and 2069f04` (DECISIONS 41). Each site is a `require-resolve` record of `typescript/bin/tsc`, each test has an edge to `p:npm:node_modules/typescript`, and the check compares both sites with no disagreement.
 
 ### 4. Tests that hand a repository path to a tool at run time
 

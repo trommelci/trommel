@@ -124,7 +124,7 @@
   <!-- Panel B: Unmapped input L1 -->
   <rect class="panel" x="20" y="194" width="780" height="142" rx="10" />
   <text class="sec-hdr" x="36" y="214">2. UNMAPPED INPUT ESCALATION (L1)</text>
-  <text class="sec-sub" x="266" y="214">Changed non-ignored file outside graph edges escalates its owning package (commit 510e8eb)</text>
+  <text class="sec-sub" x="266" y="214">Changed non-ignored file outside graph edges escalates its owning package (commit 26791e1)</text>
 
   <path class="edge-bg" d="M 264 268 L 312 268" />
   <path class="edge-bg" d="M 512 256 C 534 256, 534 248, 552 248" />

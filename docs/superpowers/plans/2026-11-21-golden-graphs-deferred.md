@@ -7,10 +7,10 @@ The 25 review notes of the golden-graphs plan (`2026-11-21-golden-graphs.md`) th
 - **How to read an item.** Each item gives the ledger line in brackets, the note, and the code it is about. A location is a line on `main` once this file merged, found again with `grep`; where a note names no line, the file or the function. The final review checks each note again before it fixes one.
 - **The bar.** Each review that wrote one of these judged it minor: none can skip a test. Most are about precision, the strength of a test, or tidiness.
 - **Ticked** means fixed or decided, with the commit, pull request or decision. An unticked item is deferred to the milestone it names.
-- **The triage** (the plan's final review, 2026-12-12). Each note was checked again on `main` at `67eb828`. None can skip a test:
+- **The triage** (the plan's final review, 2026-12-12). Each note was checked again on `main` at `fd4aa22`. None can skip a test:
   - Items 1, 2, 4 and 5 make a file uncertain where it could be precise, which only runs more tests. They wait for M4 with the other precision costs, as the coarse `createRequire` rule (DECISIONS 41) does in each review's "Precision costs for M4".
   - The rest are about the golden tooling's own tests, its tidiness, or sites and landings the oracle has in excess. On the six repositories none changes an outcome: `check` exits 0 with every `accepted.json` empty.
-  - Fixed: items 3, 8, 10's header comment and 11's spacing in `3a3e7ec`, and item 17 in `638a2a9`. Decided: every other item, each with its reason. Deferred to M4: items 1, 2, 4 and 5.
+  - Fixed: items 3, 8, 10's header comment and 11's spacing in `09b3ee8`, and item 17 in `29bf929`. Decided: every other item, each with its reason. Deferred to M4: items 1, 2, 4 and 5.
 
 ## Task 1: the lexer's `createRequire` escape (DECISIONS 41)
 
@@ -21,7 +21,7 @@ All four are in `packages/core/src/lex/ts.ts`, and each costs precision only: a 
 - [ ] 2. (126) The chained-call test is repeated as a negated condition, and `boundNameOf` runs twice for one name (`ts.ts:978`, called at `:983` and `:1025`).
   - **Deferred to M4,** with items 1, 4 and 5, which rework the same code. Tidiness only. The test is now `chained` in the alias pass and the `directOpen`/`resOpen` branches of the record pass, and `boundNameOf` runs in both passes and again through `isExportedBinding`.
 - [x] 3. (127) `!afterDot(i)` on alias calls (`ts.ts:1015`) and the chained-binding exclusion have no test.
-  - **Fixed in `3a3e7ec`.** Two tests in `packages/core/test/lex/lexer.test.ts`: `obj.load('./x')` beside an alias `load` gives no record, and `const pkg = createRequire(import.meta.url)('./package.json')` binds no alias. Before them, all 109 lexer tests passed with either condition dropped; now each mutant fails one test.
+  - **Fixed in `09b3ee8`.** Two tests in `packages/core/test/lex/lexer.test.ts`: `obj.load('./x')` beside an alias `load` gives no record, and `const pkg = createRequire(import.meta.url)('./package.json')` binds no alias. Before them, all 109 lexer tests passed with either condition dropped; now each mutant fails one test.
 - [ ] 4. (132) `const { createRequire } = require('node:module')`, a destructure of `await import('node:module')`, and `export { createRequire } from …` each add a null record, so those files are uncertain where they were precise.
   - **Deferred to M4.** Still so on `main`, for all three forms.
 - [ ] 5. (249) Any non-call use of the identifier `createRequire`, such as an object key, a property like `patterns.createRequire` or a variable, reads as an escape. It overlaps item 1.
@@ -39,8 +39,8 @@ All four are in `packages/core/src/lex/ts.ts`, and each costs precision only: a 
 ## Task 3: the trees (`tools/golden/src/tree.ts`)
 
 - 7. (144), in parts:
-  - [x] The caller's `GIT_` variables and the user's git config, such as `i18n.commitEncoding`, reach the git calls. Fixed on 2026-12-07 in `c306124`: `git()` and the program drop every `GIT_` variable, and `commit-tree` pins the encoding. The config files still apply on purpose, because a fetch may need their proxy or TLS settings (`tools/golden/README.md`).
-  - [x] `rmSync` without retries for Windows' EBUSY. Fixed in #38 (`8a2f857`): `removeDir` in `src/remove.ts`.
+  - [x] The caller's `GIT_` variables and the user's git config, such as `i18n.commitEncoding`, reach the git calls. Fixed on 2026-12-07 in `e740fd0`: `git()` and the program drop every `GIT_` variable, and `commit-tree` pins the encoding. The config files still apply on purpose, because a fetch may need their proxy or TLS settings (`tools/golden/README.md`).
+  - [x] `rmSync` without retries for Windows' EBUSY. Fixed in #38 (`a075f32`): `removeDir` in `src/remove.ts`.
   - [x] The upload-pack fallback has no test, and its error replaces the first one (`tree.ts:92`). **Decided: left as is.** The fallback runs only with `--from`, and either way a failed fetch stops the run with a `TreeError` that names the pin. Testing it needs a clone that refuses a want by commit id.
   - [x] `ls-tree -z` is decoded as UTF-8, which would corrupt a name that is not UTF-8 (`tree.ts:113`). **Decided: left as is.** No name in the six trees fails a strict UTF-8 decode (prettier's three non-ASCII paths are valid UTF-8). A corrupt name would change the golden commit, which the committed summary names, so `check` would fail.
   - [x] `goldenCommit` does not check that `repoDir` holds `pin.tree` (`tree.ts:111`). **Decided: left as is.** Its only caller, `analyze` in `run.ts`, gets `repoDir` from `check`, which takes a clone from the cache only once `verifyPin` has found the pinned tree in it (`main.ts:118`). A missing tree makes `ls-tree` fail.
@@ -50,7 +50,7 @@ All four are in `packages/core/src/lex/ts.ts`, and each costs precision only: a 
 ## Task 4: build and summary
 
 - [x] 8. (150) `test/build.test.ts:53`'s regex, `/graph|f{40}|unknown|revision/i`, always matches the message's own `trommel graph` prefix, so it does not prove that the CLI's stderr reaches the error. The ledger flags it for the final review.
-  - **Fixed in `3a3e7ec`.** The test now requires `exited with 1: trommel: `. The message's own prefix is `trommel graph --rev …`, so only the CLI's stderr (`trommel: git rev-parse … exited with 128: …`) supplies it. Dropping `stderr` from the message in `src/build.ts` fails the test.
+  - **Fixed in `09b3ee8`.** The test now requires `exited with 1: trommel: `. The message's own prefix is `trommel graph --rev …`, so only the CLI's stderr (`trommel: git rev-parse … exited with 128: …`) supplies it. Dropping `stderr` from the message in `src/build.ts` fails the test.
 - [x] 9. (151)
   - `testsReachingUncertain` runs one forward search per test (`summary.ts:93-99`), O(tests × graph), where one reverse search would be O(graph).
   - The CLI builds the graph twice, once for the JSON and once for the SMAP file (`build.ts:36`, `:39`).
@@ -65,12 +65,12 @@ All four are in `packages/core/src/lex/ts.ts`, and each costs precision only: a 
   - The skip of `import type X = require()` has no test (`sites.ts:212`).
   - The header comment overstates. An ambient `.d.ts`, `declare namespace`, `declare global` and `declare const … = require()` still give sites, extras only; `NodeFlags.Ambient` would fix it.
   - The line test uses a call on one line only.
-  - **Header fixed in `3a3e7ec`:** it now says that ambient code gives extra sites. `check` picks no `.d.ts` file. **The rest decided: left as is.** Extra sites only make the oracle stricter, and on the six every site agrees.
+  - **Header fixed in `09b3ee8`:** it now says that ambient code gives extra sites. `check` picks no `.d.ts` file. **The rest decided: left as is.** Extra sites only make the oracle stricter, and on the six every site agrees.
 - [x] 11. (167)
   - `export const importSites =(path` lacks a space (`sites.ts:91`).
   - The pre-pass descends into type nodes and `declare module` bodies, so a name can bind from a type position (extras only).
   - No test shows that a non-literal element key gives no site.
-  - **The space fixed in `3a3e7ec`. The rest decided: left as is,** for item 10's reason.
+  - **The space fixed in `09b3ee8`. The rest decided: left as is,** for item 10's reason.
 - [x] 12. (185) An `import.meta.glob` site does not record its options, such as `exhaustive` or `caseSensitive: false` (`sites.ts:147`), so such a glob lands fewer files than Vite.
   - **Decided: left as is.** None of the six pins has an `import.meta.glob` (`git grep -n import.meta.glob <commit>` finds nothing in each). The engine reads `caseSensitive` (DECISIONS 51). A pin that adds globs needs the options in the oracle first.
 
@@ -97,7 +97,7 @@ All four are in `packages/core/src/lex/ts.ts`, and each costs precision only: a 
 ## Task 8: the known-gap patterns (`tools/golden/src/patterns.ts`)
 
 - [x] 17. (216) The `p:pnpm:` prefix's length is reused for `p:yarn:`, equal only by chance (`patterns.ts:55-70`). `file:` tarballs count as links, as the spec says.
-  - **Fixed in `638a2a9`** ("read installed workspace copies by lockfile kind"): `installedNames` picks one prefix constant by the lockfile's kind and slices by its own length. Tarballs still count, as the spec says.
+  - **Fixed in `29bf929`** ("read installed workspace copies by lockfile kind"): `installedNames` picks one prefix constant by the lockfile's kind and slices by its own length. Tarballs still count, as the spec says.
 
 ## Task 9: the run and the program
 
@@ -119,10 +119,10 @@ All four are in `packages/core/src/lex/ts.ts`, and each costs precision only: a 
   - **Decided: left as is.** The rule is still the same.
 - [x] 21. (212) The worst case of the retry, about 5 s, could surface as a test's hook timeout instead of the EPERM if a handle is truly stuck, and the `SharedArrayBuffer` is made on every call (`src/remove.ts`, `retryTransient`, since #38).
   - **Decided: left as is.** 50 attempts 100 ms apart, under Vitest's 20 s `testTimeout`. A fresh 4-byte buffer per call costs nothing that matters.
-- [x] 22. (272) `fetchPin` repaired a cache entry that is not a repository with a plain `rmSync`, which could hit the same Windows EPERM. Fixed in #38 (`8a2f857`).
+- [x] 22. (272) `fetchPin` repaired a cache entry that is not a repository with a plain `rmSync`, which could hit the same Windows EPERM. Fixed in #38 (`a075f32`).
 
 ## Task 11: the reviews
 
 - [x] 23. (291) The header line that names the builder and Ojas's sign-off must read the same in all six. It does: "**Who:** the builder wrote this first pass on <date>. Ojas's approval to merge the pull request is the sign-off (spec §10)." `tools/golden/REVIEW-TEMPLATE.md` fixes it for later passes.
 - [x] 24. (315) vuejs/core's `REVIEW.md:53`, the `vue` alias row, packs five facts into one table cell. Decided on 2026-12-06 (D5 (a)): the six keep their layouts, and later passes follow the template.
-- [x] 25. (336) `causeClass` names three causes oddly: the package `a`, the specifier `not a module name` and the empty specifier. Fixed on 2026-12-07 in `510e8eb`, which moved prettier's and typescript-eslint's summaries.
+- [x] 25. (336) `causeClass` names three causes oddly: the package `a`, the specifier `not a module name` and the empty specifier. Fixed on 2026-12-07 in `26791e1`, which moved prettier's and typescript-eslint's summaries.

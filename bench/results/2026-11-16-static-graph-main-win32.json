@@ -30,7 +30,7 @@
     "selectAddedMs": 415,
     "selectMs": 75
   },
-  "repo": "synthetic: 20 packages x 25 modules x (19 sources + 1 test), built by main at 74ca9b4",
+  "repo": "synthetic: 20 packages x 25 modules x (19 sources + 1 test), built by main at 1b7abba",
   "sourceMB": 42.1,
   "stagesMs": {
     "buildStaticMap": 2906,

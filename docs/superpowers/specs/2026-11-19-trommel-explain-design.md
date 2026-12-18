@@ -1,6 +1,6 @@
 # `trommel explain`: design
 
-- **Written:** 2026-11-19, at `main` = `587b013` (the lockfile cut-over merged, engine `trommel-static-4`).
+- **Written:** 2026-11-19, at `main` = `90b2dbc` (the lockfile cut-over merged, engine `trommel-static-4`).
 - **Status:** approved by Ojas on 2026-11-19. Built on branch `m1/explain`, and [DECISIONS.md](../../../DECISIONS.md) entry 38 records it. Amended on 2026-11-19 in §4 for what the build changed: which `--to` values are node keys, the signature of `explainTest`, and the two loading functions. Amended again in §4 for the whole-branch review's fix wave: the default map at the repository root, the path rule, `--to` under an invalid configuration, the caveat on "not in the map", the exit codes and the end-to-end tests.
 - **Scope:** the `trommel explain` item of [HANDOFF.md](../../../HANDOFF.md) §8, one of the M1 scope items in [roadmap](../../roadmap.md) §1. It is not an exit criterion.
 - **Decided already, and not reopened here:** [architecture.md](../../architecture.md) §5.1 lists `trommel explain <test>` as the why-path command, beside `trommel verify`. In M3 it explains a plan's decision; M1 builds it so that meaning carries over.

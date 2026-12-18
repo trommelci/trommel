@@ -292,7 +292,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where it bit:** nowhere on this pin. No test reaches the file: Yarn runs it as the package manager (`yarnPath`), and nothing imports it.
 - **Why unsafe in general:** runtime loads that the lexer missed without marking the file uncertain (spec §2). The oracle does not track them either, so the check reported nothing, and there is no `accepted.json` entry.
 - **The planned fix:** HANDOFF §8 item 6, `require` used as a value (DECISIONS 52).
-- **Status:** `fixed in 6aff4fe` (DECISIONS 52). Line 4's three value uses are non-literal `require` records, so the file is uncertain (sample 16). `eval("require")` at line 140 and the computed `"require"` at line 292 are beyond any lexer; they are covered because the same file has the bare value use. No test is forced.
+- **Status:** `fixed in 7cc9457` (DECISIONS 52). Line 4's three value uses are non-literal `require` records, so the file is uncertain (sample 16). `eval("require")` at line 140 and the computed `"require"` at line 292 are beyond any lexer; they are covered because the same file has the bare value use. No test is forced.
 
 ### 2. Yarn gives packages dependencies that `yarn.lock` does not record
 
@@ -302,7 +302,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where it bit:** nowhere seen. No test reaches any of the six extended packages, which serve `docs` and the lint toolchain. A use of the fallback lives in a package's own code, which is not in git (spec §8.2).
 - **Why unsafe in general:** a missing edge to a lockfile entry that an import goes through (spec §2). A bump of `@lezer/common` would not have reached a test that reached only `sandpack-vue3`. An extension declares the dependency in the package's effective manifest, which Yarn builds from `.yarnrc.yml`, so what was missing is the lockfile's record of it; the fallback is a phantom dependency in spec §8.2's sense. No oracle sees either, and there is no `accepted.json` entry.
 - **The planned fix:** HANDOFF §8 item 5, spec §8.2's coarse lockfile node, the phantom-dependency fix (DECISIONS 45).
-- **Status:** `fixed in c0923d5` (DECISIONS 45). One node per lockfile, `p:yarn:#lockfile`, which every entry depends on and which links every name node, so its hash covers the whole resolved lockfile. A test that reaches `sandpack-vue3` reaches `p:yarn:@lezer/common@*` through it, and so does a test that reaches any other package for whatever the fallback loads. An edit to `packageExtensions` is an edit to `.yarnrc.yml`, which no test reaches, so it escalates the root (Precision costs, item 2). A workspace name that a third-party package loads through the fallback without declaring it is the first gap suspended to M2 (Known-gap patterns).
+- **Status:** `fixed in 1672072` (DECISIONS 45). One node per lockfile, `p:yarn:#lockfile`, which every entry depends on and which links every name node, so its hash covers the whole resolved lockfile. A test that reaches `sandpack-vue3` reaches `p:yarn:@lezer/common@*` through it, and so does a test that reaches any other package for whatever the fallback loads. An edit to `packageExtensions` is an edit to `.yarnrc.yml`, which no test reaches, so it escalates the root (Precision costs, item 2). A workspace name that a third-party package loads through the fallback without declaring it is the first gap suspended to M2 (Known-gap patterns).
 
 ### 3. `.vue` and stylesheet imports were not followed (M6, probe 3)
 
@@ -312,7 +312,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** in the docs site. No test reaches `index.js` or any of the 18 files, and no Vitest config here compiles `.vue` files.
 - **Why unsafe in general:** a file kind that can import, whose imports were never followed and never flagged. A runner that compiles `.vue` files loads files that the graph did not link.
 - **The planned fix:** HANDOFF §8 item 1, spec §8.1's "File kinds that can import but are not lexed" (M6, probe 3), which names `.vue` and stylesheets.
-- **Status:** `fixed in d6e55d8 and e152c77` (DECISIONS 48). The 15 imported `.vue` files each have an uncertain node of their own, which `index.js` reaches (samples 34 and 35), and `./index.css` is scanned and loads nothing. No test reaches `index.js`, so no test is forced.
+- **Status:** `fixed in be4f56f and a04e05b` (DECISIONS 48). The 15 imported `.vue` files each have an uncertain node of their own, which `index.js` reaches (samples 34 and 35), and `./index.css` is scanned and loads nothing. No test reaches `index.js`, so no test is forced.
 
 ### 4. `createRequire` not bound to `require` (M6, probe 7)
 
@@ -320,14 +320,14 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** in the SDK, the scripts and a browser-compat fixture. No test reaches any of these files.
 - **Why unsafe in general:** a runtime import that the lexer missed without marking the file uncertain (spec §2).
 - **The planned fix:** spec §8.1's `createRequire` under another name.
-- **Status:** `fixed in fa858af and 90488ea` (DECISIONS 41). The base is not the file's own, so each SDK call is a non-literal `require` record, and the four files are uncertain. The other `createRequire` files give records too: `tsdown.config.ts:7` (`./package.json`) and the seven `require.resolve` calls of `docs/.vitepress/shared.mts` are literal, and the calls in three `.scripts` files and `tests/browser-compat/fixtures/node6/build.mjs` are non-literal, so those files are uncertain. The check compares the sites of the two files that are not uncertain, `tsdown.config.ts` and `docs/.vitepress/shared.mts`, and finds no disagreement.
+- **Status:** `fixed in a4a1347 and 2069f04` (DECISIONS 41). The base is not the file's own, so each SDK call is a non-literal `require` record, and the four files are uncertain. The other `createRequire` files give records too: `tsdown.config.ts:7` (`./package.json`) and the seven `require.resolve` calls of `docs/.vitepress/shared.mts` are literal, and the calls in three `.scripts` files and `tests/browser-compat/fixtures/node6/build.mjs` are non-literal, so those files are uncertain. The check compares the sites of the two files that are not uncertain, `tsdown.config.ts` and `docs/.vitepress/shared.mts`, and finds no disagreement.
 
 ### 5. Self-imports of Yarn Berry's root workspace (Task 10's class A, an oracle bug)
 
 - **What:** Task 10's first update reported 437 findings of check 4 ("no package edge"): 418 in `benchmarks/performance/*.bench.ts` and 19 in `tests/types/*.spec-d.ts`, such as `benchmarks/performance/Queue.bench.ts:1`, `import { Queue as QueueToolkit } from 'es-toolkit'`, and `tests/types/subpath.spec-d.ts:3`, `import { chunk } from 'es-toolkit/array/chunk'`. Both workspaces declare `"es-toolkit": "workspace:^"`, which `yarn.lock` resolves to `es-toolkit@workspace:.` (line 8541).
 - **Who was wrong:** the oracle. Trommel landed on `src/index.ts`, `src/compat/index.ts` and `src/array/chunk.ts`, the root's `exports` targets, which is right. TypeScript landed nowhere, because the oracle took the root as a workspace member for pnpm only. No map changed.
 - **The fix:** the oracle links the root when any workspace, the root included, declares its name with `workspace:`. The check then compared these imports too: 25,732 resolutions where there were 23,984, and 0 findings.
-- **Status:** `fixed in 18559be`.
+- **Status:** `fixed in 08b48d3`.
 
 ### 6. A test that builds, packs and installs the package at run time
 
