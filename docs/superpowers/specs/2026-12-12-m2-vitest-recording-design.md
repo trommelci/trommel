@@ -1,6 +1,6 @@
 # M2, dynamic recording with Vitest: design
 
-- **Written:** 2026-12-12, at `main` = `84a83c5` (M1 done, DECISIONS 62; engine `trommel-static-6`).
+- **Written:** 2026-12-12, at `main` = `2fef7ea` (M1 done, DECISIONS 62; engine `trommel-static-6`).
 - **Status:** approved 2026-12-12.
 - **Scope:** milestone M2 of [roadmap](../../roadmap.md) §1, narrowed on 2026-12-12 (§0), with M2's row of roadmap §6 and [HANDOFF.md](../../../HANDOFF.md) §10 item 19.
 - **Decided already, and not reopened here:**

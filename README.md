@@ -43,7 +43,7 @@ flowchart LR
 
 <img src="docs/assets/readme/uncertainty-runs.svg" alt="Animation showing an uncertain u: node seeding every plan even with zero modified files, and a modified unmapped JSON file triggering an L1 package escalation." width="820" />
 
-*Two uncertainty paths observed in this repository: a computed `new URL(...)` creating a `u:` seed in [pnpm.test.ts](packages/core/test/lockfile/pnpm.test.ts), and a modified golden `summary.json` triggering an `L1` escalation scoped to `tools/golden` (commit `510e8eb`).*
+*Two uncertainty paths observed in this repository: a computed `new URL(...)` creating a `u:` seed in [pnpm.test.ts](packages/core/test/lockfile/pnpm.test.ts), and a modified golden `summary.json` triggering an `L1` escalation scoped to `tools/golden` (commit `26791e1`).*
 
 ---
 
@@ -72,7 +72,7 @@ flowchart LR
 
 <img src="docs/assets/readme/change-reach.svg" alt="Animation showing an edit to packages/core/src/lex/ts.ts propagating backward through packages/core/src/index.ts and packages/core/src/graph/static.ts to mark dependent tests as would run while leaving unrelated tests as would skip." width="820" />
 
-*Reverse BFS in action on a real edit to [lex/ts.ts](packages/core/src/lex/ts.ts) (commit `49cf54e`): affected tests receive shortest `whyPath` chains, while unreached tests are reported as `would skip (unproven static reachability)`.*
+*Reverse BFS in action on a real edit to [lex/ts.ts](packages/core/src/lex/ts.ts) (commit `a7f0562`): affected tests receive shortest `whyPath` chains, while unreached tests are reported as `would skip (unproven static reachability)`.*
 
 What works in the repository at the current `main`:
 
@@ -191,7 +191,7 @@ On Windows 11 with Node `v26.4.0`, `npm test` runs all 61 test files (`1,349 pas
 node packages/cli/src/main.ts graph --out .trommel/map/map.smap
 ```
 
-Observed output at commit `dbcdec7` (written to stderr; the counts grow with the repository):
+Observed output at commit `8fdf2d3` (written to stderr; the counts grow with the repository):
 
 ```text
 trommel graph: 363 files, 197 lexed; 605 nodes, 1610 edges; 61 tests, 22 uncertain files; 56103 bytes of SMAP in 280 ms
@@ -235,13 +235,13 @@ Shadow mode runs every test; this is what static selection would do.
 Inspect snapshot and lockfile changes between two commits with `diff`:
 
 ```bash
-node packages/cli/src/main.ts diff c3c75c0 19f3ba5
+node packages/cli/src/main.ts diff 0803599 3d14621
 ```
 
 ```json
 {
   "base": {
-    "rev": "c3c75c0",
+    "rev": "0803599",
     "rootTree": "14aad2332130f67c07c528a1962d5e71a77310c5"
   },
   "files": [
@@ -283,7 +283,7 @@ node packages/cli/src/main.ts diff c3c75c0 19f3ba5
     }
   ],
   "head": {
-    "rev": "19f3ba5",
+    "rev": "3d14621",
     "rootTree": "6827902e3f3883067ffd9ed44488e4cf208eeb30"
   },
   "listings": [],
@@ -297,10 +297,10 @@ node packages/cli/src/main.ts diff c3c75c0 19f3ba5
 }
 ```
 
-Or replay commit `49cf54e` (editing [packages/core/src/lex/ts.ts](packages/core/src/lex/ts.ts)):
+Or replay commit `a7f0562` (editing [packages/core/src/lex/ts.ts](packages/core/src/lex/ts.ts)):
 
 ```bash
-node packages/cli/src/main.ts graph --rev 49cf54e~1 --out .trommel/map/map.smap
+node packages/cli/src/main.ts graph --rev a7f0562~1 --out .trommel/map/map.smap
 ```
 
 ```text
@@ -308,7 +308,7 @@ trommel graph: 299 files, 165 lexed; 564 nodes, 1345 edges; 46 tests, 22 uncerta
 ```
 
 ```bash
-node packages/cli/src/main.ts plan --mode shadow --static --map .trommel/map --head 49cf54e
+node packages/cli/src/main.ts plan --mode shadow --static --map .trommel/map --head a7f0562
 ```
 
 Observed stderr output (full canonical JSON plan written to stdout):
@@ -318,7 +318,7 @@ trommel plan: shadow mode runs all 46 test files; static reachability would run 
 ```
 
 ```bash
-node packages/cli/src/main.ts explain packages/cli/test/report.test.ts --map .trommel/map --head 49cf54e --to packages/core/src/lex/ts.ts
+node packages/cli/src/main.ts explain packages/cli/test/report.test.ts --map .trommel/map --head a7f0562 --to packages/core/src/lex/ts.ts
 ```
 
 ```text
@@ -329,7 +329,7 @@ Shadow mode runs every test; this is what static selection would do.
 ```
 
 ```bash
-node packages/cli/src/main.ts explain packages/cli/test/args.test.ts --map .trommel/map --head 49cf54e --to packages/core/src/lex/ts.ts
+node packages/cli/src/main.ts explain packages/cli/test/args.test.ts --map .trommel/map --head a7f0562 --to packages/core/src/lex/ts.ts
 ```
 
 ```text

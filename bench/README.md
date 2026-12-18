@@ -64,16 +64,16 @@ Without an argument, the script builds a synthetic npm-workspaces monorepo with 
 | 2026-11-12 | synthetic | 10,023 | 42.1 | 106,390 | 684,501 | 26.7 MB | **2.5 s** | 2.5 s | 0.2 s + 0.57 s |
 | 2026-11-12 | Trommel at day 9 | 222 | 0.4 | 1,457 | 2,739 | 0.26 MB | 0.36 s | 0.06 s | — |
 | 2026-11-12 | honojs/hono at `f6fbaf02` (4.13.18) | 585 | 3.0 | 3,288 | 13,543 | 0.64 MB | 0.44 s | 0.10 s | — |
-| 2026-11-14 | synthetic, `main` at `65a5958` (before hubs) | 10,023 | 42.1 | 106,388 | 683,501 | 26.7 MB | 2.5 s | 2.6 s | 0.2 s + 0.63 s |
+| 2026-11-14 | synthetic, `main` at `f75e6ac` (before hubs) | 10,023 | 42.1 | 106,388 | 683,501 | 26.7 MB | 2.5 s | 2.6 s | 0.2 s + 0.63 s |
 | 2026-11-14 | synthetic, with hubs | 10,023 | 42.1 | 20,107 | 145,041 | 7.1 MB | **1.8 s** | 1.6 s | 0.06 s + 0.12 s; 0.30 s when a file is added |
-| 2026-11-14 | Trommel at `65a5958`, before hubs | 238 | — | 1,466 | 2,790 | 0.26 MB | 0.37 s | 0.06 s | — |
-| 2026-11-14 | Trommel at `65a5958`, with hubs | 238 | — | 514 | 1,044 | 0.14 MB | 0.37 s | 0.07 s | — |
+| 2026-11-14 | Trommel at `f75e6ac`, before hubs | 238 | — | 1,466 | 2,790 | 0.26 MB | 0.37 s | 0.06 s | — |
+| 2026-11-14 | Trommel at `f75e6ac`, with hubs | 238 | — | 514 | 1,044 | 0.14 MB | 0.37 s | 0.07 s | — |
 | 2026-11-15 | synthetic, map as SMAP | 10,023 | 42.1 | 20,107 | 145,041 | **1.11 MB** (7.07 MB as JSON) | 1.8 s | 1.2 s | decode 0.05 s + select 0.04 s; select 0.18 s when a file is added |
-| 2026-11-15 | Trommel at `c79d5a0`, map as SMAP | 258 | 0.6 | 531 | 1,155 | 0.05 MB (0.15 MB as JSON) | 0.36 s | 0.07 s | — |
-| 2026-11-16 | synthetic, `main` at `74ca9b4` (engine `trommel-static-3`) | 10,023 | 42.1 | 20,107 | 145,041 | 1.11 MB | 2.52 s | 2.9 s | decode 0.14 s + select 0.08 s; select 0.42 s when a file is added |
+| 2026-11-15 | Trommel at `83f33d1`, map as SMAP | 258 | 0.6 | 531 | 1,155 | 0.05 MB (0.15 MB as JSON) | 0.36 s | 0.07 s | — |
+| 2026-11-16 | synthetic, `main` at `1b7abba` (engine `trommel-static-3`) | 10,023 | 42.1 | 20,107 | 145,041 | 1.11 MB | 2.52 s | 2.9 s | decode 0.14 s + select 0.08 s; select 0.42 s when a file is added |
 | 2026-11-16 | synthetic, lockfile cut-over (`trommel-static-4`) | 10,023 | 42.1 | 20,107 | 145,041 | 1.11 MB | 2.55 s | 2.9 s | decode 0.14 s + select 0.06 s; select 0.45 s when a file is added |
-| 2026-11-16 | Trommel at `3686470`, built by `main` at `74ca9b4` | 284 | 0.8 | 552 | 1,286 | 0.05 MB (0.16 MB as JSON) | 0.53 s | 0.11 s | — |
-| 2026-11-16 | Trommel at `3686470`, lockfile cut-over | 284 | 0.8 | 552 | 1,286 | 0.05 MB (0.16 MB as JSON) | 0.55 s | 0.10 s | — |
+| 2026-11-16 | Trommel at `bacf205`, built by `main` at `1b7abba` | 284 | 0.8 | 552 | 1,286 | 0.05 MB (0.16 MB as JSON) | 0.53 s | 0.11 s | — |
+| 2026-11-16 | Trommel at `bacf205`, lockfile cut-over | 284 | 0.8 | 552 | 1,286 | 0.05 MB (0.16 MB as JSON) | 0.55 s | 0.10 s | — |
 
 All on Windows 11, Ryzen AI 7 350, Node 26.4 and git 2.55. The raw output is in [results/](results/): the 2026-11-12 files, and for 2026-11-14 [static-graph-before-hubs](results/2026-11-14-static-graph-before-hubs-win32.json), [static-graph](results/2026-11-14-static-graph-win32.json), [static-graph-trommel-before-hubs](results/2026-11-14-static-graph-trommel-before-hubs-win32.json) and [static-graph-trommel](results/2026-11-14-static-graph-trommel-win32.json); for 2026-11-15 [static-graph-smap](results/2026-11-15-static-graph-smap-win32.json) and [static-graph-trommel-smap](results/2026-11-15-static-graph-trommel-smap-win32.json); and for 2026-11-16 [static-graph-main](results/2026-11-16-static-graph-main-win32.json), [static-graph](results/2026-11-16-static-graph-win32.json), [static-graph-trommel-main](results/2026-11-16-static-graph-trommel-main-win32.json) and [static-graph-trommel](results/2026-11-16-static-graph-trommel-win32.json). The "before hubs" rows and the 2026-11-16 `main` rows ran `main`'s own copy of this script on the same machine the same day, so each pair compares like with like.
 - **hono** was cloned with `--filter=blob:none`. At HEAD every blob is local. Building an older revision fetched its missing blobs one by one and took 18.7 s, which is network time, not Trommel's.
@@ -148,7 +148,7 @@ Each figure is the median of 5 runs. The script reads the verified trees of `.tr
 | | vuejs/core | 705 | 517 | 2,494 | 11,218 | 198 | 50 | 575 ms | 585 ms | 318 ms | `packages-private/sfc-playground/src/download/template/vite.config.js` (198) | 198 |
 | | honojs/hono | 586 | 458 | 3,047 | 8,189 | 147 | 84 | 549 ms | 546 ms | 343 ms | `adapters/aws-lambda/vite.config.ts` (147) | 147 |
 
-On Windows 11, Ryzen AI 7 350, Node 26.4 and git 2.55, with engine `trommel-static-6` at `db7bc27`. The raw output, with every sample, is in [results/2026-12-11-golden-graph-win32.json](results/2026-12-11-golden-graph-win32.json).
+On Windows 11, Ryzen AI 7 350, Node 26.4 and git 2.55, with engine `trommel-static-6` at `32acc7b`. The raw output, with every sample, is in [results/2026-12-11-golden-graph-win32.json](results/2026-12-11-golden-graph-win32.json).
 - **T6 is met on all six.** The slowest cold build is prettier's, 1.4 s against 30 s. The slowest incremental build is also prettier's, 1.4 s against 3 s. Incremental equals cold within noise, as the amendment says it must while it is a full rebuild.
 - **None of the six has 10,000 files.** prettier, at 9,806, is the nearest. The synthetic 10,000-file repository above, 1.8 s cold on 2026-11-15, stands beside it.
 - **Every test reaches the edited file,** in all six. The file is one that the global inputs lead to: a Vite config that the default `inputs.global` names, or a file behind the setup files that a golden config names. So the plan selects every test, its worst case. The plan's time is at most 511 ms (typescript-eslint), against M3's target of 1 s at 10,000 files.

@@ -260,7 +260,7 @@ All nineteen are safe for one reason: an uncertain file is a seed of every plan,
   - `scripts/release`, 27 in 14 files: `verkit`, `node-style-text`, `outdent`, `nano-spawn`, `fast-glob` and `enquirer`, and `prettier/package.json` at `run.js:9` (Finding 1);
   - `scripts/tools/bundle-test`, 1: `webpack` at `index.js:4`;
   - `scripts/tools/eslint-plugin-prettier-internal-rules`, 3 in 2 files: `@eslint-community/eslint-utils` at `no-identifier-n.js:1`, and `eslint` and `outdent` at `test.js:2` and `:3`;
-  - `website`, 48 in 20 files: `vue`, the CodeMirror and Docusaurus packages, `vite` and its plugins at `website/vite.config.mjs:1` to `:4`, and others. The four files under `website/playground/sidebar` whose only bare import is the JSX runtime's `react` have the reason `p:npm:node_modules/react: website has its own lockfile`: an import the engine adds is judged by its edge to a root lockfile package (`756c64e`).
+  - `website`, 48 in 20 files: `vue`, the CodeMirror and Docusaurus packages, `vite` and its plugins at `website/vite.config.mjs:1` to `:4`, and others. The four files under `website/playground/sidebar` whose only bare import is the JSX runtime's `react` have the reason `p:npm:node_modules/react: website has its own lockfile`: an import the engine adds is judged by its edge to a root lockfile package (`07133a9`).
 - **Why:** a bare import below a directory that holds its own lockfile loads from that project's install when it is installed, which the root lockfile does not describe (Finding 2). Each such import makes its file uncertain, and the file depends on the project's lockfile.
 - **Tests:** by own imports, the two that reach every file.
 
@@ -400,7 +400,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** this one site. The check reported it (check 4, no package edge), and `accepted.json` held it as `open` until the fix. No test loads `run.js`: every test reaches it only through item 1's root URL, which also reaches `yarn.lock`. So it could skip no test.
 - **Why unsafe:** a wrong target, and a missing edge to the lockfile entry that the import goes through (spec §2). A bump of the installed `prettier` would not reach the importer.
 - **The planned fix:** HANDOFF §8 item 3, a workspace package shadowed by a nearer installed copy (M6, probe 6), which adds the installed copy's `p:` edge, also for an importer outside the root's package scope, where Node does no self-reference and no workspace link exists.
-- **Status:** `fixed in 30ccdbe` (DECISIONS 46). Trommel still claims the root's files for this importer, a superset, and the import also has an edge to `p:npm:node_modules/prettier`, the root's lookup, whose hash is the id `prettier@npm:3.10.1`. A bump of the installed copy reaches `run.js`. Since DECISIONS 47 the file is also uncertain (Finding 2), so the check no longer compares it, and `accepted.json` is empty.
+- **Status:** `fixed in 86335fa` (DECISIONS 46). Trommel still claims the root's files for this importer, a superset, and the import also has an edge to `p:npm:node_modules/prettier`, the root's lookup, whose hash is the id `prettier@npm:3.10.1`. A bump of the installed copy reaches `run.js`. Since DECISIONS 47 the file is also uncertain (Finding 2), so the check no longer compares it, and `accepted.json` is empty.
 
 ### 2. A nested Yarn project's lockfile was not read
 
@@ -416,7 +416,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
   - Today both lockfiles pin the same five versions.
 - **Why unsafe:** a missing edge to the lockfile entry that an import goes through (spec §2). A bump of `verkit` in `scripts/release/yarn.lock` alone changed no `p:` node, only that file. A test that loaded `scripts/release/steps/bump-prettier.js` in an installed checkout would rerun only if it also reached that file. No oracle sees it: the check installs no package (spec §7.2), so there was no `accepted.json` entry.
 - **The planned fix:** HANDOFF §8 item 8, nested project lockfiles: coarse and sound.
-- **Status:** `fixed in 4d59869 and 756c64e` (DECISIONS 47). Each bare import below a nested project makes its file uncertain, and the file depends on that project's lockfile, so a change to it reaches the file's tests; 37 files here (Uncertain causes). `756c64e` judges the imports the engine adds, such as the JSX runtime's `react`, by their package edges. Every test ran already, so no test is forced.
+- **Status:** `fixed in d045e98 and 07133a9` (DECISIONS 47). Each bare import below a nested project makes its file uncertain, and the file depends on that project's lockfile, so a change to it reaches the file's tests; 37 files here (Uncertain causes). `07133a9` judges the imports the engine adds, such as the JSX runtime's `react`, by their package edges. Every test ran already, so no test is forced.
 
 ### 3. `require` as a value in Yarn's release file
 
@@ -424,7 +424,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where it bit:** nowhere on this pin. Yarn runs the file as the package manager (`yarnPath`), and nothing imports it. Every test reaches it only through item 1's root URL. Of what it loads, only `supports-color` and the two computed loads are not builtins.
 - **Why unsafe in general:** runtime loads that the lexer missed without marking the file uncertain (spec §2). The oracle does not track them either, so the check reported nothing, and there is no `accepted.json` entry.
 - **The planned fix:** HANDOFF §8 item 6, `require` used as a value (DECISIONS 52). For this file it must make the file uncertain on the bare `require` used as a value at line 4. `eval("require")` at line 142 and the computed `"require"` at line 294 are beyond any lexer; they are covered only because the same file has that bare value use.
-- **Status:** `fixed in 6aff4fe` (DECISIONS 52). Line 4's three value uses are non-literal `require` records, so the file is uncertain. It forces no test beyond item 1. toss/es-toolkit's review records the same pattern in Yarn 4.12.0's release file.
+- **Status:** `fixed in 7cc9457` (DECISIONS 52). Line 4's three value uses are non-literal `require` records, so the file is uncertain. It forces no test beyond item 1. toss/es-toolkit's review records the same pattern in Yarn 4.12.0's release file.
 
 ### 4. `.vue` and stylesheet imports were not followed (M6, probe 3)
 
@@ -434,25 +434,25 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** in the website and one Flow fixture. All five importers are uncertain already, and no Jest run compiles a `.vue` file or a stylesheet.
 - **Why unsafe in general:** a file kind that can import, whose imports were never followed and never flagged. A runner that compiles such files loads files that the graph did not link.
 - **The planned fix:** HANDOFF §8 item 1, spec §8.1's "File kinds that can import but are not lexed" (M6, probe 3), which names `.vue` and stylesheets.
-- **Status:** `fixed in d6e55d8 and e152c77` (DECISIONS 48). `header.vue` has an uncertain node of its own, which `website/playground/index.jsx` reaches; the two `index.module.css` files are scanned and load nothing; `./SomeCSSFile.css` is uncertain already, and `react-tweet/theme.css` stays a package edge. Every test reaches the new node through the root URLs of Precision costs, item 1, and every test ran already, so no test is forced.
+- **Status:** `fixed in be4f56f and a04e05b` (DECISIONS 48). `header.vue` has an uncertain node of its own, which `website/playground/index.jsx` reaches; the two `index.module.css` files are scanned and load nothing; `./SomeCSSFile.css` is uncertain already, and `react-tweet/theme.css` stays a package edge. Every test reaches the new node through the root URLs of Precision costs, item 1, and every test ran already, so no test is forced.
 
 ### 5. `createRequire` not bound to `require` (M6, probe 7)
 
 - **What:** 22 calls through a `createRequire` result in 9 files (Known-gap patterns), such as `tests/config/install-browser.js:4`, `createRequire(import.meta.url)("make-synchronized")`, which `jest.config.js` imports. Before DECISIONS 41 none gave a record.
 - **Now:** each is a record. The calls whose base is the file's own URL and whose argument is a literal resolve as `require` does, and the others are non-literal, so their files are uncertain. The check compares the sites of the two files that are not uncertain, `scripts/build/builders/javascript-module.js` and `tests/config/install-browser.js`, and finds no disagreement.
-- **Status:** `fixed in fa858af and 90488ea` (DECISIONS 41).
+- **Status:** `fixed in a4a1347 and 2069f04` (DECISIONS 41).
 
 ### 6. `new URL(<identifier>, import.meta.url)` gave no record (Task 10's class C)
 
 - **What:** `eslint.config.js:16`, `const toPath = (file) => url.fileURLToPath(new URL(file, import.meta.url))`, whose callers pass ESLint globs, and `website/scripts/update-stable-docs.mjs:49`, `return new URL(path, import.meta.url)`, whose callers pass paths that `fs` reads and writes. The lexer recorded `new URL(` only when the first argument began with a string or a template; any other expression gave no record and no uncertainty. The check reported both (check 1, a non-literal site with no record). Three more such sites were in files uncertain for other reasons: `scripts/tools/eslint-plugin-prettier-internal-rules/index.js:23`, `tests/config/browser-prettier/server.js:13` and `website/docusaurus.config.js:20`.
 - **The fix:** a module-relative URL with a computed path is a non-literal record (DECISIONS 42), so both files are uncertain, and the check no longer compares them. When it landed, prettier's uncertain files rose from 512 to 514, its tests that reach one stayed at 1,610, and the engine stayed `trommel-static-4`.
-- **Status:** `fixed in 11d7d01 and 49cf54e`.
+- **Status:** `fixed in cfde76d and a7f0562`.
 
 ### 7. A call with no argument counted as an import site (Task 10's class B, an oracle bug)
 
 - **What:** `tests/format/js/call-expression/no-argument/special-cases.js:1`, `require(/* comment */)`, a format fixture. The oracle counted it as a non-literal site, and the lexer, rightly, as no load (DECISIONS 14): `require()` throws `ERR_INVALID_ARG_TYPE`. No map changed.
 - **The fix:** a call with no argument is no site for the oracle; a spread still counts as an argument.
-- **Status:** `fixed in f7da2e2`.
+- **Status:** `fixed in e80d2b7`.
 
 ### 8. Tests that read fixtures, run the CLI or run TypeScript at run time
 

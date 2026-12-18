@@ -140,7 +140,7 @@
   <rect class="bg" x="1" y="1" width="818" height="368" rx="12" />
 
   <text class="title" x="24" y="30">How a changed file reaches tests (reverse BFS)</text>
-  <text class="sub" x="24" y="49">Example from this repo (commit 49cf54e): editing packages/core/src/lex/ts.ts</text>
+  <text class="sub" x="24" y="49">Example from this repo (commit a7f0562): editing packages/core/src/lex/ts.ts</text>
 
   <!-- Legend -->
   <circle cx="540" cy="26" r="5" fill="#f59e0b" />

@@ -120,7 +120,7 @@ The list lives in [`tools/corpus/repos.json`](../tools/corpus/repos.json). For e
 - PostHog alone was two-thirds of the runs.
 - Only 68 artifacts (0.2 MB, all meshery) matched the test-report pattern: the replay candidates upload no JUnit. Their value is the run, attempt and job history.
 
-**Collection so far (to the 2026-11-14 manifest).** The shares and oldest-days-first order (DECISIONS.md 21) took effect with the third run, collector `3c92385`.
+**Collection so far (to the 2026-11-14 manifest).** The shares and oldest-days-first order (DECISIONS.md 21) took effect with the third run, collector `ac7a25f`.
 - Requests per run stay near 25,000: 24,581, 25,086, 26,079, 23,978 and 24,934. Every run spent its 320-minute budget.
 - Work items still pending fell from 2,270 and 2,197 under the old collector to 1,082, 703 and then 407.
 - After the fifth run, 12 of the 25 repositories have every day of the 87-day window (89 to 3 days ago). The slowest six (AutoGPT, TanStack/query, baserow, lexical, prettier, luma.gl) have 48 days, vuejs/core 49, vite 50, meshery 52, svelte 66, trpc 75, and babel and typescript-eslint 85.

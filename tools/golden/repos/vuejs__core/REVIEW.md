@@ -355,7 +355,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where it bit:** nowhere on this pin. No test reaches any of the three files, and no Vitest suite loads them. `dts-built-test` is checked by `tsc` (`test-dts-only`), and the debug app and the playground run under their own Vite configs, which have no aliases and resolve as Trommel does.
 - **Why unsafe in general:** for a module that Vitest loads, the alias's file is the one that runs. A graph without an edge to it has a wrong target (spec §2, §10). No oracle sees it: the check resolves without the runner's aliases, so there is no `accepted.json` entry.
 - **The planned fix:** HANDOFF §8 item 9, spec §8.1's "A runner alias that the graph gets wrong" (DECISIONS 49).
-- **Status:** `fixed in 145a0c0` (DECISIONS 49), with the 15 aliases in `trommel.config.json`. The builder adds each match's resolution to the import's own: the two `vue` imports also reach `packages/vue/src/index.ts`, and the proxy is uncertain, since the alias it matches first names no file (Runner aliases). An alias the config does not declare is suspended to M2 (HANDOFF §10 item 19); here all 15 are declared.
+- **Status:** `fixed in 152ac28` (DECISIONS 49), with the 15 aliases in `trommel.config.json`. The builder adds each match's resolution to the import's own: the two `vue` imports also reach `packages/vue/src/index.ts`, and the proxy is uncertain, since the alias it matches first names no file (Runner aliases). An alias the config does not declare is suspended to M2 (HANDOFF §10 item 19); here all 15 are declared.
 
 ### 2. `.vue` files' own imports were not followed (M6, probe 3)
 
@@ -365,7 +365,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** in the playground and the debug app. No test reaches any of the three importers or any `.vue` file, and no Vitest suite loads a `.vue` file: `vitest.config.ts` has no Vue plugin.
 - **Why unsafe in general:** a file kind that can import, whose imports were never followed and never flagged. A runner that compiles `.vue` files loads files that the graph did not link.
 - **The planned fix:** HANDOFF §8 item 1, spec §8.1's "File kinds that can import but are not lexed" (M6, probe 3), which names `.vue`.
-- **Status:** `fixed in d6e55d8 and e152c77` (DECISIONS 48). `packages-private/sfc-playground/src/App.vue` and `packages-private/vite-debug/App.vue` each have an uncertain node of their own, which every importer reaches, and so do the `?raw` `index.html` and `README.md` of the download template (sample 16). No test reaches any of them, so no test is forced.
+- **Status:** `fixed in be4f56f and a04e05b` (DECISIONS 48). `packages-private/sfc-playground/src/App.vue` and `packages-private/vite-debug/App.vue` each have an uncertain node of their own, which every importer reaches, and so do the `?raw` `index.html` and `README.md` of the download template (sample 16). No test reaches any of them, so no test is forced.
 
 ### 3. `require` as a value in compiler-sfc's style preprocessors
 
@@ -376,7 +376,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
   - `less` and `stylus` are declared by no `package.json` in the repository. `pnpm-lock.yaml` names them only as optional peers of `vite@8.3.8` (`peerDependencies` at lines 3343 and 3346, `peerDependenciesMeta` at 3360 and 3366), with no package entry or snapshot, so nothing installs them, and `load` throws for them unless a caller passes `preprocessCustomRequire`. The tests ask only for `scss` (`compileStyle.spec.ts:477`, `:501` and `:529`, and `cssVars.spec.ts`).
 - **Why unsafe in general:** a runtime load that the lexer missed without marking the file uncertain (spec §2). The oracle does not track it either, so the check reported nothing, and there is no `accepted.json` entry. Without line 26's annotation, a bump of `sass` would not have selected the 17 tests.
 - **The planned fix:** HANDOFF §8 item 6, `require` used as a value (DECISIONS 52).
-- **Status:** `fixed in 6aff4fe` (DECISIONS 52). Each of the three value uses is a non-literal `require` record, so the file is uncertain (Uncertain causes) and the 17 tests run on every plan: a precision cost (item 4).
+- **Status:** `fixed in 7cc9457` (DECISIONS 52). Each of the three value uses is a non-literal `require` record, so the file is uncertain (Uncertain causes) and the 17 tests run on every plan: a precision cost (item 4).
 
 ### 4. `createRequire` not bound to `require` (M6, probe 7)
 
@@ -384,7 +384,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** in the release script and the build scripts. No test reaches any of the four files.
 - **Why unsafe in general:** a runtime import that the lexer missed without marking the file uncertain (spec §2).
 - **The planned fix:** spec §8.1's `createRequire` under another name.
-- **Status:** `fixed in fa858af and 90488ea` (DECISIONS 41). `scripts/release.js:24` is a `require` record of `../package.json`, with an edge to the root `package.json`. The seven calls through a bound `require` in `rollup.config.js`, `scripts/dev.js` and `scripts/utils.js` are records too, and the four non-literal ones make their files uncertain. The check compares the sites of the one file that is not uncertain, `scripts/release.js`, and finds no disagreement.
+- **Status:** `fixed in a4a1347 and 2069f04` (DECISIONS 41). `scripts/release.js:24` is a `require` record of `../package.json`, with an edge to the root `package.json`. The seven calls through a bound `require` in `rollup.config.js`, `scripts/dev.js` and `scripts/utils.js` are records too, and the four non-literal ones make their files uncertain. The check compares the sites of the one file that is not uncertain, `scripts/release.js`, and finds no disagreement.
 
 ### 5. The e2e suites load a build and HTML pages at run time
 

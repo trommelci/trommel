@@ -11,12 +11,12 @@
 **Spec:** [docs/superpowers/specs/2026-11-21-golden-graphs-design.md](../specs/2026-11-21-golden-graphs-design.md). Read it first. Section numbers below (§n) are the spec's.
 
 **Status:** done (2026-12-12). The plan's final review ticked each step from its task's commits on `main`:
-- Task 1: `fa858af`, in #31 (DECISIONS 41).
-- Tasks 2 to 10: `eb41380` to `4bbfb30`, in #32 (DECISIONS 43).
-- Task 11: the first reviews from `d3face3`, in #33.
-- Task 12: `55dec28`, in #38.
-- Task 13: `7931006`, in #45 (DECISIONS 58).
-- Task 14: `36bba33`, in #32. Later merges kept its documents current.
+- Task 1: `a4a1347`, in #31 (DECISIONS 41).
+- Tasks 2 to 10: `7df0a5b` to `a12878e`, in #32 (DECISIONS 43).
+- Task 11: the first reviews from `785b94b`, in #33.
+- Task 12: `ecf347b`, in #38.
+- Task 13: `73e5e89`, in #45 (DECISIONS 58).
+- Task 14: `5484301`, in #32. Later merges kept its documents current.
 
 The final review itself (DECISIONS 62) is the final pass of the six reviews and the triage of [the deferred notes](2026-11-21-golden-graphs-deferred.md).
 
@@ -34,7 +34,7 @@ The final review itself (DECISIONS 62) is the final pass of the six reviews and 
 - Corpus repositories are read through git only. Their dependencies are never installed, their code never runs, and the six clones at `~/Projects/trommel-clones` are never written to.
 - Node 22.18 is the floor and `@types/node` is 22. `erasableSyntaxOnly`: no enums, namespaces or constructor parameter properties. Relative imports carry `.ts` extensions, and types use `import type`.
 - Tests come first. Property tests are seeded (`TROMMEL_FC_SEED`, default `20261116`). After a test file passes, mutate the code by hand once to prove the tests can fail, and say which mutation in the commit message.
-- Commits are small and conventional, `git commit -s`, and end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Write commit messages and scripts with the Write tool, not shell heredocs.
+- Commits are small and conventional, `git commit -s`. Write commit messages and scripts with the Write tool, not shell heredocs.
 - Ask Ojas before the session's first push and before any merge. CI's fetch of the six trees is approved (§3). No other download.
 - A change that moves a golden hash says whether the engine id changes (HANDOFF §1.1 item 2).
 - In a worktree, junction `packages/*` and `tools/golden` into `node_modules/@trommel/`, and delete `node_modules/.vitest-cache`, or tests load another checkout's code (HANDOFF §12).
@@ -499,7 +499,7 @@ it('reads a one-line minified bundle', () => {
 
 ### Task 13: T6 on the golden repositories
 
-> **Done on 2026-12-11 (DECISIONS 58)** by its own plan, [2026-12-11-t6-golden-graphs.md](2026-12-11-t6-golden-graphs.md), which refreshed this task against `main` at `35f3633`.
+> **Done on 2026-12-11 (DECISIONS 58)** by its own plan, [2026-12-11-t6-golden-graphs.md](2026-12-11-t6-golden-graphs.md), which refreshed this task against `main` at `88145c2`.
 
 **Files:**
 - Create: `bench/golden-graph.ts` and `bench/results/<date>-golden-graph-win32.json`

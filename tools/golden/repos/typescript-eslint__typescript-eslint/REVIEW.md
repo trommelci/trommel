@@ -376,7 +376,7 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
   - The oracle links every member repository-wide, so it could not show such a case as a disagreement anyway.
 - **Why unsafe in general:** a workspace name wins even where a nearer installed copy shadows it for the importer (HANDOFF §11). That is a wrong target.
 - **The planned fix:** HANDOFF §8 item 3, spec §8.1's "A workspace package shadowed by a nearer installed copy" (M6, probe 6). All seven close with it.
-- **Status:** `fixed in 30ccdbe` (DECISIONS 46). Each bare import of the seven names keeps its edges to the member and also has the edge of `locate`'s answer, here the importer's link lookup (sample 42), so a copy nearer than the link would be in the map. The three name nodes of workspace names that some importer does not declare are in the map too.
+- **Status:** `fixed in 86335fa` (DECISIONS 46). Each bare import of the seven names keeps its edges to the member and also has the edge of `locate`'s answer, here the importer's link lookup (sample 42), so a copy nearer than the link would be in the map. The three name nodes of workspace names that some importer does not declare are in the map too.
 
 ### 2. Stylesheet imports were not followed (M6, probe 3)
 
@@ -387,18 +387,18 @@ Largest first: ordered by the tests a cost makes run on every plan, then by the 
 - **Where:** in the website only. The 42 imports sit in 41 importer files (40 with `.module.css` imports, plus `docusaurus.config.mts`). 19 of the 40 are uncertain already, and `forwardReach` from the 332 tests over the map reaches none of the 41. No Vitest project compiles a stylesheet, an `.mdx` or a `.vue` file: the docs test reads the `.mdx` files as text, and the `.vue` fixtures go to ESLint and TypeScript at run time (Finding 5).
 - **Why unsafe in general:** a file kind that can import, whose imports were never followed and never flagged. A runner that compiles such files loads files that the graph did not link.
 - **The planned fix:** HANDOFF §8 item 1, spec §8.1's "File kinds that can import but are not lexed" (M6, probe 3). The first pass recommended making the importer uncertain; for stylesheets the fix may instead follow `@import`. Here neither forces a test: making the importers uncertain adds 22 uncertain files, and following `@import` adds one edge, from `custom.css` to `prism.css`.
-- **Status:** `fixed in d6e55d8 and e152c77` (DECISIONS 48). Each stylesheet that an import or `require.resolve` names is scanned, and what it loads is followed: one edge, from `custom.css` to `prism.css`, as the first pass predicted. No import loads an `.mdx` or `.vue` file, so none is uncertain, and no test is forced.
+- **Status:** `fixed in be4f56f and a04e05b` (DECISIONS 48). Each stylesheet that an import or `require.resolve` names is scanned, and what it loads is followed: one edge, from `custom.css` to `prism.css`, as the first pass predicted. No import loads an `.mdx` or `.vue` file, so none is uncertain, and no test is forced.
 
 ### 3. `createRequire` not bound to `require` (M6, probe 7)
 
 - **What:** `packages/website-eslint/build.mts:12`, `createRequire(__filename).resolve(targetPath)`, where `__filename` comes from `import.meta.url` (line 9) and `targetPath` is a parameter. Before DECISIONS 41 such a call gave no record.
-- **Status:** `fixed in fa858af and 90488ea` (DECISIONS 41). It is a `require-resolve` record with a non-literal specifier, so the file is uncertain (Uncertain causes). No test reaches it.
+- **Status:** `fixed in a4a1347 and 2069f04` (DECISIONS 41). It is a `require-resolve` record with a non-literal specifier, so the file is uncertain (Uncertain causes). No test reaches it.
 
 ### 4. A call with no argument counted as an import site (Task 10's class B, an oracle bug)
 
 - **What:** `packages/ast-spec/src/expression/ImportExpression/fixtures/_error_/no-arguments/fixture.ts:1`, `import();`, a fixture of invalid syntax. The oracle counted it as a non-literal site, and the lexer, rightly, as no load (DECISIONS 14): `import()` with no argument is a syntax error. It was typescript-eslint's one disagreement in Task 10's first update. No map changed.
 - **The fix:** a call with no argument is no site for the oracle; a spread still counts as an argument. The check's sites fell from 2,068 to 2,067.
-- **Status:** `fixed in f7da2e2`.
+- **Status:** `fixed in e80d2b7`.
 
 ### 5. Tests that pack, install and lint the packages, or read fixtures, snapshots and docs at run time
 
