@@ -98,6 +98,10 @@ export function read(path: string, t: number, overrides: Partial<FileEvent> = {}
   return { op: 'read', path, real: path, found: 'file', t, ...overrides };
 }
 
+export function stat(path: string, t: number, found: 'file' | 'dir' | null = 'file'): FileEvent {
+  return { op: 'stat', path, real: path, found, t };
+}
+
 export function windowFor(test: string, overrides: Partial<Window> = {}): Window {
   const n = TESTS.indexOf(test) + 1;
   return {

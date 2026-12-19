@@ -301,7 +301,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     return result;
   };
 
-  // The main process reads the source of every module Vite transforms, and a read of module M's own
+  // The main process reads (and stats) the source of every module Vite transforms, and a read of module M's own
   // source is M itself (design §4.4), which reaches a record through its scripts and the map's edges.
   // While the main process has written under the root outside bookkeeping, those reads stay run scope:
   // a file a transform wrote could carry M into a test that reads it (DECISIONS 64 items 3 and 6).
@@ -364,7 +364,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     : run.files.filter(
         (event) =>
           !(
-            event.op === 'read' &&
+            (event.op === 'read' || event.op === 'stat') &&
             event.found === 'file' &&
             isTransformedSource(event.path) &&
             isTransformedSource(event.real) &&

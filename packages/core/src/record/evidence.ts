@@ -24,7 +24,8 @@ export interface FileEvent {
   /** list only: the names the listing returned. */
   readonly names?: readonly string[];
   /**
-   * `performance.timeOrigin + performance.now()` in the process that saw it, taken before the call for
+   * `Number(process.hrtime.bigint()) / 1e6` in the process that saw it: the machine's monotonic clock, so it
+   * compares across the run's processes and threads (DECISIONS 66 item 10). It is taken before the call for
    * `read`, `stat`, and `list`, and after it for `write` and `remove` (DECISIONS 64 item 5).
    */
   readonly t: number;

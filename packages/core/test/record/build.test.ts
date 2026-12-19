@@ -16,6 +16,7 @@ import {
   REPO_FILES,
   reportedConfig,
   runEvidence,
+  stat,
   toWindows,
   windowFor,
 } from './run.ts';
@@ -279,6 +280,40 @@ describe('buildRecords', () => {
     const b = recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key);
     expect(b).toContain('f:src/a.ts');
     expect(b).toContain('f:src/x.ts');
+  });
+
+  describe('main-process stats', () => {
+    const ranX = (ran: boolean) => {
+      const plain = runEvidence();
+      return {
+        ...plain,
+        windows: plain.windows.map((window) =>
+          ran && window.testFiles[0] === '/repo/test/a.test.ts' ? { ...window, scripts: [...window.scripts, '/repo/src/x.ts'] } : window,
+        ),
+      };
+    };
+    const keys = (file: { records: readonly TestRecord[] }, test: string) => recordOf(file.records, test).closure.map(([key]) => key);
+
+    it('a main-process stat of a transformed module that a window ran is that module', () => {
+      const base = ranX(true);
+      const { file } = buildRecords({ ...base, files: [stat('/repo/src/x.ts', 5)] }, makeBuildContext());
+      expect(keys(file, 'test/b.test.ts')).not.toContain('f:src/x.ts');
+    });
+
+    it('a main-process stat of a module no window ran stays run scope', () => {
+      const base = ranX(false);
+      const { file } = buildRecords({ ...base, files: [stat('/repo/src/x.ts', 5)] }, makeBuildContext());
+      expect(keys(file, 'test/a.test.ts')).toContain('f:src/x.ts');
+      expect(keys(file, 'test/b.test.ts')).toContain('f:src/x.ts');
+    });
+
+    it('a main-process write under the root keeps stats in run scope', () => {
+      const base = ranX(true);
+      const write = { op: 'write' as const, path: '/repo/out.txt', real: '/repo/out.txt', found: 'file' as const, t: 50 };
+      const { file } = buildRecords({ ...base, files: [stat('/repo/src/x.ts', 5), write] }, makeBuildContext());
+      expect(keys(file, 'test/a.test.ts')).toContain('f:src/x.ts');
+      expect(keys(file, 'test/b.test.ts')).toContain('f:src/x.ts');
+    });
   });
 
   it('a main-process read of a module that another test rewrote first stays run scope', () => {
