@@ -88,11 +88,13 @@
 - **Object to wrap:** `project.vite.environments.*.pluginContainer` on **both** Vite 6 (`ssr` got 266 calls vs `vite.pluginContainer`'s 133 delegated calls) and Vite 8 (`environments.ssr.pluginContainer` got 235 calls in v4 / 129 in v5; `environments.__vitest__.pluginContainer` got `globalSetup`; `vite.pluginContainer` got 0 calls and triggers a deprecation getter if `future.removeServerPluginContainer === 'warn'`). On Vitest 5.1.0, inline projects share the root Vite server (`sharedViteServer: true`), so only `iso` has unwrapped containers while `shared`/`threads`/`env2` reuse them.
 - **Two cases where `resolveId` loses `(importer, specifier)` on Vitest 4/5:**
   1. **Relative runtime `import(variable)` in `ModuleRunner`:** Vite 8's `ModuleRunner` (`vite/dist/node/module-runner.js:1221`) resolves `dep[0] === '.'` in the worker via `posixResolve(posixDirname(url), dep)` to `'/src/dyn-target.ts'` before invoking `fetchModule`, and Vitest's `fetchModule` (`index.Di8au7q4.js:953`) skips `pluginContainer.resolveId(url, importer)` when `url[0] === '/'`, calling `ensureEntryFromUrl('/src/dyn-target.ts')` -> `resolveId('/src/dyn-target.ts', undefined)`. So `src/dyn-target.ts` only reached `resolveId` with `importer: null`.
-  2. **Vitest 5.1.0 `fsModuleCache` (default `true`):** When `node_modules/.vitest-cache` holds cached transforms (e.g. from an earlier `npm test` or an earlier `trommel record`), Vitest 5 skips `transform`/`importAnalysis`, so `resolveId` is never called with an `importer` for cached modules:
-     - `out-v5-warm`: total `resolveCalls` dropped to `127`, with only **`5`** having an `importer` (`04-glob`, `05-mock`, `globalSetup`).
-     - `out-trommel-v5` (warm): **`56` of `454`** calls had an `importer`; **`68` repository files** hit `resolveId` only with `importer: null`.
-     - `out-trommel-v5-nocache` (`--experimental.fsModuleCache=false`): **`523` of `830`** calls had an `importer`; **`0`** repository files lacked an `importer`.
-     - Note: in Vitest 5.1.0, `FileSystemModuleCache` (`cli-api.COfZo8lK.js:5971`) provides `defineCacheKeyGenerator` (returning `false` bails out of `fsModuleCache`).
+  2. **Vitest 4/5 module cache (`experimental.fsModuleCache` on 4.1.11, `fsModuleCache` on 5.1.0):**
+     - Vitest 4.1.11 has `experimental.fsModuleCache` (off by default; `cli-api.CnMVyzaz.js` lines 971 and 9328), which caches transformed modules under `node_modules/.experimental-vitest-cache/` (line 640) or `experimental.fsModuleCachePath`, skips transform on cache hits, and loses the same `resolveId` calls with `importer`. It exposes `ctx._fsCache.defineCacheKeyGenerator(callback)` (`cli-api.CnMVyzaz.js` line 643).
+     - Vitest 5.1.0 enables `fsModuleCache` by default (`index.Di8au7q4.js` line 9239) under `node_modules/.vitest-cache/` (`cli-api.COfZo8lK.js` line 5965) or `fsModuleCachePath`. When it holds cached transforms (e.g. from an earlier `npm test` or `trommel record`), Vitest 5 skips `transform`/`importAnalysis`, so `resolveId` is never called with an `importer` for cached modules:
+       - `out-v5-warm`: total `resolveCalls` dropped to `127`, with only **`5`** having an `importer` (`04-glob`, `05-mock`, `globalSetup`).
+       - `out-trommel-v5` (warm): **`56` of `454`** calls had an `importer`; **`68` repository files** hit `resolveId` only with `importer: null`.
+       - `out-trommel-v5-nocache` (`--experimental.fsModuleCache=false`): **`523` of `830`** calls had an `importer`; **`0`** repository files lacked an `importer`.
+       - `FileSystemModuleCache` (`cli-api.COfZo8lK.js` line 5971) exposes `defineCacheKeyGenerator(config, callback)` (returning `false` bails out of `fsModuleCache`).
 
 ---
 
@@ -119,9 +121,9 @@
 |---|---|---|---|
 | `node_modules/.vite-temp/` | 5x `promises.mkdir`, `promises.writeFile`, `realpathSync`, `readFileSync`, `unlink` of `probe.config.ts.timestamp-*.mjs` | 5x `promises.mkdir`, `promises.writeFile`, `realpathSync`, `readFileSync`, `unlink` | 1x `promises.mkdir`, `promises.writeFile`, `realpathSync`, `readFileSync`, `unlink` (1x on Trommel) |
 | `node_modules/.vite/` | `promises.writeFile` (`results.json`) | `promises.writeFile` (`vitest/<hash>/results.json`) | `promises.mkdir`, `writeFileSync` (`CACHEDIR.TAG`), `promises.writeFile` + `promises.rename` |
-| **`node_modules/.vitest-cache/`** | None | None | **`mkdirSync` (5x), `writeFileSync` (`CACHEDIR.TAG`), `promises.writeFile` + `promises.rename` (2–34x)** |
+| **`node_modules/.vitest-cache/` / `.experimental-vitest-cache/`** | None | None in probe (`experimental.fsModuleCache` off by default); `node_modules/.experimental-vitest-cache/` when enabled | **`mkdirSync` (5x), `writeFileSync` (`CACHEDIR.TAG`), `promises.writeFile` + `promises.rename` (2–34x)** |
 
-- Every main-process write under the root landed in `node_modules/.vite-temp/`, `node_modules/.vite/`, or (on Vitest 5.1.0) `node_modules/.vitest-cache/`.
+- Every main-process write under the root landed in `node_modules/.vite-temp/`, `node_modules/.vite/`, `node_modules/.experimental-vitest-cache/` (Vitest 4.1.11 when `experimental.fsModuleCache` is enabled), or `node_modules/.vitest-cache/` (Vitest 5.1.0).
 
 ---
 
@@ -184,7 +186,7 @@ Measured as `max |(worker.originPlusNow - worker.dateNow) - (main.originPlusNow 
 | Store | Vitest 3.0.6 | Vitest 4.1.11 | Vitest 5.1.0 |
 |---|---|---|---|
 | Vitest results cache | `<vite cacheDir>/results.json` (`node_modules/.vite/results.json`) | `<vite cacheDir>/results.json` (`node_modules/.vite/vitest/<hash>/results.json`) | `<vite cacheDir>/results.json` (`node_modules/.vite/vitest/<hash>/results.json`) |
-| Vitest `fsModuleCache` | N/A | N/A | **`node_modules/.vitest-cache/`** (`_metadata.json`, `CACHEDIR.TAG`, hashed blobs) |
+| Vitest `fsModuleCache` | N/A | **`node_modules/.experimental-vitest-cache/`** (`experimental.fsModuleCache`, off by default) | **`node_modules/.vitest-cache/`** (`_metadata.json`, `CACHEDIR.TAG`, hashed blobs) |
 | `experimental.recordDependencies` | Not present | Not tested | `node_modules/.vite/vitest/<hash>/dependencies.json` (`<vite cacheDir>/dependencies.json`) |
 
 - **How `experimental.recordDependencies` is enabled (Vitest 5.1.0):** CLI `--experimental.recordDependencies` (or `--sinceLastRun`, which sets `experimental.recordDependencies = true` and `experimental.vcsProvider = 'mtime'`), or config `test: { experimental: { recordDependencies: true } }` (requires `cache` enabled).
@@ -219,8 +221,8 @@ Installed `ms@2.1.3` (`--ignore-scripts` / `enableScripts: false`) using `pnpm@1
 
 - **Time:** `performance.timeOrigin + performance.now()` works before reads/stats/lists and after writes/removes; cross-process comparisons on Windows see S9's 2.5–8.1 ms clock quantization skew.
 - **Paths and Windows drive-letter case:** `fs.realpathSync.native` on Windows returns uppercase `C:\Users\ojass\Projects\trommel-spike\v5` for both `c:/users/...` and `C:/Users/...`. `scriptLocation` must handle Vite 8's `%3F` query encoding before `realpathSync` and Vite 6's `file://.../%00virtual:...` (S3).
-- **Bookkeeping:** Met once `node_modules/.vite-temp/` (all majors) and `node_modules/.vitest-cache/` (Vitest 5.1.0) are included alongside Vite's `cacheDir`.
-- **Resolutions:** See S4 regarding Vitest 4/5 `ModuleRunner` relative `import(var)` (`importer: null`) and Vitest 5.1.0 `fsModuleCache`.
+- **Bookkeeping:** Met once `node_modules/.vite-temp/` (all majors) and Vitest's module cache (`node_modules/.experimental-vitest-cache/` on Vitest 4.1.11 when enabled, `node_modules/.vitest-cache/` on Vitest 5.1.0) are included alongside Vite's `cacheDir`.
+- **Resolutions:** See S4 regarding Vitest 4/5 `ModuleRunner` relative `import(var)` (`importer: null`) and Vitest 4/5 `fsModuleCache`.
 
 ---
 
@@ -239,7 +241,7 @@ Installed `ms@2.1.3` (`--ignore-scripts` / `enableScripts: false`) using `pnpm@1
 **Defaults that held:**
 - **S1** (1 `onAfterSuiteRun` per test file, `testFiles` relative to project root; note `meta.environment` is `undefined` on 3.0.6).
 - **S10** (`shared` and `env2` never shared a worker even with `maxWorkers=1`; `env` applies before `startCoverage`).
-- **S11** (results cache under Vite's `cacheDir`, `recordDependencies` readable at `<vite cacheDir>/dependencies.json`; add `.vitest-cache` on 5.1.0).
+- **S11** (results cache under Vite's `cacheDir`, `recordDependencies` readable at `<vite cacheDir>/dependencies.json`; add `.experimental-vitest-cache` on 4.1.11 and `.vitest-cache` on 5.1.0).
 - **S12** (`generateCoverage` runs on failure with `reportOnFailure: true`, states reported by `ctx.state.getFiles()`).
 - **S13** (pnpm 10 global virtual store and Yarn 4 global cache map to `outside`).
 - **S14** (evidence contract can be met with the S3, S4, S6, S9 adjustments).
@@ -248,8 +250,8 @@ Installed `ms@2.1.3` (`--ignore-scripts` / `enableScripts: false`) using `pnpm@1
 **Defaults that did not hold (for Task 2 / DECISIONS 66):**
 - **S2 (`versions.ts`):** In Vitest 3.0.6, `createForksPool`/`createThreadsPool` read `isolate` from root `ctx.config.poolOptions.<pool>.isolate` (not per-project `isolate`). A project with `isolate: true` under a root with `poolOptions.<pool>.isolate: false` reuses workers.
 - **S3 (`scriptLocation`):** Vite 8 reports `?raw` as `%3Fraw` in `file:` URLs (must strip query before `realpathSync`); Vite 6 reports virtual modules as `file:///<cwd>/%00virtual:...` (must strip/recognize `\0` virtual id before mapping to repo).
-- **S4 (`versions.ts` clearing):** On Vitest 4 & 5 (`ModuleRunner`), runtime relative `import(variable)` (`dep[0] === '.'`) resolves in the worker and reaches `resolveId` with `importer: null`; on Vitest 5, default `fsModuleCache: true` skips `resolveId` entirely on cached modules unless bypassed (e.g. `defineCacheKeyGenerator(() => false)` or `requiresTransform`).
+- **S4 (`versions.ts` clearing):** On Vitest 4 & 5 (`ModuleRunner`), runtime relative `import(variable)` (`dep[0] === '.'`) resolves in the worker and reaches `resolveId` with `importer: null`; Vitest 4.1.11 (`experimental.fsModuleCache`, off by default) and Vitest 5.1.0 (`fsModuleCache`, on by default) skip `resolveId` on cached modules unless disabled via `defineCacheKeyGenerator(() => false)` on `ctx._fsCache` (4.1.11) or `ctx.cache._modules` (5.1.0).
 - **S5 (`processRole`, `mainAllowedChild`):** Vitest 3.0.6 workers run under `/node_modules/tinypool/dist/entry/{process,worker}.js` (not `/node_modules/vitest/`); Vite 6 / Vitest 3 on Windows also spawns `exec('net use')` and `spawnSync('node', ['-p', '...getReport()...'])` alongside `esbuild --service`.
-- **S6 (`bookkeeping`):** Vitest 5.1.0 also writes `node_modules/.vitest-cache/` (`fsModuleCache`) outside Vite's `cacheDir`.
+- **S6 (`bookkeeping`):** Vitest 4.1.11 (when `experimental.fsModuleCache` is on) and 5.1.0 also write Vitest's module cache directory (`node_modules/.experimental-vitest-cache/` on 4.1.11, `node_modules/.vitest-cache/` on 5.1.0, or `fsModuleCachePath`) outside Vite's `cacheDir`.
 - **S7 (`observe.ts`):** Vite 6 and Vite 8 never stat `.git` (0 accesses across all runs, with or without `workspaces`, directory or gitdir `.git`).
 - **S9 (Clock skew):** Measured cross-process skew on Windows is **2.46–8.07 ms** (exceeds 1 ms; Task 2 takes this to Ojas).
