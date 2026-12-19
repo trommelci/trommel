@@ -40,7 +40,7 @@
 
 ---
 
-## S3. Script forms and binary-mode reset
+## S3. Script forms and binary-mode coverage
 
 | Script kind | Vitest 3.0.6 (Vite 6.2.0) | Vitest 4.1.11 (Vite 8.3.8) | Vitest 5.1.0 (Vite 8.3.8) |
 |---|---|---|---|
@@ -58,11 +58,16 @@
 - **Two `scriptLocation` edge cases observed:**
   1. **Vite 8 `?raw`:** V8 reports `file:///.../src/data.txt%3Fraw`. `fileURLToPath` decodes `%3F` to `?` (`C:\...\data.txt?raw`). Calling `realpathSync` before stripping the `?query` throws `ENOENT`/`EINVAL`, so `scriptLocation` must strip `?query` before calling `realpathSync` (otherwise a `?raw` file behind a symlink would miss `realpath`).
   2. **Vite 6 virtual module:** V8 reports `file:///<cwd>/%00virtual:probe-mod`. `fileURLToPath` turns `%00` into a literal `\0` inside `<cwd>\0virtual:probe-mod`, which would match a repository root if `cwd` is the repository! `scriptLocation` must detect `/%00` (or `\0` after `fileURLToPath`) and return `\0virtual:...` rather than resolving it as a repository path.
-- **Binary-mode reset (`shared`):** In `out-v4-plain` (`worker 7848:0`, 5 windows) and `out-v5-plain` (`worker 16240:0`, 5 windows), `Profiler.takePreciseCoverage` in binary mode (`callCount: false, detailed: false`) resets between windows. For example, in `v5` `worker 16240:0`:
+- **Binary-mode coverage (`shared`) — probe session restart vs single-session takes:** In the probe, `stopCoverage` called `Profiler.stopPreciseCoverage`, disconnected the session, and deleted its state (`probe-provider.mjs` lines 426–448), and Vitest called `stopCoverage` after each task. Because `startCoverage` opened a new session for the next task, every window of the reused `shared` worker in `out-v4-plain` (`worker 7848:0`, 5 windows) and `out-v5-plain` (`worker 16240:0`, 5 windows) ran in a fresh restarted session rather than consecutive takes of one session. For example, in `v5` `worker 16240:0`:
   - window 2 (`test/18-shared-c.test.ts`): `shared-mod.ts` executed `["(anon)", "(anon)", "(anon)", "sharedC"]`;
   - window 3 (`test/09-env.test.ts`, does not import `shared-mod.ts`): `shared-mod.ts` did not appear as `ran: true` at all;
   - window 4 (`test/17-shared-b.test.ts`): `shared-mod.ts` executed `["(anon)", "sharedB"]` (not `sharedC`);
   - window 5 (`test/16-shared-a.test.ts`): `shared-mod.ts` executed `["(anon)", "sharedA"]` (not `sharedC` or `sharedB`).
+  That observation shows what a stop-and-restart produces, not what `Profiler.takePreciseCoverage` in one session does. A direct check ([coverage-check.mjs](2026-12-19-m2-recorder-spike/coverage-check.mjs), run on Windows Node `v26.4.0` and WSL Node `v22.22.1`) settles the single-session behavior:
+  - in one binary-mode session (`callCount: false, detailed: false`), a function `f()` called after a take is **not** reported again (`w1_ranF: ["(top)", "f"]`, `w2_ranFAgain: []`, `w3_nothingRan: []`);
+  - in count mode (`callCount: true`), it is reported again (`w2_ranFAgain: ["f"]`);
+  - after `Profiler.stopPreciseCoverage` and a new `Profiler.startPreciseCoverage`, it is reported again (`w4_afterRestart_ranF: ["f"]`).
+  Therefore (DECISIONS 66 item 2), the recorder keeps one session per worker and its `stopCoverage` does nothing (a stopped session would leave a reused worker's later windows empty); a reused worker's windows share one worker scope (DECISIONS 64 item 3).
 
 ---
 
