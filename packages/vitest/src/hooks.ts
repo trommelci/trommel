@@ -1,0 +1,1085 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import util from 'node:util';
+
+import type { ChildStart, FileEvent, FileOp, ObservedResolution } from '@trommel/core';
+
+import { RECORDER_STATE, type Captured, type RecorderState } from './payload.ts';
+
+export interface HookOptions {
+  readonly role: 'main' | 'worker';
+  readonly allowedChild: (file: string, args: readonly string[]) => boolean;
+  readonly first?: boolean;
+}
+
+type Fn = (...args: never[]) => unknown;
+type ObjectMap = Record<string, unknown>;
+
+interface BuiltinModule {
+  _resolveFilename?: (
+    request: string,
+    parent: { filename?: string } | null | undefined,
+    isMain: boolean,
+    options?: unknown,
+  ) => string;
+  isBuiltin(id: string): boolean;
+}
+
+type FileHandleObj = Record<string, unknown>;
+
+const require = createRequire(import.meta.url);
+const fs = require('node:fs') as typeof import('node:fs');
+const fsPromises = require('node:fs/promises') as typeof import('node:fs/promises');
+const childProcess = require('node:child_process') as typeof import('node:child_process');
+const workerThreads = require('node:worker_threads') as typeof import('node:worker_threads');
+const ModuleClass = require('node:module') as unknown as BuiltinModule;
+
+function nowHr(): number {
+  return Number(process.hrtime.bigint()) / 1e6;
+}
+
+function asString(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (value instanceof URL) {
+    return value.href;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  return '';
+}
+
+function resolvePathInput(arg: unknown): string | null {
+  if (typeof arg === 'string') {
+    return resolve(arg);
+  }
+  if (Buffer.isBuffer(arg)) {
+    return resolve(arg.toString('utf8'));
+  }
+  if (arg instanceof URL) {
+    if (arg.protocol !== 'file:') {
+      return null;
+    }
+    try {
+      return resolve(fileURLToPath(arg));
+    } catch {
+      return null;
+    }
+  }
+  if (typeof arg === 'object' && arg !== null && 'protocol' in arg && 'href' in arg) {
+    if (arg.protocol !== 'file:' || typeof arg.href !== 'string') {
+      return null;
+    }
+    try {
+      return resolve(fileURLToPath(new URL(arg.href)));
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function firstCommandWord(cmd: string): string {
+  const trimmed = cmd.trimStart();
+  if (trimmed.length === 0) {
+    return '';
+  }
+  const quote = trimmed[0];
+  if (quote === '"' || quote === "'") {
+    const end = trimmed.indexOf(quote, 1);
+    return end === -1 ? trimmed.slice(1) : trimmed.slice(1, end);
+  }
+  const match = /^\S+/.exec(trimmed);
+  return match ? match[0] : '';
+}
+
+function commandBasename(filePath: string): string {
+  const normalized = filePath.replaceAll('\\', '/');
+  const slash = normalized.lastIndexOf('/');
+  const base = slash === -1 ? normalized : normalized.slice(slash + 1);
+  const dot = base.lastIndexOf('.');
+  return dot > 0 ? base.slice(0, dot) : base;
+}
+
+function errCodeOf(err: unknown): string | null {
+  if (typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string') {
+    return err.code;
+  }
+  return null;
+}
+
+function isObjectRecord(value: unknown): value is ObjectMap {
+  return typeof value === 'object' && value !== null;
+}
+
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+  return isObjectRecord(value) && typeof value['then'] === 'function';
+}
+
+function hasCallback(args: readonly unknown[]): ((...cbArgs: unknown[]) => unknown) | null {
+  const last = args[args.length - 1];
+  return typeof last === 'function' ? (last as (...cbArgs: unknown[]) => unknown) : null;
+}
+
+function globResultPath(item: unknown, cwd: string): string | null {
+  if (typeof item === 'string') {
+    return resolve(cwd, item);
+  }
+  if (isObjectRecord(item) && typeof item['name'] === 'string') {
+    const parent = typeof item['parentPath'] === 'string' ? item['parentPath'] : typeof item['path'] === 'string' ? item['path'] : cwd;
+    return resolve(parent, item['name']);
+  }
+  return null;
+}
+
+function staticGlobPrefix(pattern: string, cwd: string): string {
+  const parts = pattern.replaceAll('\\', '/').split('/');
+  const prefix: string[] = [];
+  for (const part of parts) {
+    if (/[*?[\]{}]/.test(part) || /^[!+@?]\(/.test(part)) {
+      break;
+    }
+    prefix.push(part);
+  }
+  if (prefix.length === 0) {
+    return cwd;
+  }
+  const joined = prefix.join('/');
+  // A leading slash split produced an initial empty segment, so rejoin into an absolute POSIX path.
+  if (joined === '' && pattern.replaceAll('\\', '/').startsWith('/')) {
+    return '/';
+  }
+  // A Windows drive letter alone (e.g. "C:") must end with "/" so resolve does not use drive-relative cwd.
+  if (/^[a-zA-Z]:$/.test(joined)) {
+    return `${joined}/`;
+  }
+  return resolve(cwd, joined);
+}
+
+/** Return the active recorder state installed on this thread, or null if hooks are not installed. */
+export function recorderState(): RecorderState | null {
+  const state = Reflect.get(process, RECORDER_STATE) as RecorderState | undefined;
+  return state ?? null;
+}
+
+/**
+ * Install fs, child_process, worker_threads, Module._resolveFilename, and env hooks on this thread.
+ * Idempotent per thread: later calls return the first installed state.
+ */
+export function installHooks(options: HookOptions): RecorderState {
+  const existing = recorderState();
+  if (existing !== null) {
+    return existing;
+  }
+
+  const rawRealpathNative = fs.realpathSync.native;
+  const rawRealpathSync = fs.realpathSync;
+  const rawRealpathAsync = fs.realpath;
+  const rawRealpathAsyncNative = fs.realpath.native;
+  const rawStatSync = fs.statSync;
+  const rawLstatSync = fs.lstatSync;
+  const rawReaddirSync = fs.readdirSync;
+
+  const rawFs = {
+    ...fs,
+    realpathSync: Object.assign(
+      (...args: Parameters<typeof fs.realpathSync>) => rawRealpathSync.apply(fs, args),
+      { native: rawRealpathNative },
+    ),
+    realpath: Object.assign(
+      (...args: Parameters<typeof fs.realpath>) => {
+        rawRealpathAsync.apply(fs, args);
+      },
+      { native: rawRealpathAsyncNative },
+    ),
+    promises: { ...fsPromises },
+  } as typeof import('node:fs');
+
+  const fileEvents: FileEvent[] = [];
+  const resolutions: ObservedResolution[] = [];
+  const children: ChildStart[] = [];
+  const envRead = new Set<string>();
+
+  let depth = 0;
+  const suppressed = new AsyncLocalStorage<boolean>();
+  const isActive = (): boolean => depth === 0 && suppressed.getStore() !== true;
+
+  const runSuppressed = <T>(fn: () => T): T => {
+    depth++;
+    try {
+      return suppressed.run(true, fn);
+    } finally {
+      depth--;
+    }
+  };
+
+  const realPathOf = (absPath: string): string => {
+    try {
+      return rawRealpathNative(absPath);
+    } catch (err: unknown) {
+      const code = errCodeOf(err);
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+        return absPath;
+      }
+      const tail: string[] = [];
+      let cur = absPath;
+      for (;;) {
+        const parent = dirname(cur);
+        if (parent === cur) {
+          return absPath;
+        }
+        tail.push(basename(cur));
+        cur = parent;
+        try {
+          const resolved = rawRealpathNative(cur);
+          return join(resolved, ...tail.reverse());
+        } catch (ancestorErr: unknown) {
+          const ancestorCode = errCodeOf(ancestorErr);
+          if (ancestorCode !== 'ENOENT' && ancestorCode !== 'ENOTDIR') {
+            return absPath;
+          }
+        }
+      }
+    }
+  };
+
+  const foundOf = (realPath: string): 'file' | 'dir' | null => {
+    try {
+      const st = rawStatSync(realPath, { throwIfNoEntry: false });
+      if (st === undefined) {
+        return null;
+      }
+      return st.isDirectory() ? 'dir' : 'file';
+    } catch {
+      return null;
+    }
+  };
+
+  const namesOf = (realPath: string, found: 'file' | 'dir' | null): readonly string[] | undefined => {
+    if (found !== 'dir') {
+      return undefined;
+    }
+    try {
+      return rawReaddirSync(realPath);
+    } catch {
+      return undefined;
+    }
+  };
+
+  const recordFile = (op: FileOp, absPath: string, t: number): void => {
+    const real = realPathOf(absPath);
+    const found = foundOf(real);
+    if (op === 'list') {
+      const names = namesOf(real, found);
+      fileEvents.push(names === undefined ? { op, path: absPath, real, found, t } : { op, path: absPath, real, found, names, t });
+      return;
+    }
+    fileEvents.push({ op, path: absPath, real, found, t });
+  };
+
+  const recordListTree = (absDir: string, t: number, visited: Set<string>): void => {
+    const real = realPathOf(absDir);
+    if (visited.has(real)) {
+      return;
+    }
+    const found = foundOf(real);
+    if (found !== 'dir') {
+      return;
+    }
+    visited.add(real);
+    const names = namesOf(real, found);
+    fileEvents.push(names === undefined ? { op: 'list', path: absDir, real, found, t } : { op: 'list', path: absDir, real, found, names, t });
+    if (names === undefined) {
+      return;
+    }
+    for (const name of names) {
+      const childPath = join(absDir, name);
+      try {
+        const st = rawStatSync(childPath, { throwIfNoEntry: false });
+        if (st?.isDirectory()) {
+          recordListTree(childPath, t, visited);
+        }
+      } catch {
+        // ignore unreadable entries during tree walk
+      }
+    }
+  };
+
+  const recordCpWalk = (absSrc: string, t: number, dereference: boolean, visited: Set<string>): void => {
+    const statFn = dereference ? rawStatSync : rawLstatSync;
+    let st: ReturnType<typeof rawLstatSync> | undefined;
+    try {
+      st = statFn(absSrc, { throwIfNoEntry: false });
+    } catch {
+      st = undefined;
+    }
+    if (st === undefined) {
+      recordFile('read', absSrc, t);
+      return;
+    }
+    if (!st.isDirectory()) {
+      recordFile('read', absSrc, t);
+      return;
+    }
+    const real = realPathOf(absSrc);
+    if (visited.has(real)) {
+      return;
+    }
+    visited.add(real);
+    const names = namesOf(real, 'dir');
+    fileEvents.push(names === undefined ? { op: 'list', path: absSrc, real, found: 'dir', t } : { op: 'list', path: absSrc, real, found: 'dir', names, t });
+    if (names === undefined) {
+      return;
+    }
+    for (const name of names) {
+      const childPath = join(absSrc, name);
+      let childSt: ReturnType<typeof rawLstatSync> | undefined;
+      try {
+        childSt = statFn(childPath, { throwIfNoEntry: false });
+      } catch {
+        childSt = undefined;
+      }
+      if (childSt?.isDirectory()) {
+        recordCpWalk(childPath, t, dereference, visited);
+      } else {
+        recordFile('read', childPath, t);
+      }
+    }
+  };
+
+  const classifyOpenFlags = (flags: unknown, defaultMode: 'r' | 'w'): 'read' | 'write' | 'readwrite' => {
+    if (flags === undefined) {
+      return defaultMode === 'r' ? 'read' : 'write';
+    }
+    if (typeof flags === 'number') {
+      const { O_RDONLY, O_WRONLY, O_RDWR, O_APPEND, O_TRUNC } = fs.constants;
+      const acc = flags & (O_RDONLY | O_WRONLY | O_RDWR);
+      if (acc === O_RDONLY) {
+        return 'read';
+      }
+      if ((flags & O_APPEND) !== 0) {
+        return 'readwrite';
+      }
+      if ((flags & O_TRUNC) !== 0) {
+        return 'write';
+      }
+      return 'readwrite';
+    }
+    if (typeof flags === 'string') {
+      if (flags === 'r' || flags === 'rs' || flags === 'sr') {
+        return 'read';
+      }
+      if (flags === 'w' || flags === 'wx' || flags === 'xw' || flags === 'w+' || flags === 'wx+' || flags === 'xw+') {
+        return 'write';
+      }
+      return 'readwrite';
+    }
+    return 'readwrite';
+  };
+
+  const copyProps = (orig: Fn, wrapped: Fn, beforeOpOnPromisify?: FileOp): void => {
+    for (const key of Reflect.ownKeys(orig)) {
+      if (key === 'prototype' || key === util.promisify.custom) {
+        continue;
+      }
+      const desc = Object.getOwnPropertyDescriptor(orig, key);
+      if (!desc) {
+        continue;
+      }
+      try {
+        Object.defineProperty(wrapped, key, key === 'length' || key === 'name' ? desc : { ...desc, configurable: true });
+      } catch {
+        // ignore non-redefinable properties
+      }
+    }
+    const origCustom = Reflect.get(orig, util.promisify.custom) as Fn | undefined;
+    if (typeof origCustom === 'function') {
+      const wrappedCustom = function (this: unknown, ...args: unknown[]): unknown {
+        if (beforeOpOnPromisify !== undefined && isActive()) {
+          const abs = resolvePathInput(args[0]);
+          if (abs !== null) {
+            recordFile(beforeOpOnPromisify, abs, nowHr());
+          }
+        }
+        return runSuppressed(() => origCustom.apply(this, args as never[]));
+      };
+      try {
+        Object.defineProperty(wrapped, util.promisify.custom, {
+          value: wrappedCustom,
+          configurable: true,
+          writable: true,
+        });
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const invokeWithSuppressed = (
+    orig: Fn,
+    thisArg: unknown,
+    args: unknown[],
+    mode: 'sync' | 'cb' | 'promise',
+    onSuccess?: (result: unknown) => void,
+  ): unknown => {
+    if (mode === 'cb') {
+      const snap = AsyncLocalStorage.snapshot();
+      const cb = hasCallback(args);
+      if (cb !== null) {
+        const callArgs = [...args];
+        callArgs[callArgs.length - 1] = function (this: unknown, ...cbArgs: unknown[]): unknown {
+          if (cbArgs[0] == null && onSuccess !== undefined) {
+            onSuccess(cbArgs[1]);
+          }
+          return snap(() => cb.apply(this, cbArgs));
+        };
+        return runSuppressed(() => orig.apply(thisArg, callArgs as never[]));
+      }
+      return runSuppressed(() => orig.apply(thisArg, args as never[]));
+    }
+    if (mode === 'promise') {
+      const promise = runSuppressed(() => orig.apply(thisArg, args as never[]));
+      if (onSuccess !== undefined && isPromiseLike(promise)) {
+        return promise.then((result) => {
+          onSuccess(result);
+          return result;
+        });
+      }
+      return promise;
+    }
+    const result = runSuppressed(() => orig.apply(thisArg, args as never[]));
+    if (onSuccess !== undefined) {
+      onSuccess(result);
+    }
+    return result;
+  };
+
+  const installWrapper = (
+    target: ObjectMap,
+    prop: string,
+    mode: 'sync' | 'cb' | 'promise',
+    handler: (args: unknown[], orig: Fn, thisArg: unknown) => unknown,
+    beforeOpOnPromisify?: FileOp,
+  ): void => {
+    const orig = target[prop];
+    if (typeof orig !== 'function') {
+      return;
+    }
+    const origFn = orig as Fn;
+    const wrapped = function (this: unknown, ...args: unknown[]): unknown {
+      if (!isActive()) {
+        return invokeWithSuppressed(origFn, this, args, mode === 'cb' ? 'cb' : 'sync');
+      }
+      return handler(args, origFn, this);
+    };
+    copyProps(origFn, wrapped, beforeOpOnPromisify);
+    target[prop] = wrapped;
+  };
+
+  const wrapSimpleBefore = (target: ObjectMap, prop: string, op: FileOp, mode: 'sync' | 'cb' | 'promise'): void => {
+    installWrapper(
+      target,
+      prop,
+      mode,
+      (args, orig, thisArg) => {
+        const abs = resolvePathInput(args[0]);
+        if (abs !== null) {
+          const t = nowHr();
+          if (
+            op === 'list' &&
+            prop.startsWith('readdir') &&
+            isObjectRecord(args[1]) &&
+            Boolean(args[1]['recursive'])
+          ) {
+            recordListTree(abs, t, new Set());
+          } else {
+            recordFile(op, abs, t);
+          }
+        }
+        return invokeWithSuppressed(orig, thisArg, args, mode);
+      },
+      op,
+    );
+  };
+
+  const wrapPathMutation = (
+    target: ObjectMap,
+    prop: string,
+    mode: 'sync' | 'cb' | 'promise',
+    readArgIdx: number | null,
+    writeArgIdx: number,
+  ): void => {
+    installWrapper(target, prop, mode, (args, orig, thisArg) => {
+      const readPath = readArgIdx === null ? null : resolvePathInput(args[readArgIdx]);
+      const writePath = resolvePathInput(args[writeArgIdx]);
+      if (readPath !== null) {
+        recordFile('read', readPath, nowHr());
+      }
+      return invokeWithSuppressed(
+        orig,
+        thisArg,
+        args,
+        mode,
+        writePath === null
+          ? undefined
+          : () => {
+              recordFile('write', writePath, nowHr());
+            },
+      );
+    });
+  };
+
+  const wrapTruncate = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
+    installWrapper(target, prop, mode, (args, orig, thisArg) => {
+      const abs = resolvePathInput(args[0]);
+      const len = typeof args[1] === 'number' ? args[1] : 0;
+      if (abs !== null && len > 0) {
+        recordFile('read', abs, nowHr());
+      }
+      return invokeWithSuppressed(
+        orig,
+        thisArg,
+        args,
+        mode,
+        abs === null
+          ? undefined
+          : () => {
+              recordFile('write', abs, nowHr());
+            },
+      );
+    });
+  };
+
+  const wrapOpen = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise', attachHandle: boolean): void => {
+    installWrapper(target, prop, mode, (args, orig, thisArg) => {
+      const abs = resolvePathInput(args[0]);
+      const flags = typeof args[1] === 'string' || typeof args[1] === 'number' ? args[1] : undefined;
+      const openKind = classifyOpenFlags(flags, 'r');
+      if (abs !== null && openKind !== 'write') {
+        recordFile('read', abs, nowHr());
+      }
+      return invokeWithSuppressed(orig, thisArg, args, mode, (result) => {
+        if (abs !== null && openKind !== 'read') {
+          recordFile('write', abs, nowHr());
+        }
+        if (attachHandle && abs !== null && isObjectRecord(result)) {
+          wrapFileHandle(result, abs);
+        }
+      });
+    });
+  };
+
+  const wrapCp = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
+    installWrapper(target, prop, mode, (args, orig, thisArg) => {
+      const src = resolvePathInput(args[0]);
+      const dst = resolvePathInput(args[1]);
+      const dereference = isObjectRecord(args[2]) && Boolean(args[2]['dereference']);
+      if (src !== null) {
+        recordCpWalk(src, nowHr(), dereference, new Set());
+      }
+      return invokeWithSuppressed(
+        orig,
+        thisArg,
+        args,
+        mode,
+        dst === null
+          ? undefined
+          : () => {
+              recordFile('write', dst, nowHr());
+            },
+      );
+    });
+  };
+
+  const wrapRename = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
+    installWrapper(target, prop, mode, (args, orig, thisArg) => {
+      const src = resolvePathInput(args[0]);
+      const dst = resolvePathInput(args[1]);
+      if (src !== null) {
+        recordFile('read', src, nowHr());
+      }
+      return invokeWithSuppressed(orig, thisArg, args, mode, () => {
+        const t = nowHr();
+        if (src !== null) {
+          recordFile('remove', src, t);
+        }
+        if (dst !== null) {
+          recordFile('write', dst, t);
+        }
+      });
+    });
+  };
+
+  const wrapMkdir = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
+    installWrapper(target, prop, mode, (args, orig, thisArg) => {
+      const abs = resolvePathInput(args[0]);
+      const recursive = isObjectRecord(args[1]) && Boolean(args[1]['recursive']);
+      const toCreate: string[] = [];
+      if (abs !== null) {
+        try {
+          if (rawLstatSync(abs, { throwIfNoEntry: false }) === undefined) {
+            if (!recursive) {
+              toCreate.push(abs);
+            } else {
+              let cur = abs;
+              for (;;) {
+                toCreate.push(cur);
+                const parent = dirname(cur);
+                if (parent === cur) {
+                  break;
+                }
+                if (rawLstatSync(parent, { throwIfNoEntry: false }) !== undefined) {
+                  break;
+                }
+                cur = parent;
+              }
+              toCreate.reverse();
+            }
+          }
+        } catch {
+          // if probing fails, let orig throw or handle normally
+        }
+      }
+      return invokeWithSuppressed(orig, thisArg, args, mode, () => {
+        if (toCreate.length === 0) {
+          return;
+        }
+        const t = nowHr();
+        for (const dir of toCreate) {
+          recordFile('write', dir, t);
+        }
+      });
+    });
+  };
+
+  const wrapMkdtemp = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
+    installWrapper(target, prop, mode, (args, orig, thisArg) =>
+      invokeWithSuppressed(orig, thisArg, args, mode, (result) => {
+        const created = resolvePathInput(result);
+        if (created !== null) {
+          recordFile('write', created, nowHr());
+        }
+      }),
+    );
+  };
+
+  const wrapRemove = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
+    installWrapper(target, prop, mode, (args, orig, thisArg) => {
+      const abs = resolvePathInput(args[0]);
+      let existed = false;
+      if (abs !== null) {
+        try {
+          existed = rawLstatSync(abs, { throwIfNoEntry: false }) !== undefined;
+        } catch {
+          existed = false;
+        }
+      }
+      return invokeWithSuppressed(orig, thisArg, args, mode, () => {
+        if (abs !== null && existed) {
+          recordFile('remove', abs, nowHr());
+        }
+      });
+    });
+  };
+
+  const streamOptionsWithRawFs = (optArg: unknown): Record<string, unknown> => {
+    if (optArg === undefined) {
+      return { fs: rawFs };
+    }
+    if (typeof optArg === 'string') {
+      return { encoding: optArg, fs: rawFs };
+    }
+    if (isObjectRecord(optArg) && optArg['fs'] === undefined) {
+      return { ...optArg, fs: rawFs };
+    }
+    return optArg as Record<string, unknown>;
+  };
+
+  const wrapCreateReadStream = (target: ObjectMap, prop: string): void => {
+    installWrapper(target, prop, 'sync', (args, orig, thisArg) => {
+      const abs = resolvePathInput(args[0]);
+      if (abs !== null) {
+        recordFile('read', abs, nowHr());
+      }
+      const nextArgs = [args[0], streamOptionsWithRawFs(args[1])];
+      return invokeWithSuppressed(orig, thisArg, nextArgs, 'sync');
+    });
+  };
+
+  const attachWriteStreamHook = (stream: unknown, abs: string): void => {
+    if (isObjectRecord(stream) && typeof stream['once'] === 'function') {
+      (stream['once'] as (ev: string, fn: () => void) => void)('open', () => {
+        recordFile('write', abs, nowHr());
+      });
+    }
+  };
+
+  const wrapCreateWriteStream = (target: ObjectMap, prop: string): void => {
+    installWrapper(target, prop, 'sync', (args, orig, thisArg) => {
+      const abs = resolvePathInput(args[0]);
+      const flags = isObjectRecord(args[1]) ? args[1]['flags'] : undefined;
+      const openKind = classifyOpenFlags(flags, 'w');
+      if (abs !== null && openKind !== 'write') {
+        recordFile('read', abs, nowHr());
+      }
+      const nextArgs = [args[0], streamOptionsWithRawFs(args[1])];
+      const stream = invokeWithSuppressed(orig, thisArg, nextArgs, 'sync');
+      if (abs !== null) {
+        attachWriteStreamHook(stream, abs);
+      }
+      return stream;
+    });
+  };
+
+  const wrapGlob = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
+    const orig = target[prop];
+    if (typeof orig !== 'function') {
+      return;
+    }
+    const origFn = orig as Fn;
+    const wrapped = function (this: unknown, ...args: unknown[]): unknown {
+      if (!isActive()) {
+        return invokeWithSuppressed(origFn, this, args, mode === 'cb' ? 'cb' : 'sync');
+      }
+      const opts = isObjectRecord(args[1]) ? args[1] : undefined;
+      const cwd = (opts ? resolvePathInput(opts['cwd']) : null) ?? process.cwd();
+      const patterns = typeof args[0] === 'string' ? [args[0]] : Array.isArray(args[0]) ? args[0].filter((x): x is string => typeof x === 'string') : [];
+      const tBefore = nowHr();
+      const visited = new Set<string>();
+      for (const pattern of patterns) {
+        recordListTree(staticGlobPrefix(pattern, cwd), tBefore, visited);
+      }
+      const recordMatches = (matches: unknown): void => {
+        if (!Array.isArray(matches)) {
+          return;
+        }
+        for (const item of matches) {
+          const p = globResultPath(item, cwd);
+          if (p !== null) {
+            recordFile('stat', p, tBefore);
+          }
+        }
+      };
+
+      if (mode === 'sync') {
+        const res = runSuppressed(() => origFn.apply(this, args as never[]));
+        recordMatches(res);
+        return res;
+      }
+      if (mode === 'cb') {
+        const snap = AsyncLocalStorage.snapshot();
+        const cb = hasCallback(args);
+        if (cb !== null) {
+          const callArgs = [...args];
+          callArgs[callArgs.length - 1] = function (this: unknown, ...cbArgs: unknown[]): unknown {
+            if (cbArgs[0] == null) {
+              recordMatches(cbArgs[1]);
+            }
+            return snap(() => cb.apply(this, cbArgs));
+          };
+          return runSuppressed(() => origFn.apply(this, callArgs as never[]));
+        }
+        return runSuppressed(() => origFn.apply(this, args as never[]));
+      }
+      // Async iterator returned by fs.promises.glob
+      const iter = runSuppressed(() => origFn.apply(this, args as never[])) as AsyncIterableIterator<unknown>;
+      if (isObjectRecord(iter) && typeof iter.next === 'function') {
+        const origNext = iter.next.bind(iter);
+        iter.next = (...nextArgs: unknown[]): Promise<IteratorResult<unknown>> =>
+          runSuppressed(() => (origNext as (...a: unknown[]) => Promise<IteratorResult<unknown>>)(...nextArgs)).then(
+            (step) => {
+              if (!step.done) {
+                const p = globResultPath(step.value, cwd);
+                if (p !== null) {
+                  recordFile('stat', p, tBefore);
+                }
+              }
+              return step;
+            },
+          );
+      }
+      return iter;
+    };
+    copyProps(origFn, wrapped);
+    target[prop] = wrapped;
+  };
+
+  function wrapFileHandle(handle: FileHandleObj, absPath: string): void {
+    const wrapHandleRead = (method: string, op: FileOp): void => {
+      const orig = handle[method];
+      if (typeof orig !== 'function') {
+        return;
+      }
+      handle[method] = function (this: unknown, ...args: unknown[]): unknown {
+        if (isActive()) {
+          recordFile(op, absPath, nowHr());
+        }
+        return runSuppressed(() => (orig as Fn).apply(this, args as never[]));
+      };
+    };
+    const wrapHandleWrite = (method: string, readBefore: (args: readonly unknown[]) => boolean): void => {
+      const orig = handle[method];
+      if (typeof orig !== 'function') {
+        return;
+      }
+      handle[method] = function (this: unknown, ...args: unknown[]): unknown {
+        const active = isActive();
+        if (active && readBefore(args)) {
+          recordFile('read', absPath, nowHr());
+        }
+        const res = runSuppressed(() => (orig as Fn).apply(this, args as never[]));
+        if (active && isPromiseLike(res)) {
+          return res.then((val) => {
+            recordFile('write', absPath, nowHr());
+            return val;
+          });
+        }
+        return res;
+      };
+    };
+
+    for (const m of ['readFile', 'read', 'readv', 'readLines', 'createReadStream', 'readableWebStream']) {
+      wrapHandleRead(m, 'read');
+    }
+    wrapHandleRead('stat', 'stat');
+    wrapHandleWrite('writeFile', () => false);
+    wrapHandleWrite('appendFile', () => true);
+    wrapHandleWrite('write', () => true);
+    wrapHandleWrite('writev', () => true);
+    wrapHandleWrite('truncate', (args) => typeof args[0] === 'number' && args[0] > 0);
+
+    const origCws = handle['createWriteStream'];
+    if (typeof origCws === 'function') {
+      handle['createWriteStream'] = function (this: unknown, ...args: unknown[]): unknown {
+        const active = isActive();
+        const flags = isObjectRecord(args[0]) ? args[0]['flags'] : undefined;
+        if (active && classifyOpenFlags(flags, 'w') !== 'write') {
+          recordFile('read', absPath, nowHr());
+        }
+        const stream = runSuppressed(() => (origCws as Fn).apply(this, args as never[]));
+        if (active) {
+          attachWriteStreamHook(stream, absPath);
+        }
+        return stream;
+      };
+    }
+  }
+
+  // Patch fs sync, callback, and fs.promises methods uniformly.
+  const fsObj = fs as unknown as ObjectMap;
+  const fspObj = fsPromises as unknown as ObjectMap;
+
+  const READ_BASES = ['readFile'] as const;
+  const STAT_BASES = ['stat', 'lstat', 'access', 'realpath', 'readlink'] as const;
+  const LIST_BASES = ['readdir', 'opendir'] as const;
+
+  for (const base of READ_BASES) {
+    wrapSimpleBefore(fsObj, `${base}Sync`, 'read', 'sync');
+    wrapSimpleBefore(fsObj, base, 'read', 'cb');
+    wrapSimpleBefore(fspObj, base, 'read', 'promise');
+  }
+  for (const base of STAT_BASES) {
+    wrapSimpleBefore(fsObj, `${base}Sync`, 'stat', 'sync');
+    wrapSimpleBefore(fsObj, base, 'stat', 'cb');
+    wrapSimpleBefore(fspObj, base, 'stat', 'promise');
+  }
+  // Wrap .native on the wrapped realpath/realpathSync functions without mutating rawRealpathSync.
+  wrapSimpleBefore(fs.realpathSync as unknown as ObjectMap, 'native', 'stat', 'sync');
+  wrapSimpleBefore(fs.realpath as unknown as ObjectMap, 'native', 'stat', 'cb');
+  wrapSimpleBefore(fsObj, 'existsSync', 'stat', 'sync');
+  wrapSimpleBefore(fsObj, 'exists', 'stat', 'cb');
+
+  for (const base of LIST_BASES) {
+    wrapSimpleBefore(fsObj, `${base}Sync`, 'list', 'sync');
+    wrapSimpleBefore(fsObj, base, 'list', 'cb');
+    wrapSimpleBefore(fspObj, base, 'list', 'promise');
+  }
+
+  wrapOpen(fsObj, 'openSync', 'sync', false);
+  wrapOpen(fsObj, 'open', 'cb', false);
+  wrapOpen(fspObj, 'open', 'promise', true);
+
+  wrapCreateReadStream(fsObj, 'createReadStream');
+  wrapCreateWriteStream(fsObj, 'createWriteStream');
+
+  const wrapBoth = (
+    name: string,
+    fn: (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise') => void,
+  ): void => {
+    fn(fsObj, `${name}Sync`, 'sync');
+    fn(fsObj, name, 'cb');
+    fn(fspObj, name, 'promise');
+  };
+
+  wrapBoth('writeFile', (t, p, m) => {
+    wrapPathMutation(t, p, m, null, 0);
+  });
+  wrapBoth('appendFile', (t, p, m) => {
+    wrapPathMutation(t, p, m, 0, 0);
+  });
+  wrapBoth('truncate', wrapTruncate);
+  wrapBoth('copyFile', (t, p, m) => {
+    wrapPathMutation(t, p, m, 0, 1);
+  });
+  wrapBoth('cp', wrapCp);
+  wrapBoth('rename', wrapRename);
+  wrapBoth('link', (t, p, m) => {
+    wrapPathMutation(t, p, m, 0, 1);
+  });
+  wrapBoth('symlink', (t, p, m) => {
+    wrapPathMutation(t, p, m, null, 1);
+  });
+  wrapBoth('mkdir', wrapMkdir);
+  wrapBoth('mkdtemp', wrapMkdtemp);
+  wrapBoth('rm', wrapRemove);
+  wrapBoth('rmdir', wrapRemove);
+  wrapBoth('unlink', wrapRemove);
+
+  wrapGlob(fsObj, 'globSync', 'sync');
+  wrapGlob(fsObj, 'glob', 'cb');
+  wrapGlob(fspObj, 'glob', 'promise');
+
+  // Patch child_process functions.
+  const cpObj = childProcess as unknown as ObjectMap;
+  for (const method of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'] as const) {
+    const orig = cpObj[method];
+    if (typeof orig !== 'function') {
+      continue;
+    }
+    const origFn = orig as Fn;
+    const isExec = method === 'exec' || method === 'execSync';
+    const isFork = method === 'fork';
+    const wrapped = function (this: unknown, ...args: unknown[]): unknown {
+      if (isActive()) {
+        const rawFile = args[0];
+        const fileStr = isExec
+          ? asString(rawFile)
+          : (rawFile instanceof URL && rawFile.protocol === 'file:' ? fileURLToPath(rawFile) : asString(rawFile));
+        const cmdArgs = !isExec && Array.isArray(args[1]) ? args[1].map(String) : [];
+        const command = isFork
+          ? commandBasename(process.execPath)
+          : isExec
+            ? commandBasename(firstCommandWord(fileStr))
+            : commandBasename(fileStr);
+        const allowed = options.role === 'main' ? options.allowedChild(fileStr, cmdArgs) : false;
+        children.push({ command, allowed });
+      }
+      return runSuppressed(() => origFn.apply(this, args as never[]));
+    };
+    copyProps(origFn, wrapped);
+    try {
+      cpObj[method] = wrapped;
+    } catch {
+      // ignore if non-writable
+    }
+  }
+
+  // Patch worker_threads.Worker.
+  const OrigWorker = workerThreads.Worker;
+  const WrappedWorker = new Proxy(OrigWorker, {
+    construct(Target, argsList: unknown[], newTarget) {
+      if (isActive()) {
+        const arg0 = argsList[0];
+        const fileStr =
+          arg0 instanceof URL && arg0.protocol === 'file:'
+            ? fileURLToPath(arg0)
+            : asString(arg0);
+        const allowed = options.role === 'main' ? options.allowedChild(fileStr, []) : false;
+        children.push({ command: 'worker_threads', allowed });
+      }
+      return runSuppressed(() => Reflect.construct(Target, argsList, newTarget) as object);
+    },
+  });
+  try {
+    (workerThreads as unknown as ObjectMap)['Worker'] = WrappedWorker;
+  } catch {
+    // ignore
+  }
+
+  // Patch Module._resolveFilename.
+  const origResolveFilename = ModuleClass._resolveFilename;
+  if (typeof origResolveFilename === 'function') {
+    ModuleClass._resolveFilename = function (
+      this: unknown,
+      request: string,
+      parent: { filename?: string } | null | undefined,
+      isMain: boolean,
+      resolveOptions?: unknown,
+    ): string {
+      const parentFile = parent && typeof parent.filename === 'string' && parent.filename !== '' ? parent.filename : null;
+      if (!isActive() || parentFile === null) {
+        return runSuppressed(() => origResolveFilename.call(this, request, parent, isMain, resolveOptions));
+      }
+      const importer = realPathOf(resolve(parentFile));
+      try {
+        const resolved = runSuppressed(() => origResolveFilename.call(this, request, parent, isMain, resolveOptions));
+        const target = ModuleClass.isBuiltin(resolved) ? resolved : realPathOf(resolve(resolved));
+        resolutions.push({ importer, specifier: request, target, via: 'require' });
+        return resolved;
+      } catch (err: unknown) {
+        resolutions.push({ importer, specifier: request, target: null, via: 'require' });
+        throw err;
+      }
+    };
+  }
+
+  try {
+    syncBuiltinESMExports();
+  } catch {
+    // ignore
+  }
+
+  let envTracked = false;
+  const state: RecorderState = {
+    role: options.role,
+    first: options.first ?? false,
+    worker: `${process.pid}-${workerThreads.threadId}-${randomUUID()}`,
+    raw: rawFs,
+    session: null,
+    drain(): Captured {
+      const out: Captured = {
+        files: fileEvents.splice(0, fileEvents.length),
+        resolutions: resolutions.splice(0, resolutions.length),
+        children: children.splice(0, children.length),
+        envRead: [...envRead].sort(),
+      };
+      envRead.clear();
+      return out;
+    },
+    trackEnv(): void {
+      if (envTracked) {
+        return;
+      }
+      envTracked = true;
+      const realEnv = process.env;
+      process.env = new Proxy(realEnv, {
+        get(target, prop) {
+          if (typeof prop === 'string' && isActive()) {
+            envRead.add(prop);
+          }
+          return Reflect.get(target, prop, target) as unknown;
+        },
+        has(target, prop) {
+          if (typeof prop === 'string' && isActive()) {
+            envRead.add(prop);
+          }
+          return Reflect.has(target, prop);
+        },
+      });
+    },
+  };
+
+  Object.defineProperty(process, RECORDER_STATE, {
+    value: state,
+    configurable: true,
+    writable: true,
+    enumerable: false,
+  });
+
+  return state;
+}

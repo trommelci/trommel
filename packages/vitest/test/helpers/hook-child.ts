@@ -1,0 +1,309 @@
+import { execSync, fork, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import util from 'node:util';
+import { Worker } from 'node:worker_threads';
+
+import { installHooks, recorderState } from '../../src/hooks.ts';
+
+const scenario = process.argv[2];
+const tmp = process.argv[3];
+
+if (scenario === undefined || tmp === undefined) {
+  throw new Error('usage: hook-child.ts <scenario> <tmpDir>');
+}
+
+if (scenario === 'clock-worker') {
+  installHooks({ role: 'worker', allowedChild: () => false });
+  const target = join(tmp, 'clock.txt');
+  process.on('message', (msg: unknown) => {
+    if (msg === 'stop') {
+      process.exit(0);
+    }
+    fs.readFileSync(target, 'utf8');
+    process.send?.(recorderState()!.drain());
+  });
+} else if (scenario === 'clock') {
+  const childUrl = import.meta.filename;
+  const child = fork(childUrl, ['clock-worker', tmp], { stdio: 'ignore' });
+  const results: { before: number; after: number; t: number }[] = [];
+  for (let i = 0; i < 20; i++) {
+    const before = Number(process.hrtime.bigint()) / 1e6;
+    const drained = await new Promise<{ files: { op: string; t: number }[] }>((resolve, reject) => {
+      child.once('message', (msg: { files: { op: string; t: number }[] }) => {
+        resolve(msg);
+      });
+      child.once('error', reject);
+      child.send('read');
+    });
+    const after = Number(process.hrtime.bigint()) / 1e6;
+    const read = drained.files.find((e) => e.op === 'read');
+    if (!read) {
+      throw new Error(`missing read in round ${i}`);
+    }
+    results.push({ before, after, t: read.t });
+  }
+  child.send('stop');
+  await new Promise<void>((resolve) => {
+    child.once('exit', () => {
+      resolve();
+    });
+  });
+  process.stdout.write(JSON.stringify(results));
+} else if (scenario === 'main-children') {
+  const calls: { file: string; args: readonly string[] }[] = [];
+  const state = installHooks({
+    role: 'main',
+    allowedChild: (file, args) => {
+      calls.push({ file, args: [...args] });
+      return false;
+    },
+  });
+  execSync('node -e 0', { stdio: 'ignore' });
+  const childMod = join(tmp, 'fork-target.mjs');
+  await new Promise<void>((resolve, reject) => {
+    const cp = fork(childMod, ['x'], { stdio: 'ignore' });
+    cp.once('exit', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`fork exited with ${code}`));
+    });
+    cp.once('error', reject);
+  });
+  process.stdout.write(JSON.stringify({ calls, captured: state.drain() }));
+} else {
+  const state = installHooks({ role: 'worker', allowedChild: () => false });
+
+  switch (scenario) {
+    case 'read-forms': {
+      const f = join(tmp, 'f.txt');
+      fs.readFileSync(f, 'utf8');
+      await fs.promises.readFile(f, 'utf8');
+      await new Promise<void>((resolve, reject) => {
+        fs.readFile(f, 'utf8', (err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'exists-miss': {
+      fs.existsSync(join(tmp, 'a', 'b', 'c'));
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'readdir': {
+      fs.readdirSync(join(tmp, 'dir'));
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'write-new': {
+      fs.writeFileSync(join(tmp, 'new.txt'), 'hello');
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'append': {
+      fs.appendFileSync(join(tmp, 'app.txt'), 'world');
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'rename': {
+      fs.renameSync(join(tmp, 'a.txt'), join(tmp, 'p.txt'));
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'mkdir': {
+      const target = join(tmp, 'x', 'y', 'z');
+      fs.mkdirSync(target, { recursive: true });
+      fs.mkdirSync(target, { recursive: true });
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'cp': {
+      fs.cpSync(join(tmp, 'src'), join(tmp, 'dst'), { recursive: true });
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'open-modes': {
+      const fd1 = fs.openSync(join(tmp, 'p.txt'), 'r+');
+      fs.closeSync(fd1);
+      const fd2 = fs.openSync(join(tmp, 'q.txt'), 'r');
+      fs.closeSync(fd2);
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'children': {
+      spawnSync(process.execPath, ['-e', '0'], { stdio: 'ignore' });
+      const w = new Worker('setTimeout(() => {}, 0)', { eval: true });
+      await new Promise<void>((resolve, reject) => {
+        w.once('exit', () => {
+          resolve();
+        });
+        w.once('error', reject);
+      });
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'require': {
+      const req = createRequire(join(tmp, 'entry.mjs'));
+      req('./local.cjs');
+      let missingCode: string | null = null;
+      try {
+        req('./missing.cjs');
+      } catch (err: unknown) {
+        if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
+          missingCode = err.code;
+        }
+      }
+      state.raw.writeFileSync(join(tmp, 'req-meta.json'), JSON.stringify({ missingCode }));
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'symlink': {
+      fs.readFileSync(join(tmp, 'link', 'f.txt'), 'utf8');
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'path-forms': {
+      const p = join(tmp, 'f.txt');
+      fs.readFileSync(p, 'utf8');
+      fs.readFileSync(Buffer.from(p, 'utf8'), 'utf8');
+      fs.readFileSync(pathToFileURL(p), 'utf8');
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'preservation': {
+      const req = createRequire(import.meta.url);
+      const missing = join(tmp, 'does-not-exist.txt');
+      const hasNativeRealpath = typeof fs.realpathSync.native === 'function';
+      const existsFn = Reflect.get(fs, 'exists') as (path: string, cb: (exists: boolean) => void) => void;
+      const existsPromisified = await (util.promisify(existsFn) as unknown as (path: string) => Promise<boolean>)(missing);
+      const samePromises = fs.promises === req('node:fs/promises');
+      await import(pathToFileURL(join(tmp, 'esm-reader.mjs')).href);
+
+      let syncErr: { code: string | null; path: string | null } = { code: null, path: null };
+      try {
+        fs.readFileSync(missing);
+      } catch (err: unknown) {
+        if (err && typeof err === 'object') {
+          const e = err as { code?: unknown; path?: unknown };
+          syncErr = {
+            code: typeof e.code === 'string' ? e.code : null,
+            path: typeof e.path === 'string' ? e.path : null,
+          };
+        }
+      }
+
+      let cbCount = 0;
+      let cbCode: string | null = null;
+      await new Promise<void>((resolve) => {
+        fs.readFile(missing, (err) => {
+          cbCount++;
+          if (err && 'code' in err && typeof err.code === 'string') {
+            cbCode = err.code;
+          }
+          resolve();
+        });
+      });
+
+      state.raw.writeFileSync(
+        join(tmp, 'pres-meta.json'),
+        JSON.stringify({ hasNativeRealpath, existsPromisified, samePromises, syncErr, cbCount, cbCode }),
+      );
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'idempotent': {
+      const second = installHooks({ role: 'worker', allowedChild: () => false });
+      fs.readFileSync(join(tmp, 'f.txt'), 'utf8');
+      state.raw.writeFileSync(
+        join(tmp, 'idemp-meta.json'),
+        JSON.stringify({ sameRef: state === second, worker1: state.worker, worker2: second.worker }),
+      );
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'track-env': {
+      state.trackEnv();
+      const readFoo = process.env['FOO'];
+      const hasBar = 'BAR' in process.env;
+      if (readFoo !== undefined && !hasBar) {
+        throw new Error('unreachable');
+      }
+      const capturedBeforeRead = state.drain();
+      Reflect.set(process.env, 'N', 1);
+      const nVal = process.env['N'];
+      const childOut = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.env.N))'], {
+        encoding: 'utf8',
+      });
+      state.raw.writeFileSync(
+        join(tmp, 'env-meta.json'),
+        JSON.stringify({ nType: typeof nVal, nVal, childN: childOut.stdout }),
+      );
+      process.stdout.write(JSON.stringify(capturedBeforeRead));
+      break;
+    }
+
+    case 'win-drive': {
+      const target = join(tmp, 'f.txt');
+      const lower = target[0]!.toLowerCase() + target.slice(1);
+      fs.readFileSync(lower, 'utf8');
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'extra-ops': {
+      // Truncate >0 vs 0, unlink, rm(force on missing), FileHandle, createWriteStream
+      const f = join(tmp, 'trunc.txt');
+      fs.truncateSync(f, 3);
+      fs.truncateSync(f, 0);
+      fs.unlinkSync(join(tmp, 'gone.txt'));
+      fs.rmSync(join(tmp, 'never-existed.txt'), { force: true });
+      const fh = await fs.promises.open(join(tmp, 'fh.txt'), 'w+');
+      await fh.writeFile('abc');
+      await fh.truncate(2);
+      await fh.close();
+      await new Promise<void>((resolve, reject) => {
+        const ws = fs.createWriteStream(join(tmp, 'ws.txt'), { flags: 'a' });
+        ws.once('error', reject);
+        ws.once('close', resolve);
+        ws.end('written');
+      });
+      fs.copyFileSync(join(tmp, 'fh.txt'), join(tmp, 'copied.txt'));
+      fs.linkSync(join(tmp, 'fh.txt'), join(tmp, 'linked.txt'));
+      fs.symlinkSync(join(tmp, 'symtarget'), join(tmp, 'symdir'), process.platform === 'win32' ? 'junction' : 'dir');
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'async-cp-glob': {
+      await fs.promises.cp(join(tmp, 'src'), join(tmp, 'dst'), { recursive: true });
+      const globSyncFn = Reflect.get(fs, 'globSync') as ((pattern: string) => string[]) | undefined;
+      if (typeof globSyncFn === 'function') {
+        globSyncFn(`${join(tmp, 'src').replaceAll('\\', '/')}/**/*.txt`);
+      }
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    default:
+      throw new Error(`unknown scenario: ${scenario}`);
+  }
+}

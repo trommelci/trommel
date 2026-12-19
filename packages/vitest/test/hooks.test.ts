@@ -1,0 +1,390 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { Captured } from '../src/payload.ts';
+import { cleanEnv } from './helpers/clean-env.ts';
+
+const CHILD = join(import.meta.dirname, 'helpers', 'hook-child.ts');
+
+function runChild(scenario: string, tmp: string): string {
+  const res = spawnSync(process.execPath, [CHILD, scenario, tmp], {
+    env: cleanEnv(),
+    encoding: 'utf8',
+  });
+  if (res.status !== 0) {
+    throw new Error(`hook-child ${scenario} failed (${res.status}):\n${res.stderr}\n${res.stdout}`);
+  }
+  return res.stdout;
+}
+
+function runScenario(scenario: string, tmp: string): Captured {
+  return JSON.parse(runChild(scenario, tmp)) as Captured;
+}
+
+describe('hooks', () => {
+  const dirs: string[] = [];
+
+  const makeTmp = (): string => {
+    const dir = fs.mkdtempSync(join(tmpdir(), 'trommel-hooks-'));
+    dirs.push(dir);
+    return dir;
+  };
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0, dirs.length)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('readFileSync, fs.promises.readFile and callback readFile each give one read', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const f = join(tmp, 'f.txt');
+    fs.writeFileSync(f, 'hello');
+    const real = fs.realpathSync.native(f);
+    const out = runScenario('read-forms', tmp);
+    expect(out.files).toHaveLength(3);
+    for (const ev of out.files) {
+      expect(ev.op).toBe('read');
+      expect(ev.found).toBe('file');
+      expect(ev.real).toBe(real);
+    }
+  });
+
+  it('existsSync miss gives stat with found null and deepest existing ancestor realpath', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const a = join(tmp, 'a');
+    fs.mkdirSync(a);
+    const out = runScenario('exists-miss', tmp);
+    expect(out.files).toHaveLength(1);
+    const ev = out.files[0]!;
+    expect(ev.op).toBe('stat');
+    expect(ev.found).toBeNull();
+    expect(ev.real).toBe(join(fs.realpathSync.native(a), 'b', 'c'));
+  });
+
+  it('readdirSync gives a list whose names are the directory entries', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const dir = join(tmp, 'dir');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(join(dir, 'alpha.txt'), 'a');
+    fs.writeFileSync(join(dir, 'beta.txt'), 'b');
+    const out = runScenario('readdir', tmp);
+    expect(out.files).toHaveLength(1);
+    expect(out.files[0]!.op).toBe('list');
+    expect(out.files[0]!.found).toBe('dir');
+    expect([...(out.files[0]!.names ?? [])].sort()).toEqual(['alpha.txt', 'beta.txt']);
+  });
+
+  it('writeFileSync of a new file gives one write with t >= hrtime before the call', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const before = Number(process.hrtime.bigint()) / 1e6;
+    const out = runScenario('write-new', tmp);
+    expect(out.files).toHaveLength(1);
+    expect(out.files[0]!.op).toBe('write');
+    expect(out.files[0]!.found).toBe('file');
+    expect(out.files[0]!.t).toBeGreaterThanOrEqual(before);
+  });
+
+  it('appendFileSync gives a read then a write with a larger t', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    fs.writeFileSync(join(tmp, 'app.txt'), 'hello ');
+    const out = runScenario('append', tmp);
+    expect(out.files.map((e) => e.op)).toEqual(['read', 'write']);
+    expect(out.files[1]!.t).toBeGreaterThan(out.files[0]!.t);
+  });
+
+  it('renameSync(A, P) gives read A, remove A and write P', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const a = join(tmp, 'a.txt');
+    const p = join(tmp, 'p.txt');
+    fs.writeFileSync(a, 'data');
+    const realA = fs.realpathSync.native(a);
+    const out = runScenario('rename', tmp);
+    expect(out.files.map((e) => [e.op, e.real, e.found])).toEqual([
+      ['read', realA, 'file'],
+      ['remove', realA, null],
+      ['write', fs.realpathSync.native(p), 'file'],
+    ]);
+  });
+
+  it('mkdirSync recursive writes each created directory and repeating gives nothing', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const x = join(tmp, 'x');
+    fs.mkdirSync(x);
+    const realX = fs.realpathSync.native(x);
+    const out = runScenario('mkdir', tmp);
+    expect(out.files.map((e) => [e.op, e.real, e.found])).toEqual([
+      ['write', join(realX, 'y'), 'dir'],
+      ['write', join(realX, 'y', 'z'), 'dir'],
+    ]);
+  });
+
+  it('cpSync gives a read per source file, a list per source directory, and a write for dst', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const src = join(tmp, 'src');
+    const sub = join(src, 'sub');
+    fs.mkdirSync(sub, { recursive: true });
+    fs.writeFileSync(join(src, 'one.txt'), '1');
+    fs.writeFileSync(join(sub, 'two.txt'), '2');
+    const out = runScenario('cp', tmp);
+    const realSrc = fs.realpathSync.native(src);
+    const realSub = fs.realpathSync.native(sub);
+    const realDst = fs.realpathSync.native(join(tmp, 'dst'));
+    expect(out.files.map((e) => [e.op, e.real])).toEqual([
+      ['list', realSrc],
+      ['read', join(realSrc, 'one.txt')],
+      ['list', realSub],
+      ['read', join(realSub, 'two.txt')],
+      ['write', realDst],
+    ]);
+  });
+
+  it('openSync r+ gives read and write while r gives read only', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const p = join(tmp, 'p.txt');
+    const q = join(tmp, 'q.txt');
+    fs.writeFileSync(p, 'p');
+    fs.writeFileSync(q, 'q');
+    const out = runScenario('open-modes', tmp);
+    expect(out.files.map((e) => [e.op, e.real])).toEqual([
+      ['read', fs.realpathSync.native(p)],
+      ['write', fs.realpathSync.native(p)],
+      ['read', fs.realpathSync.native(q)],
+    ]);
+  });
+
+  it('spawnSync and new Worker log child starts with allowed false in worker role', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const out = runScenario('children', tmp);
+    expect(out.children).toEqual([
+      { command: 'node', allowed: false },
+      { command: 'worker_threads', allowed: false },
+    ]);
+  });
+
+  it('createRequire logs realpathed importer and target, and target null on throw', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const entry = join(tmp, 'entry.mjs');
+    const local = join(tmp, 'local.cjs');
+    fs.writeFileSync(entry, 'export {};\n');
+    fs.writeFileSync(local, 'module.exports = 42;\n');
+    const out = runScenario('require', tmp);
+    const meta = JSON.parse(fs.readFileSync(join(tmp, 'req-meta.json'), 'utf8')) as { missingCode: string | null };
+    expect(meta.missingCode).toBe('MODULE_NOT_FOUND');
+    expect(out.resolutions).toEqual([
+      {
+        importer: fs.realpathSync.native(entry),
+        specifier: './local.cjs',
+        target: fs.realpathSync.native(local),
+        via: 'require',
+      },
+      {
+        importer: fs.realpathSync.native(entry),
+        specifier: './missing.cjs',
+        target: null,
+        via: 'require',
+      },
+    ]);
+  });
+
+  it('reading through a symlink keeps link path and realpath target', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const realDir = join(tmp, 'real');
+    const linkDir = join(tmp, 'link');
+    fs.mkdirSync(realDir);
+    fs.writeFileSync(join(realDir, 'f.txt'), 'sym');
+    fs.symlinkSync(realDir, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
+    const out = runScenario('symlink', tmp);
+    expect(out.files).toHaveLength(1);
+    expect(out.files[0]!.path).toBe(join(linkDir, 'f.txt'));
+    expect(out.files[0]!.real).toBe(join(fs.realpathSync.native(realDir), 'f.txt'));
+  });
+
+  it('paths given as Buffer or URL give the same events as string', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const f = join(tmp, 'f.txt');
+    fs.writeFileSync(f, 'forms');
+    const out = runScenario('path-forms', tmp);
+    expect(out.files).toHaveLength(3);
+    expect(out.files.map((e) => [e.op, e.path, e.real, e.found])).toEqual([
+      ['read', f, fs.realpathSync.native(f), 'file'],
+      ['read', f, fs.realpathSync.native(f), 'file'],
+      ['read', f, fs.realpathSync.native(f), 'file'],
+    ]);
+  });
+
+  it('preserves native realpath, promisify(exists), fs.promises identity, ESM named import, error fields and callback once', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const data = join(tmp, 'data.txt');
+    fs.writeFileSync(data, 'esm');
+    fs.writeFileSync(join(tmp, 'esm-reader.mjs'), `import { readFileSync } from 'node:fs';\nreadFileSync(${JSON.stringify(data)}, 'utf8');\n`);
+
+    const out = runScenario('preservation', tmp);
+    const meta = JSON.parse(fs.readFileSync(join(tmp, 'pres-meta.json'), 'utf8')) as {
+      hasNativeRealpath: boolean;
+      existsPromisified: boolean;
+      samePromises: boolean;
+      syncErr: { code: string | null; path: string | null };
+      cbCount: number;
+      cbCode: string | null;
+    };
+
+    const missing = join(tmp, 'does-not-exist.txt');
+    const unhooked = spawnSync(
+      process.execPath,
+      ['-e', `const fs=require('node:fs');try{fs.readFileSync(${JSON.stringify(missing)})}catch(e){console.log(JSON.stringify({code:e.code,path:e.path}))}`],
+      { env: cleanEnv(), encoding: 'utf8' },
+    );
+    const unhookedErr = JSON.parse(unhooked.stdout) as { code: string; path: string };
+
+    expect(meta.hasNativeRealpath).toBe(true);
+    expect(meta.existsPromisified).toBe(false);
+    expect(meta.samePromises).toBe(true);
+    expect(meta.syncErr).toEqual(unhookedErr);
+    expect(meta.cbCount).toBe(1);
+    expect(meta.cbCode).toBe(unhookedErr.code);
+    expect(out.files.some((e) => e.op === 'read' && e.real === fs.realpathSync.native(data))).toBe(true);
+    expect(out.files.some((e) => e.op === 'stat' && e.found === null && e.real === join(fs.realpathSync.native(tmp), 'does-not-exist.txt'))).toBe(true);
+  });
+
+  it('installHooks is idempotent per thread and a read logs once', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const f = join(tmp, 'f.txt');
+    fs.writeFileSync(f, 'once');
+    const out = runScenario('idempotent', tmp);
+    const meta = JSON.parse(fs.readFileSync(join(tmp, 'idemp-meta.json'), 'utf8')) as {
+      sameRef: boolean;
+      worker1: string;
+      worker2: string;
+    };
+    expect(meta.sameRef).toBe(true);
+    expect(meta.worker1).toBe(meta.worker2);
+    expect(out.files).toHaveLength(1);
+  });
+
+  it('cpSync logs exactly the walk events without internal calls', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const src = join(tmp, 'src');
+    fs.mkdirSync(src);
+    fs.writeFileSync(join(src, 'a.txt'), 'a');
+    fs.writeFileSync(join(src, 'b.txt'), 'b');
+    const out = runScenario('cp', tmp);
+    expect(out.files).toHaveLength(4);
+    expect(out.files.map((e) => e.op)).toEqual(['list', 'read', 'read', 'write']);
+  });
+
+  it('trackEnv records get and has keys while coercing assigned numbers and passing them to children', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const out = runScenario('track-env', tmp);
+    const meta = JSON.parse(fs.readFileSync(join(tmp, 'env-meta.json'), 'utf8')) as {
+      nType: string;
+      nVal: string;
+      childN: string;
+    };
+    expect(out.envRead).toEqual(['BAR', 'FOO']);
+    expect(meta.nType).toBe('string');
+    expect(meta.nVal).toBe('1');
+    expect(meta.childN).toBe('1');
+  });
+
+  it.runIf(process.platform === 'win32')('a path with a lower-case drive letter gives the same realpath', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const f = join(tmp, 'f.txt');
+    fs.writeFileSync(f, 'drive');
+    const out = runScenario('win-drive', tmp);
+    expect(out.files).toHaveLength(1);
+    expect(out.files[0]!.real).toBe(fs.realpathSync.native(f));
+  });
+
+  it('hrtime timestamps compare cleanly across forked processes', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    fs.writeFileSync(join(tmp, 'clock.txt'), 'tick');
+    const results = JSON.parse(runChild('clock', tmp)) as { before: number; after: number; t: number }[];
+    expect(results).toHaveLength(20);
+    for (const r of results) {
+      expect(r.t).toBeGreaterThanOrEqual(r.before);
+      expect(r.t).toBeLessThanOrEqual(r.after);
+    }
+  });
+
+  it('main role passes command string for execSync and module path for fork to allowedChild', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const mod = join(tmp, 'fork-target.mjs');
+    fs.writeFileSync(mod, 'export {};\n');
+    const result = JSON.parse(runChild('main-children', tmp)) as {
+      calls: { file: string; args: readonly string[] }[];
+      captured: Captured;
+    };
+    expect(result.calls).toEqual([
+      { file: 'node -e 0', args: [] },
+      { file: mod, args: ['x'] },
+    ]);
+    expect(result.captured.children).toEqual([
+      { command: 'node', allowed: false },
+      { command: 'node', allowed: false },
+    ]);
+  });
+
+  it('handles truncate, unlink, rm force miss, FileHandle, createWriteStream a-mode, copyFileSync, linkSync and symlinkSync', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const trunc = join(tmp, 'trunc.txt');
+    const gone = join(tmp, 'gone.txt');
+    const fhFile = join(tmp, 'fh.txt');
+    const wsFile = join(tmp, 'ws.txt');
+    const symTarget = join(tmp, 'symtarget');
+    fs.writeFileSync(trunc, '123456');
+    fs.writeFileSync(gone, 'bye');
+    fs.writeFileSync(fhFile, 'handle');
+    fs.writeFileSync(wsFile, 'seed');
+    fs.mkdirSync(symTarget);
+    const realGone = fs.realpathSync.native(gone);
+    const realFh = fs.realpathSync.native(fhFile);
+    const realWs = fs.realpathSync.native(wsFile);
+    const realSymTarget = fs.realpathSync.native(symTarget);
+    const out = runScenario('extra-ops', tmp);
+    expect(out.files.map((e) => [e.op, e.real, e.found])).toEqual([
+      ['read', fs.realpathSync.native(trunc), 'file'],
+      ['write', fs.realpathSync.native(trunc), 'file'],
+      ['write', fs.realpathSync.native(trunc), 'file'],
+      ['remove', realGone, null],
+      ['write', realFh, 'file'],
+      ['write', realFh, 'file'],
+      ['read', realFh, 'file'],
+      ['write', realFh, 'file'],
+      ['read', realWs, 'file'],
+      ['write', realWs, 'file'],
+      ['read', realFh, 'file'],
+      ['write', fs.realpathSync.native(join(tmp, 'copied.txt')), 'file'],
+      ['read', realFh, 'file'],
+      ['write', fs.realpathSync.native(join(tmp, 'linked.txt')), 'file'],
+      ['write', realSymTarget, 'dir'],
+    ]);
+  });
+
+  it('async fs.promises.cp and globSync log without leaking internal Node fs calls', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const src = join(tmp, 'src');
+    const sub = join(src, 'sub');
+    fs.mkdirSync(sub, { recursive: true });
+    fs.writeFileSync(join(src, 'a.txt'), 'a');
+    fs.writeFileSync(join(sub, 'b.txt'), 'b');
+    const out = runScenario('async-cp-glob', tmp);
+    const realSrc = fs.realpathSync.native(src);
+    const realSub = fs.realpathSync.native(sub);
+    const realDst = fs.realpathSync.native(join(tmp, 'dst'));
+    expect(out.files.map((e) => [e.op, e.real])).toEqual([
+      ['list', realSrc],
+      ['read', join(realSrc, 'a.txt')],
+      ['list', realSub],
+      ['read', join(realSub, 'b.txt')],
+      ['write', realDst],
+      ['list', realSrc],
+      ['list', realSub],
+      ['stat', join(realSrc, 'a.txt')],
+      ['stat', join(realSub, 'b.txt')],
+    ]);
+  });
+});
