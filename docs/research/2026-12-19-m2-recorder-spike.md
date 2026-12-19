@@ -242,6 +242,7 @@ Installed `ms@2.1.3` (`--ignore-scripts` / `enableScripts: false`) using `pnpm@1
 
 **Defaults that held:**
 - **S1** (1 `onAfterSuiteRun` per test file, `testFiles` relative to project root; note `meta.environment` is `undefined` on 3.0.6).
+- **S8** (main-process stats hit transformed modules on every major — `631`, `191`, and `47` in the probe, and `42` on Trommel — with the caveat that Vite 8's native resolver performs most resolution stats in Rust outside Node `fs`, so it does not stat every resolved module via Node).
 - **S10** (`shared` and `env2` never shared a worker even with `maxWorkers=1`; `env` applies before `startCoverage`).
 - **S11** (results cache under Vite's `cacheDir`, `recordDependencies` readable at `<vite cacheDir>/dependencies.json`; add `.experimental-vitest-cache` on 4.1.11 and `.vitest-cache` on 5.1.0).
 - **S12** (`generateCoverage` runs on failure with `reportOnFailure: true`, states reported by `ctx.state.getFiles()`).
