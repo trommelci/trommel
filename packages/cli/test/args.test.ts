@@ -43,6 +43,21 @@ describe('parseCommand', () => {
     expect(() => parseCommand(argv)).toThrow(message);
   });
 
+  it('reads record with its defaults, options, and command after --', () => {
+    expect(parseCommand(['record', '--', 'npx', 'vitest', 'run'])).toEqual({
+      name: 'record',
+      out: '.trommel/records.json',
+      config: null,
+      command: ['npx', 'vitest', 'run'],
+    });
+    expect(parseCommand(['record', '--out', 'x.json', '--config', 'c.json', '--', 'vitest'])).toEqual({
+      name: 'record',
+      out: 'x.json',
+      config: 'c.json',
+      command: ['vitest'],
+    });
+  });
+
   it('reads record merge with its files and --out', () => {
     expect(parseCommand(['record', 'merge', 'a.json', 'b.json', '--out', 'm.json'])).toEqual({
       name: 'record-merge',
@@ -56,9 +71,11 @@ describe('parseCommand', () => {
     [['record', 'merge', '--out', 'm.json'], /record merge takes at least one file/],
     [['record', 'merge', 'a.json'], /record merge needs --out/],
     [['record', 'merge', 'a.json', '--out'], /out/],
-    [['record', '--', 'vitest', 'run'], /trommel record -- <command> arrives with the recorder \(M2 plan 2\); only trommel record merge is built/],
-    [['record'], /only trommel record merge is built/],
-    [['record', 'other'], /only trommel record merge is built/],
+    [['record'], /--/],
+    [['record', 'other'], /--/],
+    [['record', '--'], /command/],
+    [['record', 'pos', '--', 'vitest'], /argument|positional|--/],
+    [['record', '--out', 'x.json'], /--/],
   ])('rejects %j', (argv, message) => {
     expect(() => parseCommand(argv)).toThrow(UsageError);
     expect(() => parseCommand(argv)).toThrow(message);

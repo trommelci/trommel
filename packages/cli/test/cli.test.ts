@@ -460,9 +460,9 @@ describe('trommel record merge', () => {
     expect(missing.stderr).toContain('nope.json');
   });
 
-  it('exits 2 for the recorder command, which is not built', () => {
-    const run = trommel(['record', '--', 'vitest', 'run']);
+  it('exits 2 when record omits -- or command', () => {
+    const run = trommel(['record']);
     expect(run.status).toBe(2);
-    expect(run.stderr).toContain('arrives with the recorder (M2 plan 2)');
+    expect(run.stderr).toContain('--');
   });
 });
