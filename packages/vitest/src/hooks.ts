@@ -420,12 +420,7 @@ export function installHooks(options: HookOptions): RecorderState {
     return 'readwrite';
   };
 
-  const copyProps = (
-    orig: Fn,
-    wrapped: Fn,
-    onPromisifyBefore?: (args: readonly unknown[]) => void,
-    customUseDepth = false,
-  ): void => {
+  const copyFunctionProperties = (orig: Fn, wrapped: Fn): void => {
     for (const key of Reflect.ownKeys(orig)) {
       if (key === 'prototype' || key === util.promisify.custom) {
         continue;
@@ -440,6 +435,15 @@ export function installHooks(options: HookOptions): RecorderState {
         // ignore non-redefinable properties
       }
     }
+  };
+
+  const copyProps = (
+    orig: Fn,
+    wrapped: Fn,
+    onPromisifyBefore?: (args: readonly unknown[]) => void,
+    customUseDepth = false,
+  ): void => {
+    copyFunctionProperties(orig, wrapped);
     const origCustom = Reflect.get(orig, util.promisify.custom) as Fn | undefined;
     if (typeof origCustom === 'function') {
       const wrappedCustom = function (this: unknown, ...args: unknown[]): unknown {
@@ -457,6 +461,7 @@ export function installHooks(options: HookOptions): RecorderState {
         }
         return runSuppressed(() => origCustom.apply(this, args as never[]));
       };
+      copyFunctionProperties(origCustom, wrappedCustom);
       try {
         Object.defineProperty(wrapped, util.promisify.custom, {
           value: wrappedCustom,
@@ -1043,12 +1048,29 @@ export function installHooks(options: HookOptions): RecorderState {
   };
 
   function wrapFileHandle(handle: FileHandleObj, absPath: string): void {
+    const defineHandleMethod = (method: string, orig: Fn, wrapper: Fn): void => {
+      copyFunctionProperties(orig, wrapper);
+      if (wrapper.name !== method) {
+        try {
+          Object.defineProperty(wrapper, 'name', { value: method, configurable: true });
+        } catch {
+          // ignore
+        }
+      }
+      Object.defineProperty(handle, method, {
+        value: wrapper,
+        configurable: true,
+        writable: true,
+        enumerable: false,
+      });
+    };
     const wrapHandleRead = (method: string, op: FileOp, useStore = true): void => {
       const orig = handle[method];
       if (typeof orig !== 'function') {
         return;
       }
-      handle[method] = function (this: unknown, ...args: unknown[]): unknown {
+      const origFn = orig as Fn;
+      defineHandleMethod(method, origFn, function (this: unknown, ...args: unknown[]): unknown {
         const active = isActive();
         if (active) {
           recordFile(op, absPath, nowHr());
@@ -1056,25 +1078,26 @@ export function installHooks(options: HookOptions): RecorderState {
         if (!active || !useStore) {
           depth++;
           try {
-            return (orig as Fn).apply(this, args as never[]);
+            return origFn.apply(this, args as never[]);
           } finally {
             depth--;
           }
         }
-        return runSuppressed(() => (orig as Fn).apply(this, args as never[]));
-      };
+        return runSuppressed(() => origFn.apply(this, args as never[]));
+      });
     };
     const wrapHandleWrite = (method: string, readBefore: (args: readonly unknown[]) => boolean): void => {
       const orig = handle[method];
       if (typeof orig !== 'function') {
         return;
       }
-      handle[method] = function (this: unknown, ...args: unknown[]): unknown {
+      const origFn = orig as Fn;
+      defineHandleMethod(method, origFn, function (this: unknown, ...args: unknown[]): unknown {
         const active = isActive();
         if (!active) {
           depth++;
           try {
-            return (orig as Fn).apply(this, args as never[]);
+            return origFn.apply(this, args as never[]);
           } finally {
             depth--;
           }
@@ -1082,7 +1105,7 @@ export function installHooks(options: HookOptions): RecorderState {
         if (readBefore(args)) {
           recordFile('read', absPath, nowHr());
         }
-        const res = runSuppressed(() => (orig as Fn).apply(this, args as never[]));
+        const res = runSuppressed(() => origFn.apply(this, args as never[]));
         if (isPromiseLike(res)) {
           return res.then((val) => {
             recordFile('write', absPath, nowHr());
@@ -1090,7 +1113,7 @@ export function installHooks(options: HookOptions): RecorderState {
           });
         }
         return res;
-      };
+      });
     };
 
     for (const m of ['readFile', 'read', 'readv']) {
@@ -1108,12 +1131,13 @@ export function installHooks(options: HookOptions): RecorderState {
 
     const origCws = handle['createWriteStream'];
     if (typeof origCws === 'function') {
-      handle['createWriteStream'] = function (this: unknown, ...args: unknown[]): unknown {
+      const origCwsFn = origCws as Fn;
+      defineHandleMethod('createWriteStream', origCwsFn, function (this: unknown, ...args: unknown[]): unknown {
         const active = isActive();
         if (!active) {
           depth++;
           try {
-            return (origCws as Fn).apply(this, args as never[]);
+            return origCwsFn.apply(this, args as never[]);
           } finally {
             depth--;
           }
@@ -1125,13 +1149,13 @@ export function installHooks(options: HookOptions): RecorderState {
         let stream: unknown;
         depth++;
         try {
-          stream = (origCws as Fn).apply(this, args as never[]);
+          stream = origCwsFn.apply(this, args as never[]);
         } finally {
           depth--;
         }
         attachWriteStreamHook(stream, absPath);
         return stream;
-      };
+      });
     }
   }
 

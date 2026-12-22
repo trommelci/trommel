@@ -228,12 +228,24 @@ if (scenario === 'clock-worker') {
 
     case 'preservation': {
       const req = createRequire(import.meta.url);
+      const cpMod = req('node:child_process') as typeof import('node:child_process');
       const missing = join(tmp, 'does-not-exist.txt');
       const hasNativeRealpath = typeof fs.realpathSync.native === 'function';
       const existsFn = Reflect.get(fs, 'exists') as (path: string, cb: (exists: boolean) => void) => void;
-      const existsPromisified = await (util.promisify(existsFn) as unknown as (path: string) => Promise<boolean>)(missing);
+      const promisifiedExists = util.promisify(existsFn) as unknown as ((path: string) => Promise<boolean>) & {
+        readonly name: string;
+        readonly length: number;
+      };
+      const existsPromisified = await promisifiedExists(missing);
+      const execCustom = Reflect.get(cpMod.exec, util.promisify.custom) as { readonly name: string; readonly length: number };
+      const execFileCustom = Reflect.get(cpMod.execFile, util.promisify.custom) as { readonly name: string; readonly length: number };
       const samePromises = fs.promises === req('node:fs/promises');
       await import(pathToFileURL(join(tmp, 'esm-reader.mjs')).href);
+
+      const fh = await fs.promises.open(join(tmp, 'data.txt'), 'r');
+      const fhKeys = Object.keys(fh).sort();
+      const fhReadFileName = fh.readFile.name;
+      await fh.close();
 
       let syncErr: { code: string | null; path: string | null } = { code: null, path: null };
       try {
@@ -262,7 +274,20 @@ if (scenario === 'clock-worker') {
 
       state.raw.writeFileSync(
         join(tmp, 'pres-meta.json'),
-        JSON.stringify({ hasNativeRealpath, existsPromisified, samePromises, syncErr, cbCount, cbCode }),
+        JSON.stringify({
+          hasNativeRealpath,
+          existsPromisified,
+          existsCustomName: promisifiedExists.name,
+          existsCustomLength: promisifiedExists.length,
+          execCustomName: execCustom.name,
+          execFileCustomName: execFileCustom.name,
+          fhKeys,
+          fhReadFileName,
+          samePromises,
+          syncErr,
+          cbCount,
+          cbCode,
+        }),
       );
       process.stdout.write(JSON.stringify(state.drain()));
       break;

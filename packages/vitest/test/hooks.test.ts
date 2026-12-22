@@ -226,6 +226,12 @@ describe('hooks', () => {
     const meta = JSON.parse(fs.readFileSync(join(tmp, 'pres-meta.json'), 'utf8')) as {
       hasNativeRealpath: boolean;
       existsPromisified: boolean;
+      existsCustomName: string;
+      existsCustomLength: number;
+      execCustomName: string;
+      execFileCustomName: string;
+      fhKeys: string[];
+      fhReadFileName: string;
       samePromises: boolean;
       syncErr: { code: string | null; path: string | null };
       cbCount: number;
@@ -235,17 +241,26 @@ describe('hooks', () => {
     const missing = join(tmp, 'does-not-exist.txt');
     const unhooked = spawnSync(
       process.execPath,
-      ['-e', `const fs=require('node:fs');try{fs.readFileSync(${JSON.stringify(missing)})}catch(e){console.log(JSON.stringify({code:e.code,path:e.path}))}`],
+      [
+        '-e',
+        `const fs=require('node:fs');let syncErr={};try{fs.readFileSync(${JSON.stringify(missing)})}catch(e){syncErr={code:e.code,path:e.path}}fs.promises.open(${JSON.stringify(data)},'r').then(async fh=>{const fhKeys=Object.keys(fh).sort();await fh.close();console.log(JSON.stringify({syncErr,fhKeys}))})`,
+      ],
       { env: cleanEnv(), encoding: 'utf8' },
     );
-    const unhookedErr = JSON.parse(unhooked.stdout) as { code: string; path: string };
+    const unhookedInfo = JSON.parse(unhooked.stdout) as { syncErr: { code: string; path: string }; fhKeys: string[] };
 
     expect(meta.hasNativeRealpath).toBe(true);
     expect(meta.existsPromisified).toBe(false);
+    expect(meta.existsCustomName).toBe('exists');
+    expect(meta.existsCustomLength).toBe(1);
+    expect(meta.execCustomName).toBe('exec');
+    expect(meta.execFileCustomName).toBe('execFile');
+    expect(meta.fhKeys).toEqual(unhookedInfo.fhKeys);
+    expect(meta.fhReadFileName).toBe('readFile');
     expect(meta.samePromises).toBe(true);
-    expect(meta.syncErr).toEqual(unhookedErr);
+    expect(meta.syncErr).toEqual(unhookedInfo.syncErr);
     expect(meta.cbCount).toBe(1);
-    expect(meta.cbCode).toBe(unhookedErr.code);
+    expect(meta.cbCode).toBe(unhookedInfo.syncErr.code);
     expect(out.files.some((e) => e.op === 'read' && e.real === fs.realpathSync.native(data))).toBe(true);
     expect(out.files.some((e) => e.op === 'stat' && e.found === null && e.real === join(fs.realpathSync.native(tmp), 'does-not-exist.txt'))).toBe(true);
   });
