@@ -10,6 +10,7 @@ export const ENV = {
   coverage: 'TROMMEL_RECORD_COVERAGE',
 } as const;
 
+export const RECORDER = 'trommel-vitest-1';
 export const EVIDENCE_FORMAT = 'trommel-evidence-1';
 export const WINDOW_FORMAT = 'trommel-window-1';
 
