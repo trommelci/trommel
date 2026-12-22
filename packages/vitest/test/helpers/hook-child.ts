@@ -568,6 +568,27 @@ if (scenario === 'clock-worker') {
       break;
     }
 
+    case 'sync-error-stack': {
+      Error.stackTraceLimit = 10;
+      const missing = join(tmp, 'missing-stack.txt');
+      function readMissingFromCaller(): void {
+        fs.readFileSync(missing);
+      }
+      function outerCaller(): void {
+        readMissingFromCaller();
+      }
+      let stack = '';
+      try {
+        outerCaller();
+      } catch (err: unknown) {
+        if (err instanceof Error && typeof err.stack === 'string') {
+          stack = err.stack;
+        }
+      }
+      process.stdout.write(JSON.stringify({ stack }));
+      break;
+    }
+
     default:
       throw new Error(`unknown scenario: ${scenario}`);
   }

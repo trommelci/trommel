@@ -538,4 +538,14 @@ describe('hooks', () => {
       expect.objectContaining({ op: 'read', real: join(realTarget, 'one.txt'), found: 'file' }),
     );
   });
+
+  it('sync errors keep calling function frames within Error.stackTraceLimit = 10', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const res = JSON.parse(runChild('sync-error-stack', tmp)) as { stack: string };
+    expect(res.stack).toContain('readMissingFromCaller');
+    expect(res.stack).toContain('outerCaller');
+    const hookFrames = res.stack.split('\n').filter((line) => line.includes('hooks.ts'));
+    expect(hookFrames.length).toBeLessThanOrEqual(2);
+    expect(res.stack).not.toContain('AsyncLocalStorage.run');
+  });
 });
