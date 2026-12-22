@@ -419,4 +419,19 @@ describe('hooks', () => {
     const reads = out.files.filter((e) => e.op === 'read').map((e) => e.real);
     expect(reads).toContain(fs.realpathSync.native(join(tmp, 'mod.ts')));
   });
+
+  it('logs reads inside cp filter and glob exclude user callbacks', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const src = join(tmp, 'src');
+    fs.mkdirSync(src);
+    fs.writeFileSync(join(src, 'item.txt'), 'item');
+    for (const name of ['f1.txt', 'f2.txt', 'f3.txt', 'f4.txt', 'f5.txt']) {
+      fs.writeFileSync(join(tmp, name), name);
+    }
+    const out = runScenario('user-callbacks', tmp);
+    const reads = out.files.filter((e) => e.op === 'read').map((e) => e.real);
+    for (const name of ['f1.txt', 'f2.txt', 'f3.txt', 'f4.txt', 'f5.txt']) {
+      expect(reads).toContain(fs.realpathSync.native(join(tmp, name)));
+    }
+  });
 });

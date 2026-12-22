@@ -227,6 +227,31 @@ export function installHooks(options: HookOptions): RecorderState {
     }
   };
 
+  const wrapOptionFn = (args: unknown[], optIdx: number, prop: string): unknown[] => {
+    const opts = args[optIdx];
+    if (!isObjectRecord(opts) || typeof opts[prop] !== 'function') {
+      return args;
+    }
+    const snap = AsyncLocalStorage.snapshot();
+    const userFn = opts[prop] as Fn;
+    const nextArgs = [...args];
+    nextArgs[optIdx] = {
+      ...opts,
+      [prop]: function (this: unknown, ...fnArgs: unknown[]): unknown {
+        return snap(() => {
+          const savedDepth = depth;
+          depth = 0;
+          try {
+            return userFn.apply(this, fnArgs as never[]);
+          } finally {
+            depth = savedDepth;
+          }
+        });
+      },
+    };
+    return nextArgs;
+  };
+
   const realPathOf = (absPath: string): string => {
     try {
       return rawRealpathNative(absPath);
@@ -595,10 +620,11 @@ export function installHooks(options: HookOptions): RecorderState {
       if (src !== null) {
         recordCpWalk(src, nowHr(), dereference, new Set());
       }
+      const callArgs = wrapOptionFn(args, 2, 'filter');
       return invokeWithSuppressed(
         orig,
         thisArg,
-        args,
+        callArgs,
         mode,
         dst === null
           ? undefined
@@ -793,28 +819,29 @@ export function installHooks(options: HookOptions): RecorderState {
         }
       };
 
+      const callArgs = wrapOptionFn(args, 1, 'exclude');
       if (mode === 'sync') {
-        const res = runSuppressed(() => origFn.apply(this, args as never[]));
+        const res = runSuppressed(() => origFn.apply(this, callArgs as never[]));
         recordMatches(res);
         return res;
       }
       if (mode === 'cb') {
         const snap = AsyncLocalStorage.snapshot();
-        const cb = hasCallback(args);
+        const cb = hasCallback(callArgs);
         if (cb !== null) {
-          const callArgs = [...args];
-          callArgs[callArgs.length - 1] = function (this: unknown, ...cbArgs: unknown[]): unknown {
+          const cbCallArgs = [...callArgs];
+          cbCallArgs[cbCallArgs.length - 1] = function (this: unknown, ...cbArgs: unknown[]): unknown {
             if (cbArgs[0] == null) {
               recordMatches(cbArgs[1]);
             }
             return snap(() => cb.apply(this, cbArgs));
           };
-          return runSuppressed(() => origFn.apply(this, callArgs as never[]));
+          return runSuppressed(() => origFn.apply(this, cbCallArgs as never[]));
         }
-        return runSuppressed(() => origFn.apply(this, args as never[]));
+        return runSuppressed(() => origFn.apply(this, callArgs as never[]));
       }
       // Async iterator returned by fs.promises.glob
-      const iter = runSuppressed(() => origFn.apply(this, args as never[])) as AsyncIterableIterator<unknown>;
+      const iter = runSuppressed(() => origFn.apply(this, callArgs as never[])) as AsyncIterableIterator<unknown>;
       if (isObjectRecord(iter) && typeof iter.next === 'function') {
         const origNext = iter.next.bind(iter);
         iter.next = (...nextArgs: unknown[]): Promise<IteratorResult<unknown>> =>

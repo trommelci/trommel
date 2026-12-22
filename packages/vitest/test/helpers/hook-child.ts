@@ -389,6 +389,70 @@ if (scenario === 'clock-worker') {
       break;
     }
 
+    case 'user-callbacks': {
+      fs.cpSync(join(tmp, 'src'), join(tmp, 'dst1'), {
+        recursive: true,
+        filter: () => {
+          fs.readFileSync(join(tmp, 'f1.txt'), 'utf8');
+          return true;
+        },
+      });
+      await fs.promises.cp(join(tmp, 'src'), join(tmp, 'dst2'), {
+        recursive: true,
+        filter: async () => {
+          await Promise.resolve();
+          fs.readFileSync(join(tmp, 'f2.txt'), 'utf8');
+          return true;
+        },
+      });
+      await new Promise<void>((resolve, reject) => {
+        fs.cp(
+          join(tmp, 'src'),
+          join(tmp, 'dst3'),
+          {
+            recursive: true,
+            filter: () => {
+              fs.readFileSync(join(tmp, 'f3.txt'), 'utf8');
+              return true;
+            },
+          },
+          (err) => {
+            if (err) reject(err);
+            else resolve();
+          },
+        );
+      });
+      const globSyncFn = Reflect.get(fs, 'globSync') as
+        | ((pattern: string, opts: { cwd: string; exclude: (name: string) => boolean }) => string[])
+        | undefined;
+      if (typeof globSyncFn === 'function') {
+        globSyncFn('src/**/*.txt', {
+          cwd: tmp,
+          exclude: () => {
+            fs.readFileSync(join(tmp, 'f4.txt'), 'utf8');
+            return false;
+          },
+        });
+      }
+      const globPromisesFn = Reflect.get(fs.promises, 'glob') as
+        | ((pattern: string, opts: { cwd: string; exclude: (name: string) => boolean }) => AsyncIterable<string>)
+        | undefined;
+      if (typeof globPromisesFn === 'function') {
+        const entries: string[] = [];
+        for await (const entry of globPromisesFn('src/**/*.txt', {
+          cwd: tmp,
+          exclude: () => {
+            fs.readFileSync(join(tmp, 'f5.txt'), 'utf8');
+            return false;
+          },
+        })) {
+          entries.push(entry);
+        }
+      }
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
     case 'spawn-worker-handlers': {
       await new Promise<void>((resolve, reject) => {
         const cp = spawn(process.execPath, ['-e', '0']);
