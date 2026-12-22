@@ -282,6 +282,26 @@ describe('buildRecords', () => {
     expect(b).toContain('f:src/x.ts');
   });
 
+  it('does not count creating a parent directory of bookkeeping as writing under root', () => {
+    const plain = runEvidence();
+    const base = {
+      ...plain,
+      windows: plain.windows.map((window) =>
+        window.testFiles[0] === '/repo/test/a.test.ts' ? { ...window, scripts: [...window.scripts, '/repo/src/x.ts'] } : window,
+      ),
+    };
+    const reads = base.transformed.map((module, i) => read(module.file, i + 1));
+    const bookkeeping = '/repo/node_modules/.vite';
+    const mkdirParent = { op: 'write' as const, path: '/repo/node_modules', real: '/repo/node_modules', found: 'dir' as const, t: 40 };
+    const cacheFile = { op: 'write' as const, path: `${bookkeeping}/CACHEDIR.TAG`, real: `${bookkeeping}/CACHEDIR.TAG`, found: 'file' as const, t: 50 };
+    const ctx = makeBuildContext({ bookkeeping: [bookkeeping] });
+    const { file } = buildRecords({ ...base, files: [...reads, mkdirParent, cacheFile], bookkeeping: [bookkeeping] }, ctx);
+    const b = recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key);
+    expect(b).toContain('f:src/b.ts');
+    expect(b).not.toContain('f:src/a.ts');
+    expect(b).not.toContain('f:src/x.ts');
+  });
+
   describe('main-process stats', () => {
     const ranX = (ran: boolean) => {
       const plain = runEvidence();

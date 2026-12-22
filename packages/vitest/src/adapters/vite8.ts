@@ -7,12 +7,13 @@ export const vite8Adapter: ViteAdapter = {
   wrapServer(vite, wrappedContainers, onResolve, root) {
     wrapEnvironmentContainers(vite, wrappedContainers, onResolve, root);
   },
-  collectTransformed(viteServers) {
+  collectTransformed(viteServers, excludeEntry) {
     const seenGraphs = new WeakSet<object>();
     const byFile = new Map<string, Set<string>>();
+    const importersByFile = new Map<string, { readonly nonGraphImporters: boolean; readonly graphImporters: Set<string> }>();
     for (const entry of viteServers) {
-      collectEnvironmentModules(entry.vite, seenGraphs, entry.root, byFile);
+      collectEnvironmentModules(entry.vite, seenGraphs, entry.root, byFile, importersByFile);
     }
-    return finalizeTransformed(byFile);
+    return finalizeTransformed(byFile, importersByFile, excludeEntry);
   },
 };

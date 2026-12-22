@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { ObservedResolution, ProjectEvidence, RunEvidence } from '@trommel/core';
 import { normalizeConfigValue } from '@trommel/core/record-config';
@@ -19,7 +20,7 @@ import {
 } from './adapters/vitest.ts';
 import { installHooks, recorderState } from './hooks.ts';
 import { ENV, EVIDENCE_FORMAT, RECORDER, WINDOW_FORMAT, type Captured, type WindowPayload } from './payload.ts';
-import { reportConfig } from './report-config.ts';
+import { reportConfig, stripRuntimeOptions } from './report-config.ts';
 import { mainAllowedChild, startupFlag } from './role.ts';
 import { supportFor } from './versions.ts';
 import { startCoverage, stopCoverage, takeCoverage } from './worker.ts';
@@ -185,6 +186,8 @@ class TrommelProvider {
       : { files: [], resolutions: [], children: [], envRead: [] };
 
     const rootConfig = isRecord(this.ctx) && isRecord(this.ctx['config']) ? this.ctx['config'] : {};
+    const providerSelf = realpathOrKeep(this.rawFs, fileURLToPath(import.meta.url));
+    const { transformed, excluded } = this.adapter.collectTransformed(this.viteServers, providerSelf);
     const runEvidence: Omit<RunEvidence, 'windows'> & { readonly format: typeof EVIDENCE_FORMAT } = {
       format: EVIDENCE_FORMAT,
       root: this.root,
@@ -192,15 +195,15 @@ class TrommelProvider {
       runner: `vitest ${this.vitestVersion}`,
       preload: this.preload,
       clearing: this.clearing,
-      rootOptions: normalizeConfigValue(rootConfig, this.root),
+      rootOptions: normalizeConfigValue(stripRuntimeOptions(rootConfig), this.root),
       projects: this.projects,
       files: [...mainCaptured.files, ...this.beforeBuffers.flatMap((b) => b.files)],
       resolutions: [
-        ...this.viteResolutions,
+        ...this.viteResolutions.filter((r) => !excluded.has(r.importer)),
         ...mainCaptured.resolutions,
         ...this.beforeBuffers.flatMap((b) => b.resolutions),
       ],
-      transformed: this.adapter.collectTransformed(this.viteServers),
+      transformed,
       children: [...mainCaptured.children, ...this.beforeBuffers.flatMap((b) => b.children)],
       outcomes: collectOutcomes(this.ctx, this.rawFs),
       bookkeeping: collectBookkeeping(this.ctx, this.vitestVersion, mainCaptured.files, this.rawFs),

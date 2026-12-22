@@ -63,6 +63,7 @@ export function collectEnvironmentModules(
   seenGraphs: WeakSet<object>,
   root: string,
   byFile: Map<string, Set<string>>,
+  importersByFile?: Map<string, { readonly nonGraphImporters: boolean; readonly graphImporters: Set<string> }>,
 ): void {
   if (!isRecord(vite) || !isRecord(vite['environments'])) {
     return;
@@ -105,6 +106,42 @@ export function collectEnvironmentModules(
       if (deps === undefined) {
         deps = new Set<string>();
         byFile.set(file, deps);
+      }
+      if (importersByFile !== undefined) {
+        let impInfo = importersByFile.get(file);
+        if (impInfo === undefined) {
+          impInfo = { nonGraphImporters: false, graphImporters: new Set<string>() };
+          importersByFile.set(file, impInfo);
+        }
+        const modImporters = mod['importers'];
+        const impList: readonly unknown[] | null =
+          modImporters instanceof Set ? [...(modImporters as Set<unknown>)] : Array.isArray(modImporters) ? (modImporters as unknown[]) : null;
+        if (impList !== null) {
+          for (const imp of impList) {
+            if (!isRecord(imp)) {
+              continue;
+            }
+            const impRaw =
+              typeof imp['file'] === 'string' && imp['file'] !== ''
+                ? imp['file']
+                : typeof imp['id'] === 'string' && imp['id'] !== ''
+                  ? imp['id']
+                  : typeof imp['url'] === 'string' && imp['url'] !== ''
+                    ? imp['url']
+                    : null;
+            if (impRaw !== null) {
+              const impLoc = scriptLocation(impRaw, root);
+              if (impLoc !== file) {
+                if (imp['transformResult']) {
+                  impInfo.graphImporters.add(impLoc);
+                } else {
+                  importersByFile.set(file, { nonGraphImporters: true, graphImporters: impInfo.graphImporters });
+                  impInfo = importersByFile.get(file)!;
+                }
+              }
+            }
+          }
+        }
       }
       const imported = mod['importedModules'];
       const depsList: readonly unknown[] | null =
@@ -151,11 +188,56 @@ export function collectEnvironmentModules(
   }
 }
 
-export function finalizeTransformed(byFile: ReadonlyMap<string, ReadonlySet<string>>): TransformedModule[] {
-  return [...byFile.entries()]
+export function finalizeTransformed(
+  byFile: Map<string, Set<string>>,
+  importersByFile?: ReadonlyMap<string, { readonly nonGraphImporters: boolean; readonly graphImporters: ReadonlySet<string> }>,
+  excludeEntry?: string,
+): { readonly transformed: TransformedModule[]; readonly excluded: ReadonlySet<string> } {
+  const excluded = new Set<string>();
+  if (excludeEntry !== undefined && byFile.has(excludeEntry) && importersByFile !== undefined) {
+    const info = importersByFile.get(excludeEntry);
+    const hasRealImporter =
+      info !== undefined && (info.nonGraphImporters || [...info.graphImporters].some((imp) => imp !== excludeEntry));
+    if (!hasRealImporter) {
+      // Every entry except the recorder provider (and modules only imported by the provider) is kept.
+      const reachable = new Set<string>();
+      const queue: string[] = [];
+      for (const file of byFile.keys()) {
+        if (file === excludeEntry) {
+          continue;
+        }
+        const fInfo = importersByFile.get(file);
+        if (fInfo === undefined || fInfo.nonGraphImporters || fInfo.graphImporters.size === 0) {
+          reachable.add(file);
+          queue.push(file);
+        }
+      }
+      while (queue.length > 0) {
+        const cur = queue.pop()!;
+        const deps = byFile.get(cur);
+        if (deps === undefined) {
+          continue;
+        }
+        for (const dep of deps) {
+          if (byFile.has(dep) && !reachable.has(dep)) {
+            reachable.add(dep);
+            queue.push(dep);
+          }
+        }
+      }
+      for (const file of byFile.keys()) {
+        if (!reachable.has(file)) {
+          excluded.add(file);
+          byFile.delete(file);
+        }
+      }
+    }
+  }
+  const transformed = [...byFile.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([file, deps]) => ({
       file,
-      deps: [...deps].sort(),
+      deps: [...deps].filter((dep) => !excluded.has(dep)).sort(),
     }));
+  return { transformed, excluded };
 }

@@ -305,10 +305,27 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
   // source is M itself (design §4.4), which reaches a record through its scripts and the map's edges.
   // While the main process has written under the root outside bookkeeping, those reads stay run scope:
   // a file a transform wrote could carry M into a test that reads it (DECISIONS 64 items 3 and 6).
+  // A directory write strictly above a bookkeeping path (`mkdir(..., { recursive: true })` creating
+  // `node_modules` for `node_modules/.vite`) creates no file and does not taint transformed sources.
+  const bookkeepingDirs = unique([...ctx.bookkeeping, ...run.bookkeeping])
+    .map((prefix) => toRepoPath(run.root, prefix))
+    .filter((rel): rel is string => rel !== null && rel !== '');
+  const isBookkeepingAncestorDir = (event: RunEvidence['files'][number], location: string): boolean => {
+    if (event.op !== 'write' || event.found !== 'dir') {
+      return false;
+    }
+    const rel = toRepoPath(run.root, location);
+    if (rel === null || rel === '' || ctx.index.entry(rel) !== undefined || ctx.index.children(rel).size > 0) {
+      return false;
+    }
+    return bookkeepingDirs.some((bk) => bk.startsWith(`${rel}/`));
+  };
   const mainWroteUnderRoot = run.files.some(
     (event) =>
       (event.op === 'write' || event.op === 'remove') &&
-      [event.path, event.real].some((location) => location !== null && mapLocation(location, 'read', mapCtx).kind !== 'none'),
+      [event.path, event.real].some(
+        (location) => location !== null && !isBookkeepingAncestorDir(event, location) && mapLocation(location, 'read', mapCtx).kind !== 'none',
+      ),
   );
   const isTransformedSource = (location: string | null): boolean => {
     if (location === null) {

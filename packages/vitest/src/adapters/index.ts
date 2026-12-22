@@ -9,7 +9,7 @@ const NOOP_ADAPTER: ViteAdapter = {
     // unsupported Vite major: no wrapping, clearing stays off (DECISIONS 66 item 1)
   },
   collectTransformed() {
-    return [];
+    return { transformed: [], excluded: new Set<string>() };
   },
 };
 

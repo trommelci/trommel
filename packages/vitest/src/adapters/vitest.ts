@@ -325,33 +325,49 @@ export function collectBookkeeping(
     }
   };
 
+  const addResultsPath = (loc: unknown): void => {
+    if (typeof loc !== 'string' || loc === '') {
+      return;
+    }
+    const abs = tryRealpath(rawFs, loc);
+    add(abs);
+    const cacheDir = abs.endsWith('.json') ? dirname(abs) : abs;
+    const parent = dirname(cacheDir);
+    if (parent.endsWith('/vitest') || parent.endsWith('\\vitest')) {
+      // Vitest stores `<cacheDir>/vitest/<hash>/results.json` and tags `<cacheDir>/vitest/CACHEDIR.TAG`.
+      add(parent);
+    }
+  };
+
   if (isRecord(ctx)) {
     const cache = isRecord(ctx['cache']) ? ctx['cache'] : null;
     if (cache !== null) {
       const resultsV5 = isRecord(cache['_results']) ? cache['_results'] : null;
       if (resultsV5 !== null) {
-        add(resultsV5['path']);
+        addResultsPath(resultsV5['path']);
       }
       const resultsLegacy = isRecord(cache['results']) ? cache['results'] : null;
       if (resultsLegacy !== null) {
         if (typeof resultsLegacy['getCachePath'] === 'function') {
-          add((resultsLegacy['getCachePath'] as () => unknown)());
+          addResultsPath((resultsLegacy['getCachePath'] as () => unknown)());
         } else {
-          add(resultsLegacy['cachePath']);
+          addResultsPath(resultsLegacy['cachePath']);
         }
       }
     }
 
     const rootViteCfg = viteConfigOf(null, ctx);
-    add(rootViteCfg['cacheDir']);
+    const viteRoot = typeof rootViteCfg['root'] === 'string' ? rootViteCfg['root'] : process.cwd();
+    add(typeof rootViteCfg['cacheDir'] === 'string' && rootViteCfg['cacheDir'] !== '' ? rootViteCfg['cacheDir'] : join(viteRoot, 'node_modules', '.vite'));
 
     const projects = projectsOf(ctx);
     for (const proj of projects) {
-      add(viteConfigOf(proj, ctx)['cacheDir']);
+      const pViteCfg = viteConfigOf(proj, ctx);
+      const pRoot = typeof pViteCfg['root'] === 'string' && pViteCfg['root'] !== '' ? pViteCfg['root'] : viteRoot;
+      add(typeof pViteCfg['cacheDir'] === 'string' && pViteCfg['cacheDir'] !== '' ? pViteCfg['cacheDir'] : join(pRoot, 'node_modules', '.vite'));
     }
 
     const major = majorOf(vitestVersion);
-    const viteRoot = typeof rootViteCfg['root'] === 'string' ? rootViteCfg['root'] : process.cwd();
     const wsRoot = findWorkspaceRoot(rawFs, viteRoot);
 
     if (major >= 5) {

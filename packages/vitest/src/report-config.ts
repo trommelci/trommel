@@ -93,6 +93,15 @@ function readDeps(projectCfg: ObjectRecord, root: string): JsonValue {
   return normalizeConfigValue(deps, root);
 }
 
+/** Drop Vitest 5's circular `resolvedProjects` runtime graph (contains random `webSocketToken` and live Vite server state). */
+export function stripRuntimeOptions(config: unknown): unknown {
+  if (!isRecord(config) || !('resolvedProjects' in config)) {
+    return config;
+  }
+  const { resolvedProjects: _resolvedProjects, ...rest } = config;
+  return rest;
+}
+
 /** Extract `ProjectEvidence` (mode, isolation, reported config, normalized options) for one Vitest project. */
 export function reportConfig(
   project: unknown,
@@ -183,6 +192,6 @@ export function reportConfig(
     mode,
     isolated,
     reported,
-    options: normalizeConfigValue(pCfg, root),
+    options: normalizeConfigValue(stripRuntimeOptions(pCfg), root),
   };
 }
