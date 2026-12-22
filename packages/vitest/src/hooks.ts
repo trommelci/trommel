@@ -137,11 +137,19 @@ function globResultPath(item: unknown, cwd: string): string | null {
   return null;
 }
 
+function isGlobMagicPart(part: string): boolean {
+  return /[*?[\]{}]|[!+@?]\(/.test(part);
+}
+
+function hasGlobMagic(pattern: string): boolean {
+  return pattern.replaceAll('\\', '/').split('/').some(isGlobMagicPart);
+}
+
 function staticGlobPrefix(pattern: string, cwd: string): string {
   const parts = pattern.replaceAll('\\', '/').split('/');
   const prefix: string[] = [];
   for (const part of parts) {
-    if (/[*?[\]{}]/.test(part) || /^[!+@?]\(/.test(part)) {
+    if (isGlobMagicPart(part)) {
       break;
     }
     prefix.push(part);
@@ -321,14 +329,11 @@ export function installHooks(options: HookOptions): RecorderState {
     if (visited.has(real)) {
       return;
     }
-    const found = foundOf(real);
-    if (found !== 'dir') {
-      return;
-    }
     visited.add(real);
+    const found = foundOf(real);
     const names = namesOf(real, found);
     fileEvents.push(names === undefined ? { op: 'list', path: absDir, real, found, t } : { op: 'list', path: absDir, real, found, names, t });
-    if (names === undefined) {
+    if (found !== 'dir' || names === undefined) {
       return;
     }
     for (const name of names) {
@@ -503,7 +508,7 @@ export function installHooks(options: HookOptions): RecorderState {
     prop: string,
     mode: 'sync' | 'cb' | 'promise',
     handler: (args: unknown[], orig: Fn, thisArg: unknown) => unknown,
-    beforeOpOnPromisify?: FileOp,
+    onPromisifyBefore?: (args: readonly unknown[]) => void,
     useStore = true,
   ): void => {
     const orig = target[prop];
@@ -520,42 +525,37 @@ export function installHooks(options: HookOptions): RecorderState {
       }
       return handler(args, origFn, this);
     };
-    const onPromisifyBefore =
-      beforeOpOnPromisify === undefined
-        ? undefined
-        : (args: readonly unknown[]): void => {
-            const abs = resolvePathInput(args[0]);
-            if (abs !== null) {
-              recordFile(beforeOpOnPromisify, abs, nowHr());
-            }
-          };
     copyProps(origFn, wrapped, onPromisifyBefore);
     target[prop] = wrapped;
   };
 
   const wrapSimpleBefore = (target: ObjectMap, prop: string, op: FileOp, mode: 'sync' | 'cb' | 'promise'): void => {
+    const recordBefore = (args: readonly unknown[]): void => {
+      const abs = resolvePathInput(args[0]);
+      if (abs === null) {
+        return;
+      }
+      const t = nowHr();
+      if (
+        op === 'list' &&
+        (prop.startsWith('readdir') || prop.startsWith('opendir')) &&
+        isObjectRecord(args[1]) &&
+        Boolean(args[1]['recursive'])
+      ) {
+        recordListTree(abs, t, new Set());
+      } else {
+        recordFile(op, abs, t);
+      }
+    };
     installWrapper(
       target,
       prop,
       mode,
       (args, orig, thisArg) => {
-        const abs = resolvePathInput(args[0]);
-        if (abs !== null) {
-          const t = nowHr();
-          if (
-            op === 'list' &&
-            prop.startsWith('readdir') &&
-            isObjectRecord(args[1]) &&
-            Boolean(args[1]['recursive'])
-          ) {
-            recordListTree(abs, t, new Set());
-          } else {
-            recordFile(op, abs, t);
-          }
-        }
+        recordBefore(args);
         return invokeWithSuppressed(orig, thisArg, args, mode);
       },
-      op,
+      recordBefore,
     );
   };
 
@@ -820,6 +820,9 @@ export function installHooks(options: HookOptions): RecorderState {
       const visited = new Set<string>();
       for (const pattern of patterns) {
         recordListTree(staticGlobPrefix(pattern, cwd), tBefore, visited);
+        if (!hasGlobMagic(pattern)) {
+          recordFile('stat', resolve(cwd, pattern), tBefore);
+        }
       }
       const recordMatches = (matches: unknown): void => {
         if (!Array.isArray(matches)) {
@@ -957,6 +960,7 @@ export function installHooks(options: HookOptions): RecorderState {
     wrapSimpleBefore(fsObj, base, 'read', 'cb');
     wrapSimpleBefore(fspObj, base, 'read', 'promise');
   }
+  wrapSimpleBefore(fsObj, 'openAsBlob', 'read', 'promise');
   for (const base of STAT_BASES) {
     wrapSimpleBefore(fsObj, `${base}Sync`, 'stat', 'sync');
     wrapSimpleBefore(fsObj, base, 'stat', 'cb');

@@ -456,4 +456,65 @@ describe('hooks', () => {
       { command: 'node', allowed: false },
     ]);
   });
+
+  it('logs missing glob prefixes, non-magic glob stat, recursive opendir, and openAsBlob', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const tree = join(tmp, 'tree');
+    const sub = join(tree, 'sub');
+    fs.mkdirSync(sub, { recursive: true });
+    fs.writeFileSync(join(sub, 'leaf.txt'), 'leaf');
+    const blobFile = join(tmp, 'blob.txt');
+    fs.writeFileSync(blobFile, 'blob');
+    const realTmp = fs.realpathSync.native(tmp);
+    const realTree = fs.realpathSync.native(tree);
+    const realSub = fs.realpathSync.native(sub);
+
+    const out = runScenario('glob-missing-and-opendir-blob', tmp);
+    expect(out.files).toContainEqual(
+      expect.objectContaining({ op: 'list', real: join(realTmp, 'missing'), found: null }),
+    );
+    expect(out.files).toContainEqual(
+      expect.objectContaining({ op: 'list', real: join(realTmp, 'config.local.json'), found: null }),
+    );
+    expect(out.files).toContainEqual(
+      expect.objectContaining({ op: 'stat', real: join(realTmp, 'config.local.json'), found: null }),
+    );
+    const listReals = out.files.filter((e) => e.op === 'list').map((e) => e.real);
+    expect(listReals.filter((r) => r === realTree)).toHaveLength(3);
+    expect(listReals.filter((r) => r === realSub)).toHaveLength(3);
+    expect(out.files).toContainEqual(
+      expect.objectContaining({ op: 'read', real: fs.realpathSync.native(blobFile), found: 'file' }),
+    );
+  });
+
+  it('logs recursive readdir, FileHandle reads/stat, lstat, access, realpath, readlink, and rm/rmdir', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const tree = join(tmp, 'tree');
+    const sub = join(tree, 'sub');
+    fs.mkdirSync(sub, { recursive: true });
+    const fhFile = join(tmp, 'fh.txt');
+    fs.writeFileSync(fhFile, 'handle');
+    const sym = join(tmp, 'sym');
+    fs.symlinkSync(tree, sym, process.platform === 'win32' ? 'junction' : 'dir');
+    const toRm = join(tmp, 'to-rm.txt');
+    fs.writeFileSync(toRm, 'rm');
+    const toRmdir = join(tmp, 'to-rmdir');
+    fs.mkdirSync(toRmdir);
+
+    const realTree = fs.realpathSync.native(tree);
+    const realSub = fs.realpathSync.native(sub);
+    const realFh = fs.realpathSync.native(fhFile);
+    const realRm = fs.realpathSync.native(toRm);
+    const realRmdir = fs.realpathSync.native(toRmdir);
+
+    const out = runScenario('note6-extra-ops', tmp);
+    const ops = out.files.map((e) => [e.op, e.real, e.found]);
+    expect(ops).toContainEqual(['list', realTree, 'dir']);
+    expect(ops).toContainEqual(['list', realSub, 'dir']);
+    expect(ops.filter(([op, real]) => op === 'read' && real === realFh).length).toBeGreaterThanOrEqual(4);
+    expect(ops.filter(([op, real]) => op === 'stat' && real === realFh).length).toBeGreaterThanOrEqual(1);
+    expect(ops.filter(([op, real]) => op === 'stat' && real === realTree).length).toBeGreaterThanOrEqual(4);
+    expect(ops).toContainEqual(['remove', realRm, null]);
+    expect(ops).toContainEqual(['remove', realRmdir, null]);
+  });
 });

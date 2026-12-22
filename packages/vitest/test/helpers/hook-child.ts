@@ -501,6 +501,59 @@ if (scenario === 'clock-worker') {
       break;
     }
 
+    case 'glob-missing-and-opendir-blob': {
+      const globSyncFn = Reflect.get(fs, 'globSync') as ((pattern: string, opts: { cwd: string }) => string[]) | undefined;
+      if (typeof globSyncFn === 'function') {
+        globSyncFn('missing/**/*.txt', { cwd: tmp });
+        globSyncFn('config.local.json', { cwd: tmp });
+      }
+      const dir1 = fs.opendirSync(join(tmp, 'tree'), { recursive: true });
+      while (dir1.readSync() !== null) {
+        // drain
+      }
+      dir1.closeSync();
+      const dir2 = await fs.promises.opendir(join(tmp, 'tree'), { recursive: true });
+      const dir2Names: string[] = [];
+      for await (const entry of dir2) {
+        dir2Names.push(entry.name);
+      }
+      await new Promise<void>((resolve, reject) => {
+        fs.opendir(join(tmp, 'tree'), { recursive: true }, (err, dir3) => {
+          if (err) {
+            reject(err);
+            return;
+          }
+          void dir3.close().then(resolve, reject);
+        });
+      });
+      const openAsBlobFn = Reflect.get(fs, 'openAsBlob') as ((path: string) => Promise<Blob>) | undefined;
+      if (typeof openAsBlobFn === 'function') {
+        const blob = await openAsBlobFn(join(tmp, 'blob.txt'));
+        await blob.text();
+      }
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'note6-extra-ops': {
+      fs.readdirSync(join(tmp, 'tree'), { recursive: true });
+      const fh = await fs.promises.open(join(tmp, 'fh.txt'), 'r');
+      await fh.readFile('utf8');
+      await fh.read(Buffer.alloc(4), 0, 4, 0);
+      await fh.readv([Buffer.alloc(2)], 0);
+      await fh.stat();
+      await fh.close();
+      fs.lstatSync(join(tmp, 'sym'));
+      fs.accessSync(join(tmp, 'fh.txt'));
+      fs.realpathSync(join(tmp, 'sym'));
+      fs.realpathSync.native(join(tmp, 'sym'));
+      fs.readlinkSync(join(tmp, 'sym'));
+      fs.rmSync(join(tmp, 'to-rm.txt'));
+      fs.rmdirSync(join(tmp, 'to-rmdir'));
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
     default:
       throw new Error(`unknown scenario: ${scenario}`);
   }

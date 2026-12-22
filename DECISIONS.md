@@ -1877,7 +1877,7 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
 
      | Call | Events |
      |---|---|
-     | `readFile`, `createReadStream`, and `open` with flags `r` or `rs` | `read` P |
+     | `readFile`, `openAsBlob`, `createReadStream`, and `open` with flags `r` or `rs` | `read` P |
      | `open` with `r+`, `rs+`, `a`, `a+`, `ax` or `ax+`; `appendFile`; `truncate` to a length above 0; `createWriteStream` with flags `a` or `r+` | `read` P (`t` before the call), then `write` P (after, on success) |
      | `open` with `w`, `w+`, `wx` or `wx+`; `writeFile`; `createWriteStream`; `truncate` to 0 | `write` P |
      | `copyFile`; `cp` | `read` A, or for `cp` a `read` per file and a `list` per directory of the source tree; then `write` P |
