@@ -434,4 +434,26 @@ describe('hooks', () => {
       expect(reads).toContain(fs.realpathSync.native(join(tmp, name)));
     }
   });
+
+  it('promisify(execFile) and promisify(exec) log children and pass expected arguments to allowedChild', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const workerOut = runScenario('promisify-children', tmp);
+    expect(workerOut.children).toEqual([
+      { command: 'node', allowed: false },
+      { command: 'node', allowed: false },
+    ]);
+
+    const mainResult = JSON.parse(runChild('main-promisify-children', tmp)) as {
+      calls: { file: string; args: readonly string[] }[];
+      captured: Captured;
+    };
+    expect(mainResult.calls).toEqual([
+      { file: 'node -e 0', args: [] },
+      { file: process.execPath, args: ['-e', '0'] },
+    ]);
+    expect(mainResult.captured.children).toEqual([
+      { command: 'node', allowed: false },
+      { command: 'node', allowed: false },
+    ]);
+  });
 });

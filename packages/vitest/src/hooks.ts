@@ -416,7 +416,12 @@ export function installHooks(options: HookOptions): RecorderState {
     return 'readwrite';
   };
 
-  const copyProps = (orig: Fn, wrapped: Fn, beforeOpOnPromisify?: FileOp): void => {
+  const copyProps = (
+    orig: Fn,
+    wrapped: Fn,
+    onPromisifyBefore?: (args: readonly unknown[]) => void,
+    customUseDepth = false,
+  ): void => {
     for (const key of Reflect.ownKeys(orig)) {
       if (key === 'prototype' || key === util.promisify.custom) {
         continue;
@@ -434,11 +439,11 @@ export function installHooks(options: HookOptions): RecorderState {
     const origCustom = Reflect.get(orig, util.promisify.custom) as Fn | undefined;
     if (typeof origCustom === 'function') {
       const wrappedCustom = function (this: unknown, ...args: unknown[]): unknown {
-        if (beforeOpOnPromisify !== undefined && isActive()) {
-          const abs = resolvePathInput(args[0]);
-          if (abs !== null) {
-            recordFile(beforeOpOnPromisify, abs, nowHr());
-          }
+        if (onPromisifyBefore !== undefined && isActive()) {
+          onPromisifyBefore(args);
+        }
+        if (customUseDepth) {
+          return runDepth(() => origCustom.apply(this, args as never[]));
         }
         return runSuppressed(() => origCustom.apply(this, args as never[]));
       };
@@ -515,7 +520,16 @@ export function installHooks(options: HookOptions): RecorderState {
       }
       return handler(args, origFn, this);
     };
-    copyProps(origFn, wrapped, beforeOpOnPromisify);
+    const onPromisifyBefore =
+      beforeOpOnPromisify === undefined
+        ? undefined
+        : (args: readonly unknown[]): void => {
+            const abs = resolvePathInput(args[0]);
+            if (abs !== null) {
+              recordFile(beforeOpOnPromisify, abs, nowHr());
+            }
+          };
+    copyProps(origFn, wrapped, onPromisifyBefore);
     target[prop] = wrapped;
   };
 
@@ -1005,6 +1019,28 @@ export function installHooks(options: HookOptions): RecorderState {
   wrapGlob(fspObj, 'glob', 'promise');
 
   // Patch child_process functions.
+  const recordChildStart = (
+    method: 'spawn' | 'spawnSync' | 'exec' | 'execSync' | 'execFile' | 'execFileSync' | 'fork',
+    args: readonly unknown[],
+  ): void => {
+    const isExec = method === 'exec' || method === 'execSync';
+    const isFork = method === 'fork';
+    const rawFile = args[0];
+    const fileStr = isExec
+      ? asString(rawFile)
+      : rawFile instanceof URL && rawFile.protocol === 'file:'
+        ? fileURLToPath(rawFile)
+        : asString(rawFile);
+    const cmdArgs = !isExec && Array.isArray(args[1]) ? args[1].map(String) : [];
+    const command = isFork
+      ? commandBasename(process.execPath)
+      : isExec
+        ? commandBasename(firstCommandWord(fileStr))
+        : commandBasename(fileStr);
+    const allowed = options.role === 'main' ? options.allowedChild(fileStr, cmdArgs) : false;
+    children.push({ command, allowed });
+  };
+
   const cpObj = childProcess as unknown as ObjectMap;
   for (const method of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'] as const) {
     const orig = cpObj[method];
@@ -1012,26 +1048,15 @@ export function installHooks(options: HookOptions): RecorderState {
       continue;
     }
     const origFn = orig as Fn;
-    const isExec = method === 'exec' || method === 'execSync';
-    const isFork = method === 'fork';
     const wrapped = function (this: unknown, ...args: unknown[]): unknown {
       if (isActive()) {
-        const rawFile = args[0];
-        const fileStr = isExec
-          ? asString(rawFile)
-          : (rawFile instanceof URL && rawFile.protocol === 'file:' ? fileURLToPath(rawFile) : asString(rawFile));
-        const cmdArgs = !isExec && Array.isArray(args[1]) ? args[1].map(String) : [];
-        const command = isFork
-          ? commandBasename(process.execPath)
-          : isExec
-            ? commandBasename(firstCommandWord(fileStr))
-            : commandBasename(fileStr);
-        const allowed = options.role === 'main' ? options.allowedChild(fileStr, cmdArgs) : false;
-        children.push({ command, allowed });
+        recordChildStart(method, args);
       }
       return runDepth(() => origFn.apply(this, args as never[]));
     };
-    copyProps(origFn, wrapped);
+    copyProps(origFn, wrapped, (args) => {
+      recordChildStart(method, args);
+    }, true);
     try {
       cpObj[method] = wrapped;
     } catch {

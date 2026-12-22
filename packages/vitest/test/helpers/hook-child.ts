@@ -1,4 +1,4 @@
-import { exec, execSync, fork, spawn, spawnSync } from 'node:child_process';
+import { exec, execFile, execSync, fork, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -99,6 +99,18 @@ if (scenario === 'clock-worker') {
     cp.once('error', reject);
   });
   process.stdout.write(JSON.stringify(state.drain()));
+} else if (scenario === 'main-promisify-children') {
+  const calls: { file: string; args: readonly string[] }[] = [];
+  const state = installHooks({
+    role: 'main',
+    allowedChild: (file, args) => {
+      calls.push({ file, args: [...args] });
+      return false;
+    },
+  });
+  await util.promisify(exec)('node -e 0');
+  await util.promisify(execFile)(process.execPath, ['-e', '0']);
+  process.stdout.write(JSON.stringify({ calls, captured: state.drain() }));
 } else {
   const state = installHooks({ role: 'worker', allowedChild: () => false });
 
@@ -478,6 +490,13 @@ if (scenario === 'clock-worker') {
         });
         w.on('error', reject);
       });
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'promisify-children': {
+      await util.promisify(execFile)(process.execPath, ['-e', '0']);
+      await util.promisify(exec)(`"${process.execPath}" -e 0`);
       process.stdout.write(JSON.stringify(state.drain()));
       break;
     }
