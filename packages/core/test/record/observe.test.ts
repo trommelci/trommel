@@ -101,6 +101,65 @@ describe('observe', () => {
     expect(res.fsRead).toEqual(new Set());
   });
 
+  it('a read through a symlink the test made keeps the target\'s dependency', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/tmp/t1', real: '/tmp/t1', found: 'dir', t: 1 },
+        { op: 'write', path: '/tmp/t1/link', real: '/tmp/t1/link', found: 'dir', t: 2 },
+        { op: 'read', path: '/tmp/t1/link/one.txt', real: '/repo/fixtures/one.txt', found: 'file', t: 3 },
+      ],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toContain('f:fixtures/one.txt');
+    expect(res.flags).toEqual([]);
+  });
+
+  it("a symlink write whose real is the link's target still counts the read as an output: the hooks must give the entry's own location", () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/tmp/t1', real: '/tmp/t1', found: 'dir', t: 1 },
+        { op: 'write', path: '/tmp/t1/link', real: '/repo/fixtures', found: 'dir', t: 2 },
+        { op: 'read', path: '/tmp/t1/link/one.txt', real: '/repo/fixtures/one.txt', found: 'file', t: 3 },
+      ],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set());
+    expect(res.flags).toEqual([]);
+  });
+
+  it('a write then a read through the same link is still an output', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/tmp/t1/link/new.txt', real: '/repo/fixtures/new.txt', found: 'file', t: 1 },
+        { op: 'read', path: '/tmp/t1/link/new.txt', real: '/repo/fixtures/new.txt', found: 'file', t: 2 },
+      ],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set());
+    expect(res.flags).toEqual([]);
+  });
+
+  it('a read under a directory the test made, with no link, is still an output', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/tmp/t2', real: '/tmp/t2', found: 'dir', t: 1 },
+        { op: 'write', path: '/tmp/t2/a.txt', real: '/tmp/t2/a.txt', found: 'file', t: 2 },
+        readEvent('/tmp/t2/a.txt', { t: 3 }),
+      ],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set());
+    expect(res.flags).toEqual([]);
+  });
+
   it('a read before the write is not', () => {
     const ctx = makeObserveContext();
     const res = observe(

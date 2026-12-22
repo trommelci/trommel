@@ -340,9 +340,11 @@ export function observe(
     if (event.op === 'write' || event.op === 'remove') {
       continue;
     }
-    const ownPathT = latestBefore(ownWrites, event.path, event.t, false);
-    const ownRealT = latestBefore(ownWrites, event.real, event.t, false);
-    const ownT = maxDefined(ownPathT, ownRealT);
+    // A read is the record's own output only where it lands (DECISIONS 66): an own write covers its `real`,
+    // or its `path` when `real` is null. Matching `path` too would let a symlink the test made hide every
+    // read through it from the fixture it points at. A write through a link still covers its target,
+    // because own writes are indexed under both keys.
+    const ownT = latestBefore(ownWrites, event.real ?? event.path, event.t, false);
     const otherPathT = latestBefore(otherWrites, event.path, event.t, true);
     const otherRealT = latestBefore(otherWrites, event.real, event.t, true);
     const otherT = maxDefined(otherPathT, otherRealT);
