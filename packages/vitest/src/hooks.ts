@@ -218,6 +218,15 @@ export function installHooks(options: HookOptions): RecorderState {
     }
   };
 
+  const runDepth = <T>(fn: () => T): T => {
+    depth++;
+    try {
+      return fn();
+    } finally {
+      depth--;
+    }
+  };
+
   const realPathOf = (absPath: string): string => {
     try {
       return rawRealpathNative(absPath);
@@ -465,6 +474,7 @@ export function installHooks(options: HookOptions): RecorderState {
     mode: 'sync' | 'cb' | 'promise',
     handler: (args: unknown[], orig: Fn, thisArg: unknown) => unknown,
     beforeOpOnPromisify?: FileOp,
+    useStore = true,
   ): void => {
     const orig = target[prop];
     if (typeof orig !== 'function') {
@@ -473,6 +483,9 @@ export function installHooks(options: HookOptions): RecorderState {
     const origFn = orig as Fn;
     const wrapped = function (this: unknown, ...args: unknown[]): unknown {
       if (!isActive()) {
+        if (!useStore) {
+          return runDepth(() => origFn.apply(this, args as never[]));
+        }
         return invokeWithSuppressed(origFn, this, args, mode === 'cb' ? 'cb' : 'sync');
       }
       return handler(args, origFn, this);
@@ -701,14 +714,21 @@ export function installHooks(options: HookOptions): RecorderState {
   };
 
   const wrapCreateReadStream = (target: ObjectMap, prop: string): void => {
-    installWrapper(target, prop, 'sync', (args, orig, thisArg) => {
-      const abs = resolvePathInput(args[0]);
-      if (abs !== null) {
-        recordFile('read', abs, nowHr());
-      }
-      const nextArgs = [args[0], streamOptionsWithRawFs(args[1])];
-      return invokeWithSuppressed(orig, thisArg, nextArgs, 'sync');
-    });
+    installWrapper(
+      target,
+      prop,
+      'sync',
+      (args, orig, thisArg) => {
+        const abs = resolvePathInput(args[0]);
+        if (abs !== null) {
+          recordFile('read', abs, nowHr());
+        }
+        const nextArgs = [args[0], streamOptionsWithRawFs(args[1])];
+        return runDepth(() => orig.apply(thisArg, nextArgs as never[]));
+      },
+      undefined,
+      false,
+    );
   };
 
   const attachWriteStreamHook = (stream: unknown, abs: string): void => {
@@ -720,20 +740,27 @@ export function installHooks(options: HookOptions): RecorderState {
   };
 
   const wrapCreateWriteStream = (target: ObjectMap, prop: string): void => {
-    installWrapper(target, prop, 'sync', (args, orig, thisArg) => {
-      const abs = resolvePathInput(args[0]);
-      const flags = isObjectRecord(args[1]) ? args[1]['flags'] : undefined;
-      const openKind = classifyOpenFlags(flags, 'w');
-      if (abs !== null && openKind !== 'write') {
-        recordFile('read', abs, nowHr());
-      }
-      const nextArgs = [args[0], streamOptionsWithRawFs(args[1])];
-      const stream = invokeWithSuppressed(orig, thisArg, nextArgs, 'sync');
-      if (abs !== null) {
-        attachWriteStreamHook(stream, abs);
-      }
-      return stream;
-    });
+    installWrapper(
+      target,
+      prop,
+      'sync',
+      (args, orig, thisArg) => {
+        const abs = resolvePathInput(args[0]);
+        const flags = isObjectRecord(args[1]) ? args[1]['flags'] : undefined;
+        const openKind = classifyOpenFlags(flags, 'w');
+        if (abs !== null && openKind !== 'write') {
+          recordFile('read', abs, nowHr());
+        }
+        const nextArgs = [args[0], streamOptionsWithRawFs(args[1])];
+        const stream = runDepth(() => orig.apply(thisArg, nextArgs as never[]));
+        if (abs !== null) {
+          attachWriteStreamHook(stream, abs);
+        }
+        return stream;
+      },
+      undefined,
+      false,
+    );
   };
 
   const wrapGlob = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
@@ -810,7 +837,7 @@ export function installHooks(options: HookOptions): RecorderState {
   };
 
   function wrapFileHandle(handle: FileHandleObj, absPath: string): void {
-    const wrapHandleRead = (method: string, op: FileOp): void => {
+    const wrapHandleRead = (method: string, op: FileOp, useStore = true): void => {
       const orig = handle[method];
       if (typeof orig !== 'function') {
         return;
@@ -818,6 +845,9 @@ export function installHooks(options: HookOptions): RecorderState {
       handle[method] = function (this: unknown, ...args: unknown[]): unknown {
         if (isActive()) {
           recordFile(op, absPath, nowHr());
+        }
+        if (!useStore) {
+          return runDepth(() => (orig as Fn).apply(this, args as never[]));
         }
         return runSuppressed(() => (orig as Fn).apply(this, args as never[]));
       };
@@ -843,8 +873,11 @@ export function installHooks(options: HookOptions): RecorderState {
       };
     };
 
-    for (const m of ['readFile', 'read', 'readv', 'readLines', 'createReadStream', 'readableWebStream']) {
+    for (const m of ['readFile', 'read', 'readv']) {
       wrapHandleRead(m, 'read');
+    }
+    for (const m of ['readLines', 'createReadStream', 'readableWebStream']) {
+      wrapHandleRead(m, 'read', false);
     }
     wrapHandleRead('stat', 'stat');
     wrapHandleWrite('writeFile', () => false);
@@ -861,7 +894,7 @@ export function installHooks(options: HookOptions): RecorderState {
         if (active && classifyOpenFlags(flags, 'w') !== 'write') {
           recordFile('read', absPath, nowHr());
         }
-        const stream = runSuppressed(() => (origCws as Fn).apply(this, args as never[]));
+        const stream = runDepth(() => (origCws as Fn).apply(this, args as never[]));
         if (active) {
           attachWriteStreamHook(stream, absPath);
         }
@@ -969,7 +1002,7 @@ export function installHooks(options: HookOptions): RecorderState {
         const allowed = options.role === 'main' ? options.allowedChild(fileStr, cmdArgs) : false;
         children.push({ command, allowed });
       }
-      return runSuppressed(() => origFn.apply(this, args as never[]));
+      return runDepth(() => origFn.apply(this, args as never[]));
     };
     copyProps(origFn, wrapped);
     try {
@@ -992,7 +1025,7 @@ export function installHooks(options: HookOptions): RecorderState {
         const allowed = options.role === 'main' ? options.allowedChild(fileStr, []) : false;
         children.push({ command: 'worker_threads', allowed });
       }
-      return runSuppressed(() => Reflect.construct(Target, argsList, newTarget) as object);
+      return runDepth(() => Reflect.construct(Target, argsList, newTarget) as object);
     },
   });
   try {

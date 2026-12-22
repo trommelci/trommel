@@ -1,4 +1,4 @@
-import { execSync, fork, spawnSync } from 'node:child_process';
+import { exec, execSync, fork, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -72,6 +72,33 @@ if (scenario === 'clock-worker') {
     cp.once('error', reject);
   });
   process.stdout.write(JSON.stringify({ calls, captured: state.drain() }));
+} else if (scenario === 'main-rpc') {
+  const state = installHooks({ role: 'main', allowedChild: () => true });
+  const childMod = join(tmp, 'rpc-child.mjs');
+  const modTs = join(tmp, 'mod.ts');
+  state.raw.writeFileSync(modTs, 'export {};\n');
+  state.raw.writeFileSync(
+    childMod,
+    "process.send('fetchModule'); process.on('message', () => process.exit(0));\n",
+  );
+  state.drain();
+  await new Promise<void>((resolve, reject) => {
+    const cp = fork(childMod, { stdio: 'ignore' });
+    cp.on('message', () => {
+      void fs.promises.readFile(modTs, 'utf8').then(
+        () => {
+          cp.send('done');
+        },
+        reject,
+      );
+    });
+    cp.once('exit', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`rpc-child exited with ${code}`));
+    });
+    cp.once('error', reject);
+  });
+  process.stdout.write(JSON.stringify(state.drain()));
 } else {
   const state = installHooks({ role: 'worker', allowedChild: () => false });
 
@@ -299,6 +326,94 @@ if (scenario === 'clock-worker') {
       if (typeof globSyncFn === 'function') {
         globSyncFn(`${join(tmp, 'src').replaceAll('\\', '/')}/**/*.txt`);
       }
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'stream-handlers': {
+      await new Promise<void>((resolve, reject) => {
+        const s = fs.createReadStream(join(tmp, 'crs.txt'));
+        s.on('data', () => {
+          fs.readFileSync(join(tmp, 'b.txt'), 'utf8');
+        });
+        s.on('end', () => {
+          fs.readFileSync(join(tmp, 'c.txt'), 'utf8');
+        });
+        s.on('close', () => {
+          fs.readFileSync(join(tmp, 'd.txt'), 'utf8');
+          resolve();
+        });
+        s.on('error', reject);
+      });
+      await new Promise<void>((resolve, reject) => {
+        const w = fs.createWriteStream(join(tmp, 'out.txt'));
+        w.on('finish', () => {
+          fs.readFileSync(join(tmp, 'e.txt'), 'utf8');
+        });
+        w.on('close', () => {
+          resolve();
+        });
+        w.on('error', reject);
+        w.end('ok');
+      });
+      const fh = await fs.promises.open(join(tmp, 'a.txt'));
+      await new Promise<void>((resolve, reject) => {
+        const s = fh.createReadStream();
+        s.on('data', () => {
+          fs.readFileSync(join(tmp, 'f.txt'), 'utf8');
+        });
+        s.on('close', () => {
+          resolve();
+        });
+        s.on('error', reject);
+      });
+      const fh2 = await fs.promises.open(join(tmp, 'a.txt'));
+      const rl = fh2.readLines();
+      await new Promise<void>((resolve, reject) => {
+        rl.on('line', () => {
+          fs.readFileSync(join(tmp, 'g.txt'), 'utf8');
+        });
+        rl.on('close', () => {
+          resolve();
+        });
+        rl.on('error', reject);
+      });
+      const fh3 = await fs.promises.open(join(tmp, 'a.txt'));
+      const webStream = fh3.readableWebStream();
+      const reader = webStream.getReader();
+      await reader.read();
+      fs.readFileSync(join(tmp, 'h.txt'), 'utf8');
+      await reader.cancel();
+      await fh3.close();
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'spawn-worker-handlers': {
+      await new Promise<void>((resolve, reject) => {
+        const cp = spawn(process.execPath, ['-e', '0']);
+        cp.on('close', () => {
+          fs.readFileSync(join(tmp, 'b.txt'), 'utf8');
+          resolve();
+        });
+        cp.on('error', reject);
+      });
+      await new Promise<void>((resolve, reject) => {
+        exec(`"${process.execPath}" -e 0`, () => {
+          fs.readFileSync(join(tmp, 'c.txt'), 'utf8');
+          resolve();
+        }).on('error', reject);
+      });
+      await new Promise<void>((resolve, reject) => {
+        const w = new Worker("require('node:worker_threads').parentPort.postMessage(1)", { eval: true });
+        w.on('message', () => {
+          fs.readFileSync(join(tmp, 'd.txt'), 'utf8');
+        });
+        w.on('exit', () => {
+          resolve();
+        });
+        w.on('error', reject);
+      });
       process.stdout.write(JSON.stringify(state.drain()));
       break;
     }

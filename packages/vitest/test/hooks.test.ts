@@ -387,4 +387,36 @@ describe('hooks', () => {
       ['stat', join(realSub, 'b.txt')],
     ]);
   });
+
+  it('logs reads inside createReadStream, createWriteStream, FileHandle stream/readLines handlers', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    for (const name of ['crs.txt', 'a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt', 'f.txt', 'g.txt', 'h.txt']) {
+      fs.writeFileSync(join(tmp, name), name);
+    }
+    const out = runScenario('stream-handlers', tmp);
+    const reads = out.files.filter((e) => e.op === 'read').map((e) => e.real);
+    for (const name of ['crs.txt', 'a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt', 'f.txt', 'g.txt', 'h.txt']) {
+      expect(reads).toContain(fs.realpathSync.native(join(tmp, name)));
+    }
+    expect(out.files.some((e) => e.op === 'write' && e.real === fs.realpathSync.native(join(tmp, 'out.txt')))).toBe(true);
+  });
+
+  it('logs reads inside spawn, exec and Worker event handlers', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    for (const name of ['b.txt', 'c.txt', 'd.txt']) {
+      fs.writeFileSync(join(tmp, name), name);
+    }
+    const out = runScenario('spawn-worker-handlers', tmp);
+    const reads = out.files.filter((e) => e.op === 'read').map((e) => e.real);
+    expect(reads).toContain(fs.realpathSync.native(join(tmp, 'b.txt')));
+    expect(reads).toContain(fs.realpathSync.native(join(tmp, 'c.txt')));
+    expect(reads).toContain(fs.realpathSync.native(join(tmp, 'd.txt')));
+  });
+
+  it('main role logs reads in a forked child async message handler', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const out = runScenario('main-rpc', tmp);
+    const reads = out.files.filter((e) => e.op === 'read').map((e) => e.real);
+    expect(reads).toContain(fs.realpathSync.native(join(tmp, 'mod.ts')));
+  });
 });
