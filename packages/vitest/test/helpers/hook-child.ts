@@ -554,6 +554,20 @@ if (scenario === 'clock-worker') {
       break;
     }
 
+    case 'symlink-entry-real': {
+      const target = join(tmp, 'target');
+      const link = join(tmp, 'link');
+      const renamed = join(tmp, 'renamed');
+      fs.symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+      fs.readFileSync(join(link, 'one.txt'), 'utf8');
+      fs.renameSync(link, renamed);
+      if (process.platform !== 'win32') {
+        fs.cpSync(renamed, join(tmp, 'copied'), { recursive: true });
+      }
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
     default:
       throw new Error(`unknown scenario: ${scenario}`);
   }

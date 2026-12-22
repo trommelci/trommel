@@ -290,6 +290,14 @@ export function installHooks(options: HookOptions): RecorderState {
     }
   };
 
+  const entryRealPathOf = (absPath: string): string => {
+    const parent = dirname(absPath);
+    if (parent === absPath) {
+      return realPathOf(absPath);
+    }
+    return join(realPathOf(parent), basename(absPath));
+  };
+
   const foundOf = (realPath: string): 'file' | 'dir' | null => {
     try {
       const st = rawStatSync(realPath, { throwIfNoEntry: false });
@@ -313,8 +321,8 @@ export function installHooks(options: HookOptions): RecorderState {
     }
   };
 
-  const recordFile = (op: FileOp, absPath: string, t: number): void => {
-    const real = realPathOf(absPath);
+  const recordFile = (op: FileOp, absPath: string, t: number, entryOnly = false): void => {
+    const real = entryOnly ? entryRealPathOf(absPath) : realPathOf(absPath);
     const found = foundOf(real);
     if (op === 'list') {
       const names = namesOf(real, found);
@@ -565,6 +573,7 @@ export function installHooks(options: HookOptions): RecorderState {
     mode: 'sync' | 'cb' | 'promise',
     readArgIdx: number | null,
     writeArgIdx: number,
+    entryOnly = false,
   ): void => {
     installWrapper(target, prop, mode, (args, orig, thisArg) => {
       const readPath = readArgIdx === null ? null : resolvePathInput(args[readArgIdx]);
@@ -580,7 +589,7 @@ export function installHooks(options: HookOptions): RecorderState {
         writePath === null
           ? undefined
           : () => {
-              recordFile('write', writePath, nowHr());
+              recordFile('write', writePath, nowHr(), entryOnly);
             },
       );
     });
@@ -643,7 +652,7 @@ export function installHooks(options: HookOptions): RecorderState {
         dst === null
           ? undefined
           : () => {
-              recordFile('write', dst, nowHr());
+              recordFile('write', dst, nowHr(), true);
             },
       );
     });
@@ -662,7 +671,7 @@ export function installHooks(options: HookOptions): RecorderState {
           recordFile('remove', src, t);
         }
         if (dst !== null) {
-          recordFile('write', dst, t);
+          recordFile('write', dst, t, true);
         }
       });
     });
@@ -1007,10 +1016,10 @@ export function installHooks(options: HookOptions): RecorderState {
   wrapBoth('cp', wrapCp);
   wrapBoth('rename', wrapRename);
   wrapBoth('link', (t, p, m) => {
-    wrapPathMutation(t, p, m, 0, 1);
+    wrapPathMutation(t, p, m, 0, 1, true);
   });
   wrapBoth('symlink', (t, p, m) => {
-    wrapPathMutation(t, p, m, null, 1);
+    wrapPathMutation(t, p, m, null, 1, true);
   });
   wrapBoth('mkdir', wrapMkdir);
   wrapBoth('mkdtemp', wrapMkdtemp);

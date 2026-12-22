@@ -343,7 +343,7 @@ describe('hooks', () => {
     const realGone = fs.realpathSync.native(gone);
     const realFh = fs.realpathSync.native(fhFile);
     const realWs = fs.realpathSync.native(wsFile);
-    const realSymTarget = fs.realpathSync.native(symTarget);
+    const realSymDir = join(fs.realpathSync.native(tmp), 'symdir');
     const out = runScenario('extra-ops', tmp);
     expect(out.files.map((e) => [e.op, e.real, e.found])).toEqual([
       ['read', fs.realpathSync.native(trunc), 'file'],
@@ -360,7 +360,7 @@ describe('hooks', () => {
       ['write', fs.realpathSync.native(join(tmp, 'copied.txt')), 'file'],
       ['read', realFh, 'file'],
       ['write', fs.realpathSync.native(join(tmp, 'linked.txt')), 'file'],
-      ['write', realSymTarget, 'dir'],
+      ['write', realSymDir, 'dir'],
     ]);
   });
 
@@ -516,5 +516,26 @@ describe('hooks', () => {
     expect(ops.filter(([op, real]) => op === 'stat' && real === realTree).length).toBeGreaterThanOrEqual(4);
     expect(ops).toContainEqual(['remove', realRm, null]);
     expect(ops).toContainEqual(['remove', realRmdir, null]);
+  });
+
+  it('symlinkSync, renameSync onto link, and cpSync symlink writes give the entry own location as real', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const target = join(tmp, 'target');
+    fs.mkdirSync(target);
+    fs.writeFileSync(join(target, 'one.txt'), 'one');
+    const realTmp = fs.realpathSync.native(tmp);
+    const realTarget = fs.realpathSync.native(target);
+
+    const out = runScenario('symlink-entry-real', tmp);
+    const writes = out.files.filter((e) => e.op === 'write').map((e) => e.real);
+    expect(writes).toContain(join(realTmp, 'link'));
+    expect(writes).toContain(join(realTmp, 'renamed'));
+    if (process.platform !== 'win32') {
+      expect(writes).toContain(join(realTmp, 'copied'));
+    }
+    expect(writes).not.toContain(realTarget);
+    expect(out.files).toContainEqual(
+      expect.objectContaining({ op: 'read', real: join(realTarget, 'one.txt'), found: 'file' }),
+    );
   });
 });
