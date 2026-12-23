@@ -25,10 +25,9 @@ export const vite6Adapter: ViteAdapter = {
   collectTransformed(viteServers, excludeEntry) {
     const seenGraphs = new WeakSet<object>();
     const byFile = new Map<string, Set<string>>();
-    const importersByFile = new Map<string, { readonly nonGraphImporters: boolean; readonly graphImporters: Set<string> }>();
     for (const entry of viteServers) {
-      collectEnvironmentModules(entry.vite, seenGraphs, entry.root, byFile, importersByFile);
+      collectEnvironmentModules(entry.vite, seenGraphs, entry.root, byFile);
     }
-    return finalizeTransformed(byFile, importersByFile, excludeEntry);
+    return finalizeTransformed(byFile, excludeEntry);
   },
 };

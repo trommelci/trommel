@@ -224,4 +224,56 @@ describe('provider', () => {
     const cacheDirName = major === 4 ? '.experimental-vitest-cache' : '.vitest-cache';
     expect(run.bookkeeping.some((entry) => entry.replaceAll('\\', '/').endsWith(cacheDirName))).toBe(true);
   });
+
+  it('keeps dynamically imported cyclic user modules and their resolutions while excluding the provider subgraph', { timeout: 120_000 }, () => {
+    const fixture = fixtureRepo('basic', {
+      extra: {
+        'test/c.test.ts': [
+          "test('loads a cycle through a variable import', async () => {",
+          "  const p = '../src/cx.ts';",
+          '  const m = (await import(/* @vite-ignore */ p)) as { x: () => number };',
+          '  expect(m.x()).toBe(2);',
+          '});',
+          '',
+        ].join('\n'),
+        'src/cx.ts': [
+          "import { y } from './cy';",
+          'export const one = 1;',
+          'export function x(): number {',
+          '  return y() + 1;',
+          '}',
+          '',
+        ].join('\n'),
+        'src/cy.ts': [
+          "import { one } from './cx';",
+          "import { z } from './cz';",
+          'export function y(): number {',
+          '  return one + z - 1;',
+          '}',
+          '',
+        ].join('\n'),
+        'src/cz.ts': 'export const z = 1;\n',
+      },
+    });
+    dirs.push(fixture);
+    const outDir = makeTmp();
+
+    const res = runFixture(fixture, outDir);
+    expect(res.status).toBe(0);
+
+    const { run } = readEvidenceFiles(outDir);
+    const cx = fs.realpathSync.native(join(fixture, 'src', 'cx.ts'));
+    const cy = fs.realpathSync.native(join(fixture, 'src', 'cy.ts'));
+    const cz = fs.realpathSync.native(join(fixture, 'src', 'cz.ts'));
+    const transformedFiles = run.transformed.map((m) => m.file);
+    expect(transformedFiles).toContain(cx);
+    expect(transformedFiles).toContain(cy);
+    expect(transformedFiles).toContain(cz);
+    expect(transformedFiles).not.toContain(fs.realpathSync.native(PROVIDER_PATH));
+    expect(transformedFiles).not.toContain(fs.realpathSync.native(resolve(import.meta.dirname, '..', 'src', 'report-config.ts')));
+
+    expect(run.resolutions).toContainEqual({ importer: cx, specifier: './cy', target: cy, via: 'vite' });
+    expect(run.resolutions).toContainEqual({ importer: cy, specifier: './cx', target: cx, via: 'vite' });
+    expect(run.resolutions).toContainEqual({ importer: cy, specifier: './cz', target: cz, via: 'vite' });
+  });
 });
