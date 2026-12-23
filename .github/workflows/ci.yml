@@ -58,6 +58,27 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  recorder:
+    name: recorder (vitest ${{ matrix.vitest }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { vitest: 3.0.6, vite: 6.2.0 }
+          - { vitest: 4.1.11, vite: 8.3.8 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --prefix "$RUNNER_TEMP/vitest" --no-save --no-package-lock "vitest@${{ matrix.vitest }}" "vite@${{ matrix.vite }}"
+      - run: npx vitest run packages/vitest/test packages/cli/test/record.test.ts
+        env:
+          TROMMEL_VITEST_BIN: ${{ runner.temp }}/vitest/node_modules/vitest/vitest.mjs
+
   dco:
     name: dco sign-off
     if: github.event_name == 'pull_request'
