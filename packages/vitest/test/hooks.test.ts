@@ -563,4 +563,29 @@ describe('hooks', () => {
     expect(hookFrames.length).toBeLessThanOrEqual(2);
     expect(res.stack).not.toContain('AsyncLocalStorage.run');
   });
+
+  it.runIf(process.platform === 'win32')('logs no event for paths that cannot exist on Windows (DECISIONS 66 item 14)', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const okFile = join(tmp, 'ok.txt');
+    fs.writeFileSync(okFile, 'ok');
+    const realOk = fs.realpathSync.native(okFile);
+    const out = runScenario('win-invalid-paths', tmp);
+    expect(out.files.map((e) => [e.op, e.real])).toEqual([
+      ['stat', realOk],
+      ['read', realOk],
+    ]);
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps colon-containing path segments on non-Windows platforms', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    fs.mkdirSync(join(tmp, 'c:'));
+    const out = runScenario('posix-colon-path', tmp);
+    expect(out.files).toEqual([
+      expect.objectContaining({
+        op: 'stat',
+        real: join(fs.realpathSync.native(tmp), 'c:', 'item.txt'),
+        found: null,
+      }),
+    ]);
+  });
 });

@@ -37,6 +37,19 @@ const childProcess = require('node:child_process') as typeof import('node:child_
 const workerThreads = require('node:worker_threads') as typeof import('node:worker_threads');
 const ModuleClass = require('node:module') as unknown as BuiltinModule;
 
+const WIN_PATH_PREFIX =
+  /^(?:(?:\\\\[?.]\\|\/\/[?.]\/)(?:UNC[/\\]+[^/\\]+[/\\]+[^/\\]+|[a-zA-Z]:)?|(?:\\\\|\/\/)[^/\\]+[/\\]+[^/\\]+|[a-zA-Z]:)/i;
+const WIN_INVALID_CHARS = /[:<>"|?*]/;
+
+function isLoggablePath(absPath: string): boolean {
+  if (process.platform !== 'win32') {
+    return true;
+  }
+  const match = WIN_PATH_PREFIX.exec(absPath);
+  const rest = match === null ? absPath : absPath.slice(match[0].length);
+  return !WIN_INVALID_CHARS.test(rest);
+}
+
 function nowHr(): number {
   return Number(process.hrtime.bigint()) / 1e6;
 }
@@ -313,6 +326,9 @@ export function installHooks(options: HookOptions): RecorderState {
   };
 
   const recordFile = (op: FileOp, absPath: string, t: number, entryOnly = false): void => {
+    if (!isLoggablePath(absPath)) {
+      return;
+    }
     const real = entryOnly ? entryRealPathOf(absPath) : realPathOf(absPath);
     const found = foundOf(real);
     if (op === 'list') {
@@ -324,6 +340,9 @@ export function installHooks(options: HookOptions): RecorderState {
   };
 
   const recordListTree = (absDir: string, t: number, visited: Set<string>): void => {
+    if (!isLoggablePath(absDir)) {
+      return;
+    }
     const real = realPathOf(absDir);
     if (visited.has(real)) {
       return;
@@ -349,6 +368,9 @@ export function installHooks(options: HookOptions): RecorderState {
   };
 
   const recordCpWalk = (absSrc: string, t: number, dereference: boolean, visited: Set<string>): void => {
+    if (!isLoggablePath(absSrc)) {
+      return;
+    }
     const statFn = dereference ? rawStatSync : rawLstatSync;
     let st: ReturnType<typeof rawLstatSync> | undefined;
     try {

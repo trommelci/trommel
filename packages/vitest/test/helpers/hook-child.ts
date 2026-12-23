@@ -614,6 +614,31 @@ if (scenario === 'clock-worker') {
       break;
     }
 
+    case 'win-invalid-paths': {
+      fs.existsSync(join(tmp, 'c:', 'Users', 'x'));
+      fs.statSync(join(tmp, 'foo:bar'), { throwIfNoEntry: false });
+      fs.existsSync(join(tmp, 'bad<name>.txt'));
+      fs.existsSync(join(tmp, 'bad"quote.txt'));
+      fs.existsSync(join(tmp, 'bad|pipe.txt'));
+      fs.existsSync(join(tmp, 'bad?q.txt'));
+      fs.existsSync(join(tmp, 'bad*star.txt'));
+      try {
+        fs.readdirSync(join(tmp, 'c:'));
+      } catch {
+        // expected ENOENT/EINVAL
+      }
+      fs.existsSync(`\\\\?\\${join(tmp, 'ok.txt')}`);
+      fs.readFileSync(join(tmp, 'ok.txt'), 'utf8');
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'posix-colon-path': {
+      fs.statSync(join(tmp, 'c:', 'item.txt'), { throwIfNoEntry: false });
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
     default:
       throw new Error(`unknown scenario: ${scenario}`);
   }
