@@ -88,6 +88,7 @@ describe('trommel record', () => {
     expect(keysA).toContain('f:data.json');
     expect(keysA).not.toContain('f:test/b.test.ts');
     expect(recA.environment['runner']).toBe(envHash(`vitest ${vitestVersion()}`));
+    expect(recA.flags).not.toContainEqual(['untracked-read', 'd:']);
   });
 
   it('a failed file is unrecorded', { timeout: 120_000 }, () => {
