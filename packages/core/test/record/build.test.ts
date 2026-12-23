@@ -302,6 +302,37 @@ describe('buildRecords', () => {
     expect(b).not.toContain('f:src/x.ts');
   });
 
+  describe('a directory above bookkeeping that the run found things below (DECISIONS 66 item 12)', () => {
+    const bookkeeping = '/repo/node_modules/.vite';
+    const scenario = (below: Parameters<typeof read>[2], extra: readonly ReturnType<typeof read>[] = []) => {
+      const plain = runEvidence();
+      const files = [
+        ...plain.transformed.map((module, i) => read(module.file, i + 1)),
+        ...extra,
+        { op: 'write' as const, path: '/repo/node_modules', real: '/repo/node_modules', found: 'dir' as const, t: 40 },
+      ];
+      const windows = plain.windows.map((window) =>
+        window.testFiles[0] === '/repo/test/b.test.ts' ? { ...window, files: [read('/repo/node_modules/gen/a.js', 60, below)] } : window,
+      );
+      const { file } = buildRecords({ ...plain, files, windows, bookkeeping: [bookkeeping] }, makeBuildContext({ bookkeeping: [bookkeeping] }));
+      return recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key);
+    };
+
+    it('counts the write when a test found a file below it (rename and cp bring files with a directory)', () => {
+      const staged = [
+        { op: 'read' as const, path: '/stage', real: '/stage', found: 'dir' as const, t: 39 },
+        { op: 'remove' as const, path: '/stage', real: '/stage', found: null, t: 40 },
+      ];
+      expect(scenario({ found: 'file' }, staged)).toContain('f:src/a.ts');
+    });
+
+    it('keeps the exception when the read below it found nothing', () => {
+      const keys = scenario({ found: null });
+      expect(keys).toContain('f:src/b.ts');
+      expect(keys).not.toContain('f:src/a.ts');
+    });
+  });
+
   describe('main-process stats', () => {
     const ranX = (ran: boolean) => {
       const plain = runEvidence();

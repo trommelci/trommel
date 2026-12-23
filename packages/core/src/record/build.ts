@@ -306,11 +306,14 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
   // While the main process has written under the root outside bookkeeping, those reads stay run scope:
   // a file a transform wrote could carry M into a test that reads it (DECISIONS 64 items 3 and 6).
   // A directory write strictly above a bookkeeping path (`mkdir(..., { recursive: true })` creating
-  // `node_modules` for `node_modules/.vite`) creates no file and does not taint transformed sources.
+  // `node_modules` for `node_modules/.vite`) does not taint transformed sources, but only while no event of
+  // the run, in any process, found an entry strictly below that directory outside bookkeeping, other than
+  // another directory the exception covers: `rename` and `cp` log one directory write and can bring files
+  // with them, and an allowed child's writes are invisible to the hooks (DECISIONS 66 item 12).
   const bookkeepingDirs = unique([...ctx.bookkeeping, ...run.bookkeeping])
     .map((prefix) => toRepoPath(run.root, prefix))
     .filter((rel): rel is string => rel !== null && rel !== '');
-  const isBookkeepingAncestorDir = (event: RunEvidence['files'][number], location: string): boolean => {
+  const isAncestorDirWrite = (event: RunEvidence['files'][number], location: string): boolean => {
     if (event.op !== 'write' || event.found !== 'dir') {
       return false;
     }
@@ -319,6 +322,29 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
       return false;
     }
     return bookkeepingDirs.some((bk) => bk.startsWith(`${rel}/`));
+  };
+  const allEvents = [...run.files, ...run.windows.flatMap((window) => window.files)];
+  const isBookkeepingPath = (rel: string): boolean => bookkeepingDirs.some((bk) => rel === bk || rel.startsWith(`${bk}/`));
+  const foundBelow = (event: RunEvidence['files'][number], dirRel: string): boolean =>
+    event.found !== null &&
+    [event.path, event.real].some((location) => {
+      if (location === null) {
+        return false;
+      }
+      const rel = toRepoPath(run.root, location);
+      return (
+        rel !== null &&
+        rel.toLowerCase().startsWith(`${dirRel.toLowerCase()}/`) &&
+        !isBookkeepingPath(rel) &&
+        !(isAncestorDirWrite(event, location) && event.path === location)
+      );
+    });
+  const isBookkeepingAncestorDir = (event: RunEvidence['files'][number], location: string): boolean => {
+    if (!isAncestorDirWrite(event, location)) {
+      return false;
+    }
+    const rel = toRepoPath(run.root, location)!;
+    return !allEvents.some((other) => foundBelow(other, rel));
   };
   const mainWroteUnderRoot = run.files.some(
     (event) =>

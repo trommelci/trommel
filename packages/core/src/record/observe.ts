@@ -257,6 +257,10 @@ export function observe(
     const sNames = new Set(sListing.map(([name]) => name));
     const seen = new Set(event.names ?? []);
     for (const name of seen) {
+      // Every checkout holds `.git` at its root, so no test can depend on its being listed (DECISIONS 66 item 13).
+      if (dir === '' && name === '.git') {
+        continue;
+      }
       const childPath = dir === '' ? name : `${dir}/${name}`;
       if (!sNames.has(name) && !ctx.ignored(childPath)) {
         addFlag('untracked-read', `d:${dir}`);

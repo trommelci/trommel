@@ -361,6 +361,31 @@ describe('observe', () => {
     expect(res.flags).toEqual([]);
   });
 
+  it('a root listing that also holds .git adds no flag (DECISIONS 66 item 13)', () => {
+    const ctx = makeObserveContext();
+    const rootNames = [...ctx.index.children('').keys(), '.git'];
+    const res = observe([{ op: 'list', path: '/repo', real: '/repo', found: 'dir', names: rootNames, t: 1 }], [], ctx);
+    expect(res.nodes).toEqual(new Set(['d:']));
+    expect(res.flags).toEqual([]);
+  });
+
+  it('a root listing with .git and an untracked name is still flagged', () => {
+    const ctx = makeObserveContext();
+    const rootNames = [...ctx.index.children('').keys(), '.git', 'extra'];
+    const res = observe([{ op: 'list', path: '/repo', real: '/repo', found: 'dir', names: rootNames, t: 1 }], [], ctx);
+    expect(res.flags).toEqual([['untracked-read', 'd:']]);
+  });
+
+  it('a .git in the listing of another directory is still flagged', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [{ op: 'list', path: '/repo/fixtures', real: '/repo/fixtures', found: 'dir', names: ['one.txt', '.git'], t: 1 }],
+      [],
+      ctx,
+    );
+    expect(res.flags).toEqual([['untracked-read', 'd:fixtures']]);
+  });
+
   it('a listing with an untracked extra name', () => {
     const ctx = makeObserveContext();
     const res = observe(
