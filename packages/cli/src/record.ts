@@ -173,7 +173,8 @@ function escapeCmdExe(program: string): string {
 function quoteCmdArg(arg: string): string {
   let quoted = arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1');
   quoted = `"${quoted}"`;
-  return quoted.replace(/([()%!^"<>&|])/g, '^$1');
+  // Escape cmd.exe metacharacters twice because `.cmd` shims (`%*`) trigger a second cmd parse.
+  return quoted.replace(/([()%!^"<>&|])/g, '^$1').replace(/([()%!^"<>&|])/g, '^$1');
 }
 
 /** Run `argv` directly, or via `cmd.exe /d /s /c` with cross-spawn quoting when resolving a Windows `.cmd`/`.bat`. */

@@ -104,4 +104,45 @@ describe('Windows .cmd shim quoting', () => {
     expect(result.status).toBe(0);
     expect(JSON.parse((result.stdout ?? '').trim())).toEqual(['a b&c']);
   });
+
+  it.skipIf(process.platform !== 'win32')('escapes metacharacters twice for npm cmd-shim templates under node_modules/.bin', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'trommel npm-shim-'));
+    roots.push(dir);
+    mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true });
+    mkdirSync(join(dir, 'node_modules', 'vitest'), { recursive: true });
+    writeFileSync(
+      join(dir, 'node_modules', 'vitest', 'vitest.mjs'),
+      'process.stdout.write(JSON.stringify(process.argv.slice(2)));\n',
+    );
+    const shim = join(dir, 'node_modules', '.bin', 'vitest.cmd');
+    writeFileSync(
+      shim,
+      [
+        '@ECHO off',
+        'GOTO start',
+        ':find_dp0',
+        'SET dp0=%~dp0',
+        'EXIT /b',
+        ':start',
+        'SETLOCAL',
+        'CALL :find_dp0',
+        '',
+        'IF EXIST "%dp0%\\node.exe" (',
+        '  SET "_prog=%dp0%\\node.exe"',
+        ') ELSE (',
+        '  SET "_prog=node"',
+        '  SET PATHEXT=%PATHEXT:;.JS;=;%',
+        ')',
+        '',
+        'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\..\\vitest\\vitest.mjs" %*',
+        '',
+      ].join('\r\n'),
+    );
+    const tricky = ['x"&echo INJECTED', 'a b&c^d%PATH%e"f&g'];
+    for (const arg of tricky) {
+      const result = spawnCommand([shim, arg], { cwd: dir, env: { ...process.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe(JSON.stringify([arg]));
+    }
+  });
 });
