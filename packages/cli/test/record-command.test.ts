@@ -1,4 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -6,7 +8,7 @@ import { environment } from '@trommel/core';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { UsageError } from '../src/args.ts';
-import { coverageFlags, prepareCommand, recordEnv, spawnCommand } from '../src/record.ts';
+import { coverageFlags, prepareCommand, recordEnv, spawnCommand, worktreeLookups } from '../src/record.ts';
 
 const PROVIDER = '/tmp/provider.ts';
 const FLAGS = coverageFlags(PROVIDER);
@@ -144,5 +146,76 @@ describe('Windows .cmd shim quoting', () => {
       expect(result.status).toBe(0);
       expect(result.stdout).toBe(JSON.stringify([arg]));
     }
+  });
+});
+
+describe('worktreeLookups with symlinks', () => {
+  const roots: string[] = [];
+  afterAll(() => {
+    for (const dir of roots) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not fail on paths below symlinks or junctions and checks ignore status safely', () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'trommel-lk-')));
+    const outside = realpathSync.native(mkdtempSync(join(tmpdir(), 'trommel-lk-out-')));
+    roots.push(root, outside);
+
+    mkdirSync(join(root, 'pkgs', 'foo', 'sub'), { recursive: true });
+    writeFileSync(join(root, 'pkgs', 'foo', 'index.js'), 'x\n');
+    writeFileSync(join(root, 'pkgs', 'foo', 'ignored.log'), 'log\n');
+    writeFileSync(join(outside, 'ext.js'), 'out\n');
+    writeFileSync(join(root, '.gitignore'), 'node_modules\n*.log\n');
+    mkdirSync(join(root, 'node_modules'), { recursive: true });
+
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    symlinkSync(
+      process.platform === 'win32' ? join(root, 'pkgs', 'foo') : '../pkgs/foo',
+      join(root, 'node_modules', 'foo'),
+      linkType,
+    );
+    symlinkSync(
+      process.platform === 'win32' ? join(root, 'pkgs', 'foo') : 'pkgs/foo',
+      join(root, 'link-in'),
+      linkType,
+    );
+    symlinkSync(outside, join(root, 'link-out'), linkType);
+
+    const git = (...args: string[]) =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...args],
+        { cwd: root, stdio: 'pipe' },
+      );
+    git('init', '-q', '.');
+    git('add', '.gitignore', 'pkgs/foo/index.js');
+    git('commit', '-q', '-m', 'init');
+
+    const content = Buffer.from('x\n');
+    const expectedBlob = createHash('sha1').update(`blob ${content.byteLength}\0`).update(content).digest('hex');
+
+    const batched = worktreeLookups(root, 'sha1', [
+      'pkgs/foo/index.js',
+      'node_modules/foo/package.json',
+      'node_modules/foo/index.js',
+      'node_modules/foo/sub',
+      'link-in/index.js',
+      'link-in/ignored.log',
+      'link-out/ext.js',
+    ]);
+    expect(batched.worktreeOid('pkgs/foo/index.js')).toBe(expectedBlob);
+    expect(batched.ignored('node_modules/foo/index.js')).toBe(true);
+    expect(batched.ignored('node_modules/foo/package.json')).toBe(true);
+    expect(batched.ignored('node_modules/foo/sub')).toBe(true);
+    expect(batched.ignored('link-in/index.js')).toBe(false);
+    expect(batched.ignored('link-in/ignored.log')).toBe(true);
+    expect(batched.ignored('link-out/ext.js')).toBe(false);
+
+    const uncached = worktreeLookups(root, 'sha1', []);
+    expect(uncached.worktreeOid('pkgs/foo/index.js')).toBe(expectedBlob);
+    expect(uncached.ignored('node_modules/foo/index.js')).toBe(true);
+    expect(uncached.ignored('link-in/ignored.log')).toBe(true);
+    expect(uncached.ignored('link-out/ext.js')).toBe(false);
   });
 });

@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -308,6 +308,86 @@ function symlinkBlobId(absPath: string, objectFormat: ObjectFormat): string {
   return gitBlobId(objectFormat, target);
 }
 
+function firstSymlinkPrefix(root: string, rel: string): string | null {
+  const parts = rel.replaceAll('\\', '/').split('/');
+  let cur = '';
+  for (let i = 0; i < parts.length - 1; i++) {
+    const part = parts[i]!;
+    if (part === '') {
+      continue;
+    }
+    cur = cur === '' ? part : `${cur}/${part}`;
+    try {
+      if (lstatSync(join(root, cur)).isSymbolicLink()) {
+        return cur;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function realpathWithMissing(absPath: string): string {
+  try {
+    return realpathSync.native(absPath);
+  } catch {
+    const tail: string[] = [];
+    let cur = absPath;
+    for (;;) {
+      const parent = dirname(cur);
+      if (parent === cur) {
+        return absPath;
+      }
+      tail.unshift(basename(cur));
+      cur = parent;
+      try {
+        return join(realpathSync.native(cur), ...tail);
+      } catch {
+        // continue walking up
+      }
+    }
+  }
+}
+
+function realRepoPath(realRoot: string, rawRoot: string, rel: string): string | null {
+  const real = realpathWithMissing(join(rawRoot, rel));
+  const mapped = toRepoPath(realRoot, real);
+  if (mapped === null || mapped === '' || firstSymlinkPrefix(realRoot, mapped) !== null) {
+    return null;
+  }
+  return mapped;
+}
+
+function ignoreQueriesFor(
+  realRoot: string,
+  rawRoot: string,
+  rel: string,
+  includeBareDir: boolean,
+): readonly string[] {
+  const sym = firstSymlinkPrefix(rawRoot, rel);
+  if (sym === null) {
+    const isDir = entryKind(join(rawRoot, rel)) === 'dir';
+    return isDir ? (includeBareDir ? [rel, `${rel}/`] : [`${rel}/`]) : [rel];
+  }
+  // Never pass a path below a symlink to git check-ignore (fatal on Linux); query the symlink
+  // entry itself (without trailing `/`) and, when inside the root, the resolved realpath.
+  const out: string[] = [sym];
+  const realRel = realRepoPath(realRoot, rawRoot, rel);
+  if (realRel !== null) {
+    const isDir = entryKind(join(realRoot, realRel)) === 'dir';
+    if (isDir) {
+      if (includeBareDir) {
+        out.push(realRel);
+      }
+      out.push(`${realRel}/`);
+    } else {
+      out.push(realRel);
+    }
+  }
+  return out;
+}
+
 /**
  * Batch git working-tree blob oid and `.gitignore` lookups over `paths`, with one-off `spawnSync`
  * fallbacks for uncached paths.
@@ -317,12 +397,12 @@ export function worktreeLookups(
   objectFormat: ObjectFormat,
   paths: readonly string[],
 ): { worktreeOid(path: string): string | null; ignored(path: string): boolean } {
+  const realRoot = realpathWithMissing(root);
   const uniquePaths = [...new Set(paths.filter((p) => p !== ''))];
   const oidMap = new Map<string, string | null>();
   const ignoredMap = new Map<string, boolean>();
 
   const regularFiles: string[] = [];
-  const dirs: string[] = [];
 
   for (const rel of uniquePaths) {
     const abs = join(root, rel);
@@ -331,9 +411,6 @@ export function worktreeLookups(
       regularFiles.push(rel);
     } else if (kind === 'symlink') {
       oidMap.set(rel, symlinkBlobId(abs, objectFormat));
-    } else if (kind === 'dir') {
-      oidMap.set(rel, null);
-      dirs.push(rel);
     } else {
       oidMap.set(rel, null);
     }
@@ -361,9 +438,18 @@ export function worktreeLookups(
   }
 
   if (uniquePaths.length > 0) {
-    const queries = [...uniquePaths, ...dirs.map((d) => `${d}/`)];
+    const targetsByRel = new Map<string, readonly string[]>();
+    const querySet = new Set<string>();
+    for (const rel of uniquePaths) {
+      const queries = ignoreQueriesFor(realRoot, root, rel, true);
+      targetsByRel.set(rel, queries);
+      for (const q of queries) {
+        querySet.add(q);
+      }
+    }
+    const queries = [...querySet];
     const res = spawnSync('git', ['check-ignore', '--stdin', '-z'], {
-      cwd: root,
+      cwd: realRoot,
       input: `${queries.join('\0')}\0`,
       encoding: 'utf8',
     });
@@ -380,7 +466,8 @@ export function worktreeLookups(
       }
     }
     for (const rel of uniquePaths) {
-      ignoredMap.set(rel, ignoredSet.has(rel));
+      const targets = targetsByRel.get(rel)!;
+      ignoredMap.set(rel, targets.some((q) => ignoredSet.has(q.replace(/\/$/, ''))));
     }
   }
 
@@ -420,16 +507,21 @@ export function worktreeLookups(
       if (ignoredMap.has(rel)) {
         return ignoredMap.get(rel)!;
       }
-      const abs = join(root, rel);
-      const query = entryKind(abs) === 'dir' ? `${rel}/` : rel;
-      const res = spawnSync('git', ['check-ignore', '-q', '--', query], { cwd: root, encoding: 'utf8' });
-      if (res.error !== undefined) {
-        throw res.error;
+      const queries = ignoreQueriesFor(realRoot, root, rel, false);
+      let result = false;
+      for (const query of queries) {
+        const res = spawnSync('git', ['check-ignore', '-q', '--', query], { cwd: realRoot, encoding: 'utf8' });
+        if (res.error !== undefined) {
+          throw res.error;
+        }
+        if (res.status !== 0 && res.status !== 1) {
+          throw new Error(`git check-ignore failed for ${rel}: ${res.stderr.trim()}`);
+        }
+        if (res.status === 0) {
+          result = true;
+          break;
+        }
       }
-      if (res.status !== 0 && res.status !== 1) {
-        throw new Error(`git check-ignore failed for ${rel}: ${res.stderr.trim()}`);
-      }
-      const result = res.status === 0;
       ignoredMap.set(rel, result);
       return result;
     },
