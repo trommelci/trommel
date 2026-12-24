@@ -147,6 +147,9 @@ if (scenario === 'clock-worker') {
   };
   state.drain();
 
+  state.expectLoadRead(target);
+  viteMod.loadAndTransformRead(target);
+  // The token is used up: a second read is no server's that the recorder wrapped.
   viteMod.loadAndTransformRead(target);
   viteMod.otherRead(target);
   viteMod.viteStat(target);
@@ -186,6 +189,7 @@ if (scenario === 'clock-worker') {
   Error.prepareStackTrace = customPrepare;
   Error.stackTraceLimit = 17;
 
+  state.expectLoadRead(target);
   viteMod.loadAndTransformRead(target);
   const afterNormalCapture = {
     samePrepare: Error.prepareStackTrace === customPrepare,

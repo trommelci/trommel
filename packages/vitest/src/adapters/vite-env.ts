@@ -4,7 +4,13 @@ import { fileURLToPath } from 'node:url';
 
 import type { FileEvent, ObservedResolution, TransformedModule } from '@trommel/core';
 
-import { directCaller, nowHr, unmarkedReadEvent } from '../hooks.ts';
+import {
+  directCaller,
+  isViteLoadAndTransform,
+  nowHr,
+  recorderState,
+  unmarkedReadEvent,
+} from '../hooks.ts';
 import { scriptLocation } from '../worker.ts';
 
 type ObjectRecord = Record<string, unknown>;
@@ -152,6 +158,31 @@ function iterableNodes(value: unknown): unknown[] {
     return [];
   }
   return [...(value as Iterable<unknown>)];
+}
+
+/**
+ * `loadAndTransform` reads a module's file when `load` gives nothing. Saying so for each wrapped
+ * container marks the reads of Vitest's servers only.
+ */
+function wrapLoad(container: ObjectRecord): void {
+  if (typeof container['load'] !== 'function') {
+    return;
+  }
+  const origLoad = container['load'] as GenericFn;
+  container['load'] = function (this: unknown, ...args: unknown[]): unknown {
+    const id = args[0];
+    const forRead = typeof id === 'string' && isViteLoadAndTransform(directCaller());
+    const result = origLoad.apply(this, args);
+    if (!forRead) {
+      return result;
+    }
+    return Promise.resolve(result).then((loaded) => {
+      if (loaded === null || loaded === undefined) {
+        recorderState()?.expectLoadRead(stripQuery(id));
+      }
+      return loaded;
+    });
+  };
 }
 
 /**
@@ -309,6 +340,7 @@ export function wrapEnvironmentContainers(
       continue;
     }
     wrappedContainers.add(container);
+    wrapLoad(container);
     const origResolveId = (container['resolveId'] as ResolveIdFn).bind(container);
     container['resolveId'] = async (rawId: string, importer?: string, options?: unknown): Promise<unknown> => {
       const invokeResolve = (): Promise<unknown> => origResolveId(rawId, importer, options);

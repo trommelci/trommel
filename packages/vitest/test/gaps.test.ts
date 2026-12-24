@@ -218,6 +218,9 @@ describe('the caller rule: every way a test can get a module text stays in its r
   const closureOfOther = (file: RecordsFile): readonly string[] =>
     file.records.find((r) => r.test === 'test/other.test.js')!.closure.map(([k]) => k);
 
+  const OWN_SERVER =
+    "{ configFile: false, logLevel: 'silent', server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } }";
+
   it.each<Shape>([
     {
       name: 'a read as a bare .then callback',
@@ -226,6 +229,18 @@ describe('the caller rule: every way a test can get a module text stays in its r
     {
       name: 'a plugin stat as a bare .then callback',
       plugin: `{ name: 'p', transform(code) { if (code.includes('__THEME__')) return Promise.resolve(theme).then(fs.promises.stat).then((s) => code.replace('__THEME__', s.size > 0 ? 'dark' : 'none')); } }`,
+    },
+    {
+      name: 'a server that globalSetup starts',
+      setup: `async () => { const { createServer } = await import(VITE); const s = await createServer(${OWN_SERVER}); put((await s.transformRequest('/src/theme.js')).code); await s.close(); }`,
+    },
+    {
+      name: 'runnerImport in globalSetup',
+      setup: 'async () => { const { runnerImport } = await import(VITE); put((await runnerImport(theme)).module.theme); }',
+    },
+    {
+      name: 'a server that a plugin starts',
+      plugin: `{ name: 'p', async transform(code) { if (code.includes('__THEME__')) { const { createServer } = await import(VITE); const s = await createServer(${OWN_SERVER}); const r = await s.transformRequest('/src/theme.js'); await s.close(); return code.replace('__THEME__', r.code.includes('dark') ? 'dark' : 'none'); } } }`,
     },
   ])('$name', { timeout: 120_000 }, (shape) => {
     expect(closureOfOther(recordShape(shape))).toContain('f:src/theme.js');

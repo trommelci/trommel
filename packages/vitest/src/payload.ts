@@ -43,4 +43,6 @@ export interface RecorderState {
   session: unknown;
   drain(): Captured;
   trackEnv(): void;
+  /** Say that Vite's `loadAndTransform` is about to read this file for a server Vitest made. */
+  expectLoadRead(file: string): void;
 }

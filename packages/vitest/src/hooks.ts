@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { setImmediate } from 'node:timers';
 import { fileURLToPath } from 'node:url';
 import util from 'node:util';
 
@@ -343,6 +344,14 @@ export function directCaller(
   return null;
 }
 
+/** Is this Vite's `loadAndTransform`, which reads a module's file when no plugin loaded it? */
+export function isViteLoadAndTransform(caller: DirectCaller | null): boolean {
+  return (
+    caller?.package === 'vite' &&
+    (caller.functionName === 'loadAndTransform' || caller.methodName === 'loadAndTransform')
+  );
+}
+
 function isRunnerCaller(op: 'read' | 'stat', caller: DirectCaller | null): boolean {
   const pkg = caller?.package ?? null;
   if (pkg === null) {
@@ -352,10 +361,7 @@ function isRunnerCaller(op: 'read' | 'stat', caller: DirectCaller | null): boole
     return true;
   }
   if (pkg === 'vite') {
-    if (op === 'stat') {
-      return true;
-    }
-    return caller!.functionName === 'loadAndTransform' || caller!.methodName === 'loadAndTransform';
+    return op === 'stat' || isViteLoadAndTransform(caller);
   }
   return false;
 }
@@ -540,6 +546,43 @@ export function installHooks(options: HookOptions): RecorderState {
     }
   };
 
+  // The reads `loadAndTransform` is about to make in a server the recorder wrapped, one token each.
+  const loadReads = new Map<string, Set<symbol>>();
+
+  const takeLoadRead = (absPath: string): boolean => {
+    const tokens = loadReads.get(normalizePrefix(absPath));
+    const [token] = tokens ?? [];
+    return token !== undefined && tokens!.delete(token);
+  };
+
+  const expectLoadRead = (file: string): void => {
+    const key = normalizePrefix(resolve(file));
+    const token = Symbol(key);
+    let tokens = loadReads.get(key);
+    if (tokens === undefined) {
+      tokens = new Set();
+      loadReads.set(key, tokens);
+    }
+    tokens.add(token);
+    // Vite reads in the microtask that follows `load`. A token it did not use, when it denies the
+    // file or skips it, must not be left for another server's read.
+    setImmediate(() => {
+      tokens.delete(token);
+      if (tokens.size === 0 && loadReads.get(key) === tokens) {
+        loadReads.delete(key);
+      }
+    });
+  };
+
+  const isRunnerEvent = (op: 'read' | 'stat', absPath: string): boolean => {
+    const caller = directCaller(rawRealpathNative, realPathCache);
+    // A plugin or a `globalSetup` file can start a server of its own, and Vite then reads for it.
+    if (op === 'read' && isViteLoadAndTransform(caller)) {
+      return takeLoadRead(absPath);
+    }
+    return isRunnerCaller(op, caller);
+  };
+
   const recordFile = (op: FileOp, absPath: string, t: number, entryOnly = false): void => {
     if (!isLoggablePath(absPath)) {
       return;
@@ -555,7 +598,7 @@ export function installHooks(options: HookOptions): RecorderState {
       options.role === 'main' &&
       (op === 'read' || op === 'stat') &&
       isEventUnderRoot(absPath, real) &&
-      isRunnerCaller(op, directCaller(rawRealpathNative, realPathCache));
+      isRunnerEvent(op, absPath);
     fileEvents.push(byRunner ? { op, path: absPath, real, found, t, by: 'runner' } : { op, path: absPath, real, found, t });
   };
 
@@ -1615,6 +1658,7 @@ export function installHooks(options: HookOptions): RecorderState {
       envRead.clear();
       return out;
     },
+    expectLoadRead,
     trackEnv(): void {
       if (envTracked) {
         return;

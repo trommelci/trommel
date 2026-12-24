@@ -732,7 +732,8 @@ describe('hooks', () => {
 
     // Exact expected event sequence on targetReal, outsideReal, and writtenReal.
     expect(out.files.map((e) => [e.op, e.real, e.by ?? null])).toEqual([
-      ['read', targetReal, 'runner'],     // vite loadAndTransform
+      ['read', targetReal, 'runner'],     // vite loadAndTransform, after its `load`
+      ['read', targetReal, null],         // vite loadAndTransform of a server nothing wrapped
       ['read', targetReal, null],         // vite otherRead
       ['stat', targetReal, 'runner'],     // vite viteStat
       ['stat', targetReal, 'runner'],     // vite [p].map((x) => fs.statSync(x))
