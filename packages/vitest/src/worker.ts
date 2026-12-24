@@ -189,6 +189,8 @@ export async function openSession(): Promise<void> {
     wState.debuggerListener = onScriptParsed;
     session.on('Debugger.scriptParsed', onScriptParsed);
     await session.post('Debugger.enable');
+    // No one could resume a worker that paused at a `debugger` statement in a user's preload.
+    await session.post('Debugger.setSkipAllPauses', { skip: true });
   }
 }
 

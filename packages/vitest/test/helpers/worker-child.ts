@@ -1,8 +1,9 @@
 import fs from 'node:fs';
+import type { Session } from 'node:inspector/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { installHooks } from '../../src/hooks.ts';
+import { installHooks, recorderState } from '../../src/hooks.ts';
 import { openSession, startCoverage, stopCoverage, takeCoverage } from '../../src/worker.ts';
 
 const scenario = process.argv[2];
@@ -53,6 +54,22 @@ switch (scenario) {
     fs.readFileSync(join(tmp, 'data.txt'), 'utf8');
     const w1 = await takeCoverage();
     process.stdout.write(JSON.stringify(w1));
+    break;
+  }
+
+  case 'debugger-statement': {
+    // openSession listens for scripts only in a tinypool worker.
+    process.argv[1] = join(tmp, 'node_modules', 'tinypool', 'dist', 'entry', 'process.js');
+    installHooks({ role: 'worker', allowedChild: () => false });
+    await openSession();
+    let pauses = 0;
+    (recorderState()!.session as Session).on('Debugger.paused', () => {
+      pauses++;
+    });
+    // As a user's preload may, between Debugger.enable and Debugger.disable.
+    debugger;
+    await startCoverage();
+    process.stdout.write(JSON.stringify({ pauses }));
     break;
   }
 

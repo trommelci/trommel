@@ -127,6 +127,12 @@ describe('worker', () => {
     expect(w1.scripts).toContain('');
   });
 
+  it("never pauses at a user's debugger statement while Debugger is enabled", { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const out = JSON.parse(runWorkerChild('debugger-statement', tmp)) as { pauses: number };
+    expect(out.pauses).toBe(0);
+  });
+
   it('scriptLocation maps URLs, ?raw queries, %00 virtual ids, /@fs/ ids, builtins and missing paths', () => {
     const tmp = makeTmp();
     const realDir = join(tmp, 'real');
