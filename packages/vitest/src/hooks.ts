@@ -1,18 +1,25 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import util from 'node:util';
 
 import type { ChildStart, FileEvent, FileOp, ObservedResolution } from '@trommel/core';
 
-import { RECORDER_STATE, type Captured, type RecorderState } from './payload.ts';
+import { ENV, RECORDER_STATE, type Captured, type RecorderState } from './payload.ts';
 
 export interface HookOptions {
   readonly role: 'main' | 'worker';
   readonly allowedChild: (file: string, args: readonly string[]) => boolean;
   readonly first?: boolean;
+  readonly root?: string;
+}
+
+export interface DirectCaller {
+  readonly package: string | null;
+  readonly functionName: string | null;
+  readonly methodName: string | null;
 }
 
 type Fn = (...args: never[]) => unknown;
@@ -129,6 +136,195 @@ function errCodeOf(err: unknown): string | null {
     return err.code;
   }
   return null;
+}
+
+function realPathWith(realpathNative: (path: string) => string, absPath: string): string {
+  try {
+    return realpathNative(absPath);
+  } catch (err: unknown) {
+    const code = errCodeOf(err);
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+      return absPath;
+    }
+    const tail: string[] = [];
+    let cur = absPath;
+    for (;;) {
+      const parent = dirname(cur);
+      if (parent === cur) {
+        return absPath;
+      }
+      tail.push(basename(cur));
+      cur = parent;
+      try {
+        const resolved = realpathNative(cur);
+        return join(resolved, ...tail.reverse());
+      } catch (ancestorErr: unknown) {
+        const ancestorCode = errCodeOf(ancestorErr);
+        if (ancestorCode !== 'ENOENT' && ancestorCode !== 'ENOTDIR') {
+          return absPath;
+        }
+      }
+    }
+  }
+}
+
+function normalizePrefix(absPath: string): string {
+  let norm = absPath.replaceAll('\\', '/');
+  if (process.platform === 'win32') {
+    if (/^\/\/[?.]\/UNC\//i.test(norm)) {
+      norm = `//${norm.slice('//?/UNC/'.length)}`;
+    } else if (/^\/\/[?.]\//.test(norm)) {
+      norm = norm.slice('//?/'.length);
+    }
+    norm = norm.toLowerCase();
+  }
+  return norm.length > 1 && norm.endsWith('/') ? norm.slice(0, -1) : norm;
+}
+
+function isUnderPrefix(absPath: string, normPrefix: string): boolean {
+  const norm = normalizePrefix(absPath);
+  if (norm === normPrefix) {
+    return true;
+  }
+  const base = normPrefix.endsWith('/') ? normPrefix : `${normPrefix}/`;
+  return norm.startsWith(base);
+}
+
+function packageOfRealPath(realFile: string): string | null {
+  const norm = realFile.replaceAll('\\', '/');
+  const marker = '/node_modules/';
+  const idx = norm.lastIndexOf(marker);
+  if (idx < 0) {
+    return null;
+  }
+  const rest = norm.slice(idx + marker.length);
+  const slash1 = rest.indexOf('/');
+  if (slash1 <= 0) {
+    return null;
+  }
+  const first = rest.slice(0, slash1);
+  // A config bundled under node_modules/.vite-temp/ or store metadata is not a package.
+  if (first.startsWith('.')) {
+    return null;
+  }
+  if (first.startsWith('@')) {
+    const slash2 = rest.indexOf('/', slash1 + 1);
+    if (slash2 <= slash1 + 1) {
+      return null;
+    }
+    return rest.slice(0, slash2);
+  }
+  return first;
+}
+
+function captureCallSites(): readonly NodeJS.CallSite[] {
+  const prevPrepare: unknown = Reflect.get(Error, 'prepareStackTrace');
+  const prevLimit = Error.stackTraceLimit;
+  try {
+    Error.stackTraceLimit = 60;
+    Error.prepareStackTrace = (_err, stackSites) => stackSites;
+    const target: { stack?: unknown } = {};
+    Error.captureStackTrace(target, captureCallSites);
+    const stack = target.stack;
+    return Array.isArray(stack) ? (stack as NodeJS.CallSite[]) : [];
+  } catch {
+    return [];
+  } finally {
+    try {
+      Reflect.set(Error, 'prepareStackTrace', prevPrepare);
+    } finally {
+      Error.stackTraceLimit = prevLimit;
+    }
+  }
+}
+
+const RECORDER_DIR = dirname(fileURLToPath(import.meta.url));
+let cachedRecorderDirNorm: string | null = null;
+
+function recorderDirNorm(realpathNative: (path: string) => string): string {
+  cachedRecorderDirNorm ??= normalizePrefix(realPathWith(realpathNative, RECORDER_DIR));
+  return cachedRecorderDirNorm;
+}
+
+/**
+ * Inspect V8 call sites to identify the nearest frame outside Node, V8 builtins, and the recorder.
+ * Never skips evaluated code (`eval`, `new Function`, `vm`), and returns `null` when uncertain.
+ */
+export function directCaller(
+  realpathNative: (path: string) => string = recorderState()?.raw.realpathSync.native ?? fs.realpathSync.native,
+  realPathCache?: Map<string, string>,
+): DirectCaller | null {
+  const sites = captureCallSites();
+  const recDir = recorderDirNorm(realpathNative);
+  for (const site of sites) {
+    if (site.isEval()) {
+      return null;
+    }
+    const rawFile = site.getFileName() as string | null | undefined;
+    if (rawFile === null || rawFile === undefined) {
+      if (site.isNative() || site.getTypeName() !== null) {
+        continue;
+      }
+      return null;
+    }
+    if (rawFile === '') {
+      return null;
+    }
+    if (rawFile.startsWith('node:')) {
+      continue;
+    }
+    let filePath: string;
+    if (rawFile.startsWith('file:')) {
+      try {
+        filePath = fileURLToPath(rawFile);
+      } catch {
+        return null;
+      }
+    } else {
+      filePath = rawFile;
+    }
+    if (!isAbsolute(filePath)) {
+      return null;
+    }
+    let realFile: string;
+    if (realPathCache !== undefined) {
+      const cached = realPathCache.get(filePath);
+      if (cached !== undefined) {
+        realFile = cached;
+      } else {
+        realFile = realPathWith(realpathNative, filePath);
+        realPathCache.set(filePath, realFile);
+      }
+    } else {
+      realFile = realPathWith(realpathNative, filePath);
+    }
+    if (isUnderPrefix(realFile, recDir)) {
+      continue;
+    }
+    return {
+      package: packageOfRealPath(realFile),
+      functionName: site.getFunctionName(),
+      methodName: site.getMethodName(),
+    };
+  }
+  return null;
+}
+
+function isRunnerCaller(op: 'read' | 'stat', caller: DirectCaller | null): boolean {
+  const pkg = caller?.package ?? null;
+  if (pkg === null) {
+    return false;
+  }
+  if (pkg === 'vitest' || pkg === 'vite-node') {
+    return true;
+  }
+  if (pkg === 'vite') {
+    if (op === 'stat') {
+      return true;
+    }
+    return caller!.functionName === 'loadAndTransform' || caller!.methodName === 'loadAndTransform';
+  }
+  return false;
 }
 
 function isObjectRecord(value: unknown): value is ObjectMap {
@@ -269,34 +465,25 @@ export function installHooks(options: HookOptions): RecorderState {
     return nextArgs;
   };
 
-  const realPathOf = (absPath: string): string => {
-    try {
-      return rawRealpathNative(absPath);
-    } catch (err: unknown) {
-      const code = errCodeOf(err);
-      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
-        return absPath;
-      }
-      const tail: string[] = [];
-      let cur = absPath;
-      for (;;) {
-        const parent = dirname(cur);
-        if (parent === cur) {
-          return absPath;
-        }
-        tail.push(basename(cur));
-        cur = parent;
-        try {
-          const resolved = rawRealpathNative(cur);
-          return join(resolved, ...tail.reverse());
-        } catch (ancestorErr: unknown) {
-          const ancestorCode = errCodeOf(ancestorErr);
-          if (ancestorCode !== 'ENOENT' && ancestorCode !== 'ENOTDIR') {
-            return absPath;
-          }
-        }
-      }
+  const realPathCache = new Map<string, string>();
+  const realPathOf = (absPath: string): string => realPathWith(rawRealpathNative, absPath);
+
+  const rawRoot = options.root ?? process.env[ENV.root];
+  const rawRootPrefix = rawRoot !== undefined && rawRoot !== '' ? normalizePrefix(resolve(rawRoot)) : null;
+  const realRootPrefix =
+    rawRoot !== undefined && rawRoot !== ''
+      ? normalizePrefix(realPathOf(resolve(rawRoot)))
+      : null;
+
+  const isEventUnderRoot = (absPath: string, real: string): boolean => {
+    if (realRootPrefix === null) {
+      return true;
     }
+    return (
+      isUnderPrefix(real, realRootPrefix) ||
+      isUnderPrefix(absPath, realRootPrefix) ||
+      (rawRootPrefix !== null && isUnderPrefix(absPath, rawRootPrefix))
+    );
   };
 
   const entryRealPathOf = (absPath: string): string => {
@@ -341,7 +528,12 @@ export function installHooks(options: HookOptions): RecorderState {
       fileEvents.push(names === undefined ? { op, path: absPath, real, found, t } : { op, path: absPath, real, found, names, t });
       return;
     }
-    fileEvents.push({ op, path: absPath, real, found, t });
+    const byRunner =
+      options.role === 'main' &&
+      (op === 'read' || op === 'stat') &&
+      isEventUnderRoot(absPath, real) &&
+      isRunnerCaller(op, directCaller(rawRealpathNative, realPathCache));
+    fileEvents.push(byRunner ? { op, path: absPath, real, found, t, by: 'runner' } : { op, path: absPath, real, found, t });
   };
 
   const recordListTree = (absDir: string, t: number, visited: Set<string>): void => {

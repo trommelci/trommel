@@ -111,6 +111,116 @@ if (scenario === 'clock-worker') {
   await util.promisify(exec)('node -e 0');
   await util.promisify(execFile)(process.execPath, ['-e', '0']);
   process.stdout.write(JSON.stringify({ calls, captured: state.drain() }));
+} else if (scenario === 'main-caller-kinds' || scenario === 'worker-caller-kinds') {
+  const role = scenario === 'main-caller-kinds' ? 'main' : 'worker';
+  const repoRoot = join(tmp, 'repo');
+  const state = installHooks({ role, allowedChild: () => true, root: repoRoot });
+  const target = join(repoRoot, 'src', 'mod.js');
+  const outsideTarget = join(tmp, 'outside.js');
+
+  const req = createRequire(join(repoRoot, 'entry.cjs'));
+  const viteMod = req('./node_modules/vite/index.cjs') as {
+    loadAndTransformRead: (p: string) => string;
+    otherRead: (p: string) => string;
+    viteStat: (p: string) => unknown;
+    viteStatViaArrayMap: (p: string) => unknown;
+    viteWrite: (p: string) => void;
+    evalCalls: (p: string) => void;
+  };
+  const vitestMod = req('./node_modules/vitest/index.cjs') as {
+    vitestRead: (p: string) => string;
+    vitestStat: (p: string) => unknown;
+    vitestStatViaMapBuiltin: (p: string) => unknown;
+  };
+  const viteNodeMod = req('./node_modules/vite-node/index.cjs') as {
+    viteNodeRead: (p: string) => string;
+    viteNodeStat: (p: string) => unknown;
+  };
+  const pnpmVitestMod = req('./node_modules/.pnpm/vitest@1.0.0/node_modules/vitest/index.cjs') as {
+    pnpmVitestRead: (p: string) => string;
+  };
+  const viteTempMod = (await import(pathToFileURL(join(repoRoot, 'node_modules', '.vite-temp', 'bundled.mjs')).href)) as {
+    runBundled: (p: string) => void;
+  };
+  const fakeLinkMod = req('./node_modules/fake-vite-link/index.cjs') as {
+    fakeStat: (p: string) => unknown;
+  };
+  state.drain();
+
+  viteMod.loadAndTransformRead(target);
+  viteMod.otherRead(target);
+  viteMod.viteStat(target);
+  viteMod.viteStatViaArrayMap(target);
+  viteMod.viteWrite(join(repoRoot, 'src', 'written.txt'));
+  viteMod.evalCalls(target);
+
+  vitestMod.vitestRead(target);
+  vitestMod.vitestStat(target);
+  vitestMod.vitestStatViaMapBuiltin(target);
+  vitestMod.vitestRead(outsideTarget);
+
+  viteNodeMod.viteNodeRead(target);
+  viteNodeMod.viteNodeStat(target);
+
+  pnpmVitestMod.pnpmVitestRead(target);
+  viteTempMod.runBundled(target);
+  fakeLinkMod.fakeStat(target);
+
+  fs.readFileSync(target, 'utf8');
+  [target].map((p) => fs.statSync(p));
+
+  process.stdout.write(JSON.stringify(state.drain()));
+} else if (scenario === 'main-prepare-stack-trace') {
+  const repoRoot = join(tmp, 'repo');
+  const state = installHooks({ role: 'main', allowedChild: () => true, root: repoRoot });
+  const target = join(repoRoot, 'src', 'mod.js');
+  const req = createRequire(join(repoRoot, 'entry.cjs'));
+  const viteMod = req('./node_modules/vite/index.cjs') as {
+    loadAndTransformRead: (p: string) => string;
+  };
+  state.drain();
+
+  const customPrepare = (): string => {
+    throw new Error('custom prepareStackTrace must not run during capture');
+  };
+  Error.prepareStackTrace = customPrepare;
+  Error.stackTraceLimit = 17;
+
+  viteMod.loadAndTransformRead(target);
+  const afterNormalCapture = {
+    samePrepare: Error.prepareStackTrace === customPrepare,
+    limit: Error.stackTraceLimit,
+  };
+
+  const origCapture: unknown = Reflect.get(Error, 'captureStackTrace');
+  Error.captureStackTrace = () => {
+    throw new Error('capture failed');
+  };
+  let afterThrowCapture: { samePrepare: boolean; limit: number };
+  try {
+    viteMod.loadAndTransformRead(target);
+  } finally {
+    afterThrowCapture = {
+      samePrepare: Reflect.get(Error, 'prepareStackTrace') === customPrepare,
+      limit: Error.stackTraceLimit,
+    };
+    Reflect.set(Error, 'captureStackTrace', origCapture);
+  }
+
+  Error.prepareStackTrace = (_err, sites) => `CUSTOM:${sites.length}`;
+  const formattedStack = new Error('probe').stack;
+  fs.readFileSync(target, 'utf8');
+  const formattedAfterRead = new Error('probe').stack;
+
+  process.stdout.write(
+    JSON.stringify({
+      captured: state.drain(),
+      afterNormalCapture,
+      afterThrowCapture,
+      formattedStack,
+      formattedAfterRead,
+    }),
+  );
 } else {
   const state = installHooks({ role: 'worker', allowedChild: () => false });
 

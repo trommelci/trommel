@@ -77,9 +77,25 @@ class TrommelProvider {
     this.recordDir = dir;
     this.startedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 
+    const rootConfig = isRecord(ctx) && isRecord(ctx['config']) ? ctx['config'] : {};
+    const envRoot = process.env[ENV.root];
+    const rawRoot =
+      envRoot !== undefined && envRoot !== ''
+        ? envRoot
+        : typeof rootConfig['root'] === 'string' && rootConfig['root'] !== ''
+          ? rootConfig['root']
+          : process.cwd();
+
     const existing = recorderState();
-    const state = existing ?? installHooks({ role: 'main', allowedChild: mainAllowedChild });
+    const state =
+      existing ??
+      installHooks({
+        role: 'main',
+        allowedChild: mainAllowedChild,
+        root: realpathOrKeep(fs, rawRoot),
+      });
     this.rawFs = state.raw;
+    this.root = realpathOrKeep(this.rawFs, rawRoot);
 
     const projects = projectsOf(ctx);
     this.vitestVersion = vitestVersionOf(ctx, this.rawFs);
@@ -91,16 +107,6 @@ class TrommelProvider {
       existing.role === 'main' &&
       existing.first &&
       !startupFlag(execArgv);
-
-    const rootConfig = isRecord(ctx) && isRecord(ctx['config']) ? ctx['config'] : {};
-    const envRoot = process.env[ENV.root];
-    const rawRoot =
-      envRoot !== undefined && envRoot !== ''
-        ? envRoot
-        : typeof rootConfig['root'] === 'string' && rootConfig['root'] !== ''
-          ? rootConfig['root']
-          : process.cwd();
-    this.root = realpathOrKeep(this.rawFs, rawRoot);
 
     const viteVersion = viteVersionOf(ctx, projects, this.rawFs);
     this.adapter = viteAdapterFor(viteVersion);

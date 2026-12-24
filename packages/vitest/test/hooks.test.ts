@@ -628,4 +628,163 @@ describe('hooks', () => {
       }),
     ]);
   });
+
+  function setupCallerFixture(tmp: string): { readonly targetReal: string; readonly outsideReal: string; readonly writtenReal: string } {
+    const repo = join(tmp, 'repo');
+    fs.mkdirSync(join(repo, 'src'), { recursive: true });
+    fs.mkdirSync(join(repo, 'node_modules', 'vite'), { recursive: true });
+    fs.mkdirSync(join(repo, 'node_modules', 'vitest'), { recursive: true });
+    fs.mkdirSync(join(repo, 'node_modules', 'vite-node'), { recursive: true });
+    fs.mkdirSync(join(repo, 'node_modules', '.pnpm', 'vitest@1.0.0', 'node_modules', 'vitest'), { recursive: true });
+    fs.mkdirSync(join(repo, 'node_modules', '.vite-temp'), { recursive: true });
+
+    const target = join(repo, 'src', 'mod.js');
+    const outside = join(tmp, 'outside.js');
+    fs.writeFileSync(target, 'export const mod = 1;\n');
+    fs.writeFileSync(outside, 'export const out = 1;\n');
+
+    fs.writeFileSync(
+      join(repo, 'node_modules', 'vite', 'index.cjs'),
+      [
+        "const fs = require('node:fs');",
+        "const vm = require('node:vm');",
+        'function loadAndTransform(p) { return fs.readFileSync(p, "utf8"); }',
+        'function otherRead(p) { return fs.readFileSync(p, "utf8"); }',
+        'function viteStat(p) { return fs.statSync(p); }',
+        'function viteStatViaArrayMap(p) { return [p].map((x) => fs.statSync(x)); }',
+        'function viteWrite(p) { fs.writeFileSync(p, "written"); }',
+        'function evalCalls(p) {',
+        '  function loadAndTransformEval() {',
+        '    eval("fs.readFileSync(" + JSON.stringify(p) + ", \\"utf8\\")");',
+        '    eval("fs.statSync(" + JSON.stringify(p) + ")");',
+        '  }',
+        '  loadAndTransformEval();',
+        '  (new Function("fs", "p", "return fs.readFileSync(p, \\"utf8\\")"))(fs, p);',
+        '  (new Function("fs", "p", "return fs.statSync(p)"))(fs, p);',
+        '  vm.runInNewContext("fs.readFileSync(p, \\"utf8\\"); fs.statSync(p);", { fs, p });',
+        '}',
+        'module.exports = { loadAndTransformRead: loadAndTransform, otherRead, viteStat, viteStatViaArrayMap, viteWrite, evalCalls };',
+        '',
+      ].join('\n'),
+    );
+    fs.writeFileSync(
+      join(repo, 'node_modules', 'vitest', 'index.cjs'),
+      [
+        "const fs = require('node:fs');",
+        'exports.vitestRead = (p) => fs.readFileSync(p, "utf8");',
+        'exports.vitestStat = (p) => fs.statSync(p);',
+        'exports.vitestStatViaMapBuiltin = (p) => [p].map(fs.existsSync);',
+        '',
+      ].join('\n'),
+    );
+    fs.writeFileSync(
+      join(repo, 'node_modules', 'vite-node', 'index.cjs'),
+      [
+        "const fs = require('node:fs');",
+        'exports.viteNodeRead = (p) => fs.readFileSync(p, "utf8");',
+        'exports.viteNodeStat = (p) => fs.statSync(p);',
+        '',
+      ].join('\n'),
+    );
+    fs.writeFileSync(
+      join(repo, 'node_modules', '.pnpm', 'vitest@1.0.0', 'node_modules', 'vitest', 'index.cjs'),
+      [
+        "const fs = require('node:fs');",
+        'exports.pnpmVitestRead = (p) => fs.readFileSync(p, "utf8");',
+        '',
+      ].join('\n'),
+    );
+    fs.writeFileSync(
+      join(repo, 'node_modules', '.vite-temp', 'bundled.mjs'),
+      [
+        "import fs from 'node:fs';",
+        'export function runBundled(p) { fs.readFileSync(p, "utf8"); fs.statSync(p); }',
+        '',
+      ].join('\n'),
+    );
+    const userPkgDir = join(repo, 'user-pkg');
+    fs.mkdirSync(userPkgDir, { recursive: true });
+    fs.writeFileSync(
+      join(userPkgDir, 'index.cjs'),
+      [
+        "const fs = require('node:fs');",
+        'exports.fakeStat = (p) => fs.statSync(p);',
+        '',
+      ].join('\n'),
+    );
+    fs.symlinkSync(
+      userPkgDir,
+      join(repo, 'node_modules', 'fake-vite-link'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+
+    return {
+      targetReal: fs.realpathSync.native(target),
+      outsideReal: fs.realpathSync.native(outside),
+      writtenReal: join(fs.realpathSync.native(join(repo, 'src')), 'written.txt'),
+    };
+  }
+
+  it('marks main-process runner reads and stats with by: "runner" according to the direct caller', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const { targetReal, outsideReal, writtenReal } = setupCallerFixture(tmp);
+    const out = runScenario('main-caller-kinds', tmp);
+
+    // Exact expected event sequence on targetReal, outsideReal, and writtenReal.
+    expect(out.files.map((e) => [e.op, e.real, e.by ?? null])).toEqual([
+      ['read', targetReal, 'runner'],     // vite loadAndTransform
+      ['read', targetReal, null],         // vite otherRead
+      ['stat', targetReal, 'runner'],     // vite viteStat
+      ['stat', targetReal, 'runner'],     // vite [p].map((x) => fs.statSync(x))
+      ['write', writtenReal, null],       // vite write never marked
+      ['read', targetReal, null],         // eval read
+      ['stat', targetReal, null],         // eval stat
+      ['read', targetReal, null],         // new Function read
+      ['stat', targetReal, null],         // new Function stat
+      ['read', targetReal, null],         // vm read
+      ['stat', targetReal, null],         // vm stat
+      ['read', targetReal, 'runner'],     // vitest read
+      ['stat', targetReal, 'runner'],     // vitest stat
+      ['stat', targetReal, 'runner'],     // vitest [p].map(fs.existsSync)
+      ['read', outsideReal, null],        // vitest read outside root -> skipped caller lookup
+      ['read', targetReal, 'runner'],     // vite-node read
+      ['stat', targetReal, 'runner'],     // vite-node stat
+      ['read', targetReal, 'runner'],     // pnpm vitest read (last node_modules/)
+      ['read', targetReal, null],         // node_modules/.vite-temp/ read -> user code
+      ['stat', targetReal, null],         // node_modules/.vite-temp/ stat -> user code
+      ['stat', targetReal, null],         // symlinked fake package -> user code
+      ['read', targetReal, null],         // user direct read
+      ['stat', targetReal, null],         // user [p].map(stat)
+    ]);
+  });
+
+  it('never sets by: "runner" in worker role even for runner callers', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    setupCallerFixture(tmp);
+    const out = runScenario('worker-caller-kinds', tmp);
+    expect(out.files.length).toBeGreaterThan(0);
+    expect(out.files.every((e) => e.by === undefined)).toBe(true);
+  });
+
+  it('captures call sites without running replaced Error.prepareStackTrace and restores it on success and throw', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const { targetReal } = setupCallerFixture(tmp);
+    const res = JSON.parse(runChild('main-prepare-stack-trace', tmp)) as {
+      captured: Captured;
+      afterNormalCapture: { samePrepare: boolean; limit: number };
+      afterThrowCapture: { samePrepare: boolean; limit: number };
+      formattedStack: string;
+      formattedAfterRead: string;
+    };
+
+    expect(res.afterNormalCapture).toEqual({ samePrepare: true, limit: 17 });
+    expect(res.afterThrowCapture).toEqual({ samePrepare: true, limit: 17 });
+    expect(res.formattedStack).toMatch(/^CUSTOM:\d+$/);
+    expect(res.formattedAfterRead).toBe(res.formattedStack);
+    expect(res.captured.files.map((e) => [e.op, e.real, e.by ?? null])).toEqual([
+      ['read', targetReal, 'runner'],
+      ['read', targetReal, null],
+      ['read', targetReal, null],
+    ]);
+  });
 });
