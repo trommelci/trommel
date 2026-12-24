@@ -639,6 +639,24 @@ if (scenario === 'clock-worker') {
       break;
     }
 
+    case 'win-ntfs-data-stream': {
+      fs.readFileSync(join(tmp, 'a.txt::$DATA'), 'utf8');
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'win-ntfs-index-stream': {
+      fs.readdirSync(join(tmp, 'd::$INDEX_ALLOCATION'));
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
+    case 'win-colon-end-stat': {
+      fs.statSync(join(tmp, 'c:', 'Users'), { throwIfNoEntry: false });
+      process.stdout.write(JSON.stringify(state.drain()));
+      break;
+    }
+
     default:
       throw new Error(`unknown scenario: ${scenario}`);
   }

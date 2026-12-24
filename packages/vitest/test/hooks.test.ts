@@ -568,12 +568,52 @@ describe('hooks', () => {
     const tmp = makeTmp();
     const okFile = join(tmp, 'ok.txt');
     fs.writeFileSync(okFile, 'ok');
+    const realTmp = fs.realpathSync.native(tmp);
     const realOk = fs.realpathSync.native(okFile);
     const out = runScenario('win-invalid-paths', tmp);
-    expect(out.files.map((e) => [e.op, e.real])).toEqual([
-      ['stat', realOk],
-      ['read', realOk],
+    expect(out.files.map((e) => [e.op, e.real, e.found])).toEqual([
+      ['stat', join(realTmp, 'foo:bar'), null],
+      ['stat', realOk, 'file'],
+      ['read', realOk, 'file'],
     ]);
+  });
+
+  it.runIf(process.platform === 'win32')('logs a read of an NTFS ::$DATA stream with realpath of the file', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const aFile = join(tmp, 'a.txt');
+    fs.writeFileSync(aFile, 'stream');
+    const realA = fs.realpathSync.native(aFile);
+    const out = runScenario('win-ntfs-data-stream', tmp);
+    expect(out.files).toHaveLength(1);
+    expect(out.files[0]).toMatchObject({
+      op: 'read',
+      path: join(tmp, 'a.txt::$DATA'),
+      real: realA,
+      found: 'file',
+    });
+  });
+
+  it.runIf(process.platform === 'win32')('logs a list for readdir of an NTFS ::$INDEX_ALLOCATION stream', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const dDir = join(tmp, 'd');
+    fs.mkdirSync(dDir);
+    fs.writeFileSync(join(dDir, 'x.txt'), 'x');
+    const realD = fs.realpathSync.native(dDir);
+    const out = runScenario('win-ntfs-index-stream', tmp);
+    expect(out.files).toHaveLength(1);
+    expect(out.files[0]).toMatchObject({
+      op: 'list',
+      path: join(tmp, 'd::$INDEX_ALLOCATION'),
+      real: realD,
+      found: 'dir',
+      names: ['x.txt'],
+    });
+  });
+
+  it.runIf(process.platform === 'win32')('logs no event for a stat under a colon-ending segment such as c:\\Users', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const out = runScenario('win-colon-end-stat', tmp);
+    expect(out.files).toEqual([]);
   });
 
   it.skipIf(process.platform === 'win32')('keeps colon-containing path segments on non-Windows platforms', { timeout: 120_000 }, () => {

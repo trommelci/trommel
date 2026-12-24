@@ -39,7 +39,7 @@ const ModuleClass = require('node:module') as unknown as BuiltinModule;
 
 const WIN_PATH_PREFIX =
   /^(?:(?:\\\\[?.]\\|\/\/[?.]\/)(?:UNC[/\\]+[^/\\]+[/\\]+[^/\\]+|[a-zA-Z]:)?|(?:\\\\|\/\/)[^/\\]+[/\\]+[^/\\]+|[a-zA-Z]:)/i;
-const WIN_INVALID_CHARS = /[:<>"|?*]/;
+const WIN_INVALID_CHARS = /[<>"|?*]/;
 
 function isLoggablePath(absPath: string): boolean {
   if (process.platform !== 'win32') {
@@ -47,7 +47,12 @@ function isLoggablePath(absPath: string): boolean {
   }
   const match = WIN_PATH_PREFIX.exec(absPath);
   const rest = match === null ? absPath : absPath.slice(match[0].length);
-  return !WIN_INVALID_CHARS.test(rest);
+  for (const segment of rest.split(/[/\\]/)) {
+    if (segment.endsWith(':') || WIN_INVALID_CHARS.test(segment)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function nowHr(): number {
