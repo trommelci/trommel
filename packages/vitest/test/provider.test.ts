@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { ObservedResolution, ProjectEvidence, RunEvidence, Window } from '@trommel/core';
 
+import { collectEnvironmentModules, wrapEnvironmentContainers, type ModuleRequest } from '../src/adapters/vite-env.ts';
 import { ENV } from '../src/payload.ts';
 import { isGlobalSetupResolution } from '../src/report-config.ts';
 import { cleanEnv } from './helpers/clean-env.ts';
@@ -94,6 +95,60 @@ describe('the one resolution of a globalSetup file that says nothing', () => {
     expect(dropped(root, null)).toBe(false);
     expect(dropped(join(root, 'test', 'a.test.js'), setup)).toBe(false);
     expect(dropped(join(root, 'q'), setup)).toBe(false);
+  });
+});
+
+describe("a module graph's maps and etag lookup", () => {
+  function wrappedGraph() {
+    const node = { file: resolve(tmpdir(), 'x.js'), importedModules: new Set() };
+    const graph = {
+      idToModuleMap: new Map([['x', node]]),
+      urlToModuleMap: new Map(),
+      fileToModulesMap: new Map(),
+      etagToModuleMap: new Map(),
+      _unresolvedUrlToModuleMap: new Map(),
+      getModuleByEtag: (): unknown => node,
+    };
+    const vite = { environments: { ssr: { moduleGraph: graph } } };
+    const requests: ModuleRequest[] = [];
+    wrapEnvironmentContainers(vite, new WeakSet(), () => undefined, tmpdir(), (request) => {
+      requests.push(request);
+    });
+    return { node, graph, vite, requests };
+  }
+
+  it.each([
+    'idToModuleMap',
+    'urlToModuleMap',
+    'fileToModulesMap',
+    'etagToModuleMap',
+    '_unresolvedUrlToModuleMap',
+  ] as const)('counts a read of %s by other code once, for the whole graph', (name) => {
+    const { graph, requests } = wrappedGraph();
+    const map = graph[name];
+    expect(graph[name]).toBe(map);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.wholeGraph).toBe(true);
+  });
+
+  it('keeps the map enumerable and writable', () => {
+    const { graph } = wrappedGraph();
+    expect(Object.keys(graph)).toContain('idToModuleMap');
+    const next = new Map();
+    graph.idToModuleMap = next;
+    expect(graph.idToModuleMap).toBe(next);
+  });
+
+  it('counts the module that getModuleByEtag gives', () => {
+    const { node, graph, requests } = wrappedGraph();
+    expect(graph.getModuleByEtag()).toBe(node);
+    expect(requests.map((request) => request.moduleNode)).toEqual([node]);
+  });
+
+  it("does not count the recorder's own reads", () => {
+    const { vite, requests } = wrappedGraph();
+    collectEnvironmentModules(vite, new WeakSet(), tmpdir(), new Map());
+    expect(requests).toEqual([]);
   });
 });
 

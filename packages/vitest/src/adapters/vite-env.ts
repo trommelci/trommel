@@ -20,6 +20,8 @@ export interface ModuleRequest {
   readonly target: string | null;
   resolvedId: string | null;
   readonly moduleNode: unknown;
+  /** Set when other code read a graph's map: every module of `env`'s graph, or of all of `vite`'s. */
+  readonly wholeGraph?: boolean;
   readonly env: unknown;
   readonly vite: unknown;
   readonly root: string;
@@ -49,9 +51,63 @@ function isSyntheticViteEnvResolution(
   );
 }
 
+// A graph's maps are read all through a run, so the real paths of the callers are kept.
+const callerPaths = new Map<string, string>();
+
 function isExternalCaller(): boolean {
-  const pkg = directCaller()?.package ?? null;
+  const pkg = directCaller(undefined, callerPaths)?.package ?? null;
   return pkg !== 'vite' && pkg !== 'vitest' && pkg !== 'vite-node';
+}
+
+// The recorder reads the graphs too. Its own reads are no one's request.
+let recorderReading = 0;
+
+function readingGraphs<T>(read: () => T): T {
+  recorderReading++;
+  try {
+    return read();
+  } finally {
+    recorderReading--;
+  }
+}
+
+const GRAPH_MAPS = [
+  'idToModuleMap',
+  'urlToModuleMap',
+  'fileToModulesMap',
+  'etagToModuleMap',
+  '_unresolvedUrlToModuleMap',
+] as const;
+
+/** Call `onRead` when other code reads one of a module graph's maps (DECISIONS 66 item 15). */
+function watchGraphMaps(mg: ObjectRecord, onRead: (t: number) => void): void {
+  for (const prop of GRAPH_MAPS) {
+    const own = Object.getOwnPropertyDescriptor(mg, prop) as
+      (AccessorDescriptor & { readonly writable?: boolean }) | undefined;
+    if (own === undefined || !('value' in own) || own.configurable !== true) {
+      continue;
+    }
+    let value = own.value;
+    let requested = false;
+    Object.defineProperty(mg, prop, {
+      configurable: true,
+      enumerable: own.enumerable === true,
+      get(): unknown {
+        if (!requested && recorderReading === 0 && isExternalCaller()) {
+          requested = true;
+          onRead(nowHr());
+        }
+        return value;
+      },
+      ...(own.writable === true
+        ? {
+            set(next: unknown): void {
+              value = next;
+            },
+          }
+        : {}),
+    });
+  }
 }
 
 function envNamed(vite: ObjectRecord, name: string): ObjectRecord | null {
@@ -304,9 +360,22 @@ export function wrapEnvironmentContainers(
       return;
     }
     wrappedContainers.add(mg);
-    if (typeof mg['getModuleById'] === 'function') {
-      const orig = mg['getModuleById'] as GenericFn;
-      mg['getModuleById'] = function (this: unknown, ...args: unknown[]): unknown {
+    if (onRequest !== undefined) {
+      // One request a graph is enough: it stands for all the graph holds at the end of the run.
+      let requested = false;
+      watchGraphMaps(mg, (t) => {
+        if (!requested) {
+          requested = true;
+          onRequest({ t, target: null, resolvedId: null, moduleNode: null, wholeGraph: true, env, vite, root });
+        }
+      });
+    }
+    for (const method of ['getModuleById', 'getModuleByEtag']) {
+      if (typeof mg[method] !== 'function') {
+        continue;
+      }
+      const orig = mg[method] as GenericFn;
+      mg[method] = function (this: unknown, ...args: unknown[]): unknown {
         const external = onRequest !== undefined && isExternalCaller();
         const t = external ? nowHr() : 0;
         const mod = orig.apply(this, args);
@@ -481,12 +550,35 @@ function findModulesInGraph(mg: ObjectRecord, candidates: readonly string[]): Ob
   return found;
 }
 
+function everyModule(mg: ObjectRecord): ObjectRecord[] {
+  const nodes: unknown[] = [];
+  const byId = mg['idToModuleMap'];
+  if (isRecord(byId) && typeof byId['values'] === 'function') {
+    nodes.push(...(byId['values'] as () => Iterable<unknown>).call(byId));
+  }
+  // A module made for a file alone, as for a stylesheet's import, has no id.
+  const byFile = mg['fileToModulesMap'];
+  if (isRecord(byFile) && typeof byFile['values'] === 'function') {
+    for (const mods of (byFile['values'] as () => Iterable<unknown>).call(byFile)) {
+      nodes.push(...iterableNodes(mods));
+    }
+  }
+  return nodes.filter(isRecord);
+}
+
 /**
  * Resolve every non-runner Vite module/graph request into unmarked `read` `FileEvent`s by walking the
  * module graph at the end of the run (`t` is the call time, and modules without a file still pass
  * their imports on).
  */
 export function collectRequestedReads(
+  requests: readonly ModuleRequest[],
+  rawFs: typeof import('node:fs'),
+): FileEvent[] {
+  return readingGraphs(() => requestedReads(requests, rawFs));
+}
+
+function requestedReads(
   requests: readonly ModuleRequest[],
   rawFs: typeof import('node:fs'),
 ): FileEvent[] {
@@ -529,7 +621,11 @@ export function collectRequestedReads(
     }
 
     const seeds: ObjectRecord[] = [];
-    if (isRecord(req.moduleNode)) {
+    if (req.wholeGraph === true) {
+      for (const { mg } of isRecord(req.env) ? envPairs.slice(0, 1) : envPairs) {
+        seeds.push(...everyModule(mg));
+      }
+    } else if (isRecord(req.moduleNode)) {
       seeds.push(req.moduleNode);
     } else {
       const candidateStrings: string[] = [];
@@ -623,6 +719,17 @@ export function collectRequestedReads(
  * `moduleGraph` (reading `transformResult`, `importedModules`, and `_getAddedImports`).
  */
 export function collectEnvironmentModules(
+  vite: unknown,
+  seenGraphs: WeakSet<object>,
+  root: string,
+  byFile: Map<string, Set<string>>,
+): void {
+  readingGraphs(() => {
+    environmentModules(vite, seenGraphs, root, byFile);
+  });
+}
+
+function environmentModules(
   vite: unknown,
   seenGraphs: WeakSet<object>,
   root: string,

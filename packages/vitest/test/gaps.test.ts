@@ -260,6 +260,16 @@ describe('the caller rule: every way a test can get a module text stays in its r
       name: "vite-node's server",
       setup: 'async (project) => { put(project.vitenode ? (await project.vitenode.transformRequest(theme)).code : (await project.import(theme)).theme); }',
     },
+    // A module graph's maps: a read of one counts for every module the graph holds at the end of
+    // the run, so the map need not hold src/theme.js yet.
+    ...['idToModuleMap', 'urlToModuleMap', 'fileToModulesMap', 'etagToModuleMap'].map((map) => ({
+      name: `the ssr graph's ${map}`,
+      setup: `(project) => { put(project.vite.environments.ssr.moduleGraph.${map}.size >= 0 ? 'dark' : ''); }`,
+    })),
+    {
+      name: "the server graph's idToModuleMap",
+      setup: "(project) => { put(project.vite.moduleGraph.idToModuleMap.size >= 0 ? 'dark' : ''); }",
+    },
   ])('$name', { timeout: 120_000 }, (shape) => {
     expect(closureOfOther(recordShape(shape))).toContain('f:src/theme.js');
   });
