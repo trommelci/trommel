@@ -359,12 +359,57 @@ function realRepoPath(realRoot: string, rawRoot: string, rel: string): string | 
   return mapped;
 }
 
+function readGitlinks(root: string): ReadonlySet<string> {
+  const res = spawnSync('git', ['ls-files', '-z', '-s'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (res.error !== undefined) {
+    throw res.error;
+  }
+  if (res.status !== 0) {
+    throw new Error(`git ls-files failed: ${res.stderr.trim()}`);
+  }
+  const gitlinks = new Set<string>();
+  for (const entry of res.stdout.split('\0')) {
+    if (!entry.startsWith('160000 ')) {
+      continue;
+    }
+    const tab = entry.indexOf('\t');
+    if (tab !== -1) {
+      gitlinks.add(entry.slice(tab + 1));
+    }
+  }
+  return gitlinks;
+}
+
+function hasGitlinkPrefix(gitlinks: ReadonlySet<string>, rel: string): boolean {
+  if (gitlinks.size === 0) {
+    return false;
+  }
+  const clean = rel.replaceAll('\\', '/').replace(/\/+$/, '');
+  let slash = clean.indexOf('/');
+  while (slash !== -1) {
+    if (gitlinks.has(clean.slice(0, slash))) {
+      return true;
+    }
+    slash = clean.indexOf('/', slash + 1);
+  }
+  return false;
+}
+
 function ignoreQueriesFor(
   realRoot: string,
   rawRoot: string,
   rel: string,
   includeBareDir: boolean,
+  gitlinks: ReadonlySet<string>,
 ): readonly string[] {
+  // Never give git check-ignore a path strictly below a gitlink (fatal exit 128 on every OS).
+  if (hasGitlinkPrefix(gitlinks, rel)) {
+    return [];
+  }
   const sym = firstSymlinkPrefix(rawRoot, rel);
   if (sym === null) {
     const isDir = entryKind(join(rawRoot, rel)) === 'dir';
@@ -374,7 +419,7 @@ function ignoreQueriesFor(
   // entry itself (without trailing `/`) and, when inside the root, the resolved realpath.
   const out: string[] = [sym];
   const realRel = realRepoPath(realRoot, rawRoot, rel);
-  if (realRel !== null) {
+  if (realRel !== null && !hasGitlinkPrefix(gitlinks, realRel)) {
     const isDir = entryKind(join(realRoot, realRel)) === 'dir';
     if (isDir) {
       if (includeBareDir) {
@@ -401,6 +446,11 @@ export function worktreeLookups(
   const uniquePaths = [...new Set(paths.filter((p) => p !== ''))];
   const oidMap = new Map<string, string | null>();
   const ignoredMap = new Map<string, boolean>();
+  let cachedGitlinks: ReadonlySet<string> | null = null;
+  const gitlinks = (): ReadonlySet<string> => {
+    cachedGitlinks ??= readGitlinks(realRoot);
+    return cachedGitlinks;
+  };
 
   const regularFiles: string[] = [];
 
@@ -438,31 +488,34 @@ export function worktreeLookups(
   }
 
   if (uniquePaths.length > 0) {
+    const links = gitlinks();
     const targetsByRel = new Map<string, readonly string[]>();
     const querySet = new Set<string>();
     for (const rel of uniquePaths) {
-      const queries = ignoreQueriesFor(realRoot, root, rel, true);
+      const queries = ignoreQueriesFor(realRoot, root, rel, true, links);
       targetsByRel.set(rel, queries);
       for (const q of queries) {
         querySet.add(q);
       }
     }
     const queries = [...querySet];
-    const res = spawnSync('git', ['check-ignore', '--stdin', '-z'], {
-      cwd: realRoot,
-      input: `${queries.join('\0')}\0`,
-      encoding: 'utf8',
-    });
-    if (res.error !== undefined) {
-      throw res.error;
-    }
-    if (res.status !== 0 && res.status !== 1) {
-      throw new Error(`git check-ignore failed: ${res.stderr.trim()}`);
-    }
     const ignoredSet = new Set<string>();
-    for (const entry of res.stdout.split('\0')) {
-      if (entry !== '') {
-        ignoredSet.add(entry.replace(/\/$/, ''));
+    if (queries.length > 0) {
+      const res = spawnSync('git', ['check-ignore', '--stdin', '-z'], {
+        cwd: realRoot,
+        input: `${queries.join('\0')}\0`,
+        encoding: 'utf8',
+      });
+      if (res.error !== undefined) {
+        throw res.error;
+      }
+      if (res.status !== 0 && res.status !== 1) {
+        throw new Error(`git check-ignore failed: ${res.stderr.trim()}`);
+      }
+      for (const entry of res.stdout.split('\0')) {
+        if (entry !== '') {
+          ignoredSet.add(entry.replace(/\/$/, ''));
+        }
       }
     }
     for (const rel of uniquePaths) {
@@ -507,7 +560,7 @@ export function worktreeLookups(
       if (ignoredMap.has(rel)) {
         return ignoredMap.get(rel)!;
       }
-      const queries = ignoreQueriesFor(realRoot, root, rel, false);
+      const queries = ignoreQueriesFor(realRoot, root, rel, false, gitlinks());
       let result = false;
       for (const query of queries) {
         const res = spawnSync('git', ['check-ignore', '-q', '--', query], { cwd: realRoot, encoding: 'utf8' });

@@ -219,3 +219,57 @@ describe('worktreeLookups with symlinks', () => {
     expect(uncached.ignored('link-out/ext.js')).toBe(false);
   });
 });
+
+describe('worktreeLookups with gitlinks', () => {
+  const roots: string[] = [];
+  afterAll(() => {
+    for (const dir of roots) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not pass paths below a gitlink to git check-ignore and agrees between batched and uncached', () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'trommel-lk-sub-')));
+    roots.push(root);
+
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...args],
+        { cwd, stdio: 'pipe' },
+      );
+
+    mkdirSync(join(root, 'sub'), { recursive: true });
+    writeFileSync(join(root, 'sub', 'file.js'), 'x\n');
+    git(join(root, 'sub'), 'init', '-q', '.');
+    git(join(root, 'sub'), 'add', '.');
+    git(join(root, 'sub'), 'commit', '-q', '-m', 'sub');
+
+    writeFileSync(join(root, '.gitignore'), '*.log\n');
+    writeFileSync(join(root, 'ignored.log'), 'log\n');
+    git(root, 'init', '-q', '.');
+    git(root, 'add', '.gitignore', 'sub');
+    git(root, 'commit', '-q', '-m', 'init');
+
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    symlinkSync(
+      process.platform === 'win32' ? join(root, 'sub') : 'sub',
+      join(root, 'link-sub'),
+      linkType,
+    );
+
+    const batched = worktreeLookups(root, 'sha1', ['sub', 'sub/file.js', 'sub/.git', 'link-sub/file.js', 'ignored.log']);
+    expect(batched.ignored('sub')).toBe(false);
+    expect(batched.ignored('sub/file.js')).toBe(false);
+    expect(batched.ignored('sub/.git')).toBe(false);
+    expect(batched.ignored('link-sub/file.js')).toBe(false);
+    expect(batched.ignored('ignored.log')).toBe(true);
+
+    const uncached = worktreeLookups(root, 'sha1', []);
+    expect(uncached.ignored('sub')).toBe(false);
+    expect(uncached.ignored('sub/file.js')).toBe(false);
+    expect(uncached.ignored('sub/.git')).toBe(false);
+    expect(uncached.ignored('link-sub/file.js')).toBe(false);
+    expect(uncached.ignored('ignored.log')).toBe(true);
+  });
+});
