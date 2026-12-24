@@ -153,3 +153,32 @@ On Windows 11, Ryzen AI 7 350, Node 26.4 and git 2.55, with engine `trommel-stat
 - **None of the six has 10,000 files.** prettier, at 9,806, is the nearest. The synthetic 10,000-file repository above, 1.8 s cold on 2026-11-15, stands beside it.
 - **Every test reaches the edited file,** in all six. The file is one that the global inputs lead to: a Vite config that the default `inputs.global` names, or a file behind the setup files that a golden config names. So the plan selects every test, its worst case. The plan's time is at most 511 ms (typescript-eslint), against M3's target of 1 s at 10,000 files.
 - **The first full run is not the recorded one.** It reported its own results file as uncommitted work, because the shell creates that file before the script starts. The dirty flag now ignores untracked files, and the run was repeated. The first run's raw output is kept in [results/2026-12-11-golden-graph-first-run-win32.json](results/2026-12-11-golden-graph-first-run-win32.json). Its medians are all under both targets as well.
+
+## Records of Trommel's suite: `trommel record -- npx vitest run`
+
+What the Vitest recorder makes of this repository's own tests. Run from the root on a clean tree; records and reports go under `.trommel/`, which git ignores.
+
+```sh
+node packages/cli/src/main.ts record --out .trommel/records/full.json -- npx vitest run
+node bench/records-summary.ts .trommel/records/full.json .trommel/records/full.report.json
+# three shards (--shard=1/3, 2/3, 3/3 into s1, s2, s3), merged in all six orders
+node packages/cli/src/main.ts record merge --out .trommel/records/m1.json .trommel/records/s1.json .trommel/records/s2.json .trommel/records/s3.json
+# the cross-check: delete the store first, so that it holds one run
+npx vitest run --experimental.recordDependencies
+node bench/record-crosscheck.ts .trommel/records/full.json node_modules/.vite/vitest/<hash>/dependencies.json
+```
+
+| Date | Platform | Test files | Records | Unflagged | `subprocess` | `unexplained-load` | Closure, median (max) | Dynamic only, median | Cross-check misses |
+|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-25 | Windows 11, Node 26.4, Vitest 5.1.0 | 86 | 86 | 0 | 17 | 86 | 338.5 (486) | 112 | 0 of 2,060 |
+
+The raw output is in [results/2026-12-25-records-trommel-win32.json](results/2026-12-25-records-trommel-win32.json).
+
+- **Recording observes.** The recorded run and a plain `npm test` pass the same 86 files, with 2010 tests passed and 1 skipped in both.
+- **Cross-check.** Vitest's dependency store holds all 86 test files and 191 repository modules. No closure lacks one of them. With one module removed from one closure by hand, the script reports it and exits 1.
+- **No record is unflagged.** The recorder lives in this repository, so its own files run in every test process (`DECISIONS 66` item 9). Node loads `preload.ts`, `provider.ts`, `role.ts`, `report-config.ts` and four adapters with no recorded resolution, so every record that ran them is flagged `unexplained-load`. A repository that does not hold the recorder has none of these files. Until this is settled, no record of Trommel's own suite can justify a skip.
+- **`subprocess`** is on 17 records: tests that start `git` (13), Node (10) or `cmd` (1).
+- **`u:` nodes.** 10 tests reach one statically, and all 86 records hold one: `u:packages/vitest/src/adapters/vitest.ts` comes with the recorder's files. Nothing is cleared on Vitest 5.
+- **Merge.** The six orders give one SHA-256, `da25bd97…a269a1`.
+- **Shards do not share a `runner-config` digest.** Vitest keeps a second copy of the command line in its resolved `cliOptions`, `shard` among it, and the digest leaves out `shard` only as a top-level key (`DECISIONS 64` item 4). The merged file holds three configurations, none equal to the unsharded run's, so a record made by a shard does not match an unsharded one. Shards also flag more `unexplained-load`, because a shard sees only its own run's resolutions.
+- **Determinism depends on Vitest's module cache.** Two recordings that both start with `node_modules/.vitest-cache` empty give the same records but for `time`, and so do two that start with it filled. Between the two states, all 86 closures differ, by 23 missing `package.json` lookups and directories that only an empty cache gives. The coverage provider and its imports are transformed before the recorder turns the cache off, so they are cached on disk, and a later run does not resolve them again. A plugin that reads a file while transforming a module loaded that early (by the provider or by a custom reporter) would likewise not run on a filled cache.
