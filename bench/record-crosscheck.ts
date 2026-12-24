@@ -7,7 +7,8 @@
 // <store> is the dependencies.json that `vitest run --experimental.recordDependencies` writes under Vite's
 // cacheDir (Vitest 5.1); delete it first, so that it holds one run. The modules of a project's config and
 // global setup are checked against every record of the project. Vitest leaves node_modules out of the
-// store. Prints canonical JSON, and exits 1 when an unflagged record misses a module or nothing was checked.
+// store. A flagged record's misses are listed apart. Prints canonical JSON, and exits 1 when any record misses
+// a module, flagged or not, or nothing was checked.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -106,4 +107,4 @@ process.stdout.write(
     outsideRepository: [...outside].sort(),
   }),
 );
-process.exitCode = misses.length > 0 || checked === 0 ? 1 : 0;
+process.exitCode = misses.length + flaggedMisses.length > 0 || checked === 0 ? 1 : 0;
