@@ -74,7 +74,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install --prefix "$RUNNER_TEMP/vitest" --no-save --no-package-lock "vitest@${{ matrix.vitest }}" "vite@${{ matrix.vite }}"
+      - run: npm install --ignore-scripts --prefix "$RUNNER_TEMP/vitest" --no-save --no-package-lock "vitest@${{ matrix.vitest }}" "vite@${{ matrix.vite }}"
       - run: npx vitest run packages/vitest/test packages/cli/test/record.test.ts
         env:
           TROMMEL_VITEST_BIN: ${{ runner.temp }}/vitest/node_modules/vitest/vitest.mjs
