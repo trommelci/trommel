@@ -5,9 +5,10 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { RunEvidence, Window } from '@trommel/core';
+import type { ObservedResolution, ProjectEvidence, RunEvidence, Window } from '@trommel/core';
 
 import { ENV } from '../src/payload.ts';
+import { isGlobalSetupResolution } from '../src/report-config.ts';
 import { cleanEnv } from './helpers/clean-env.ts';
 import { fixtureRepo } from './helpers/fixture-repo.ts';
 import { vitestBin, vitestVersion } from './helpers/vitest-bin.ts';
@@ -69,6 +70,32 @@ function hasNoFunctions(value: unknown): boolean {
   }
   return true;
 }
+
+describe('the one resolution of a globalSetup file that says nothing', () => {
+  const root = resolve(tmpdir(), 'trommel-no-such-project');
+  const setup = join(root, 'setup.js');
+  const project = { name: 'p', reported: { globalSetup: [setup] } } as unknown as ProjectEvidence;
+  const other = { name: 'q', reported: { globalSetup: [] } } as unknown as ProjectEvidence;
+  const roots = new Map([
+    ['p', root],
+    ['q', join(root, 'q')],
+  ]);
+  const dropped = (importer: string, target: string | null): boolean => {
+    const pair: ObservedResolution = { importer, specifier: 'x', target, via: 'vite' };
+    return isGlobalSetupResolution(pair, [project, other], roots, fs);
+  };
+
+  it("is the project's root folder resolving a globalSetup file of that project", () => {
+    expect(dropped(root, setup)).toBe(true);
+  });
+
+  it('is no other pair', () => {
+    expect(dropped(root, join(root, 'src', 'theme.js'))).toBe(false);
+    expect(dropped(root, null)).toBe(false);
+    expect(dropped(join(root, 'test', 'a.test.js'), setup)).toBe(false);
+    expect(dropped(join(root, 'q'), setup)).toBe(false);
+  });
+});
 
 describe('provider', () => {
   const dirs: string[] = [];

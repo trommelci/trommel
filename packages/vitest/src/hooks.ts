@@ -196,7 +196,8 @@ function realPathWith(realpathNative: (path: string) => string, absPath: string)
   }
 }
 
-function normalizePrefix(absPath: string): string {
+/** A path as this platform compares it: forward slashes, one case on Windows, no trailing slash. */
+export function normalizePrefix(absPath: string): string {
   let norm = absPath.replaceAll('\\', '/');
   if (process.platform === 'win32') {
     if (/^\/\/[?.]\/UNC\//i.test(norm)) {

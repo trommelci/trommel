@@ -264,8 +264,9 @@ describe('the caller rule: every way a test can get a module text stays in its r
     expect(closureOfOther(recordShape(shape))).toContain('f:src/theme.js');
   });
 
-  it('leaves src/theme.js out of a record when nothing reads it for that test', { timeout: 120_000 }, () => {
+  it('leaves src/theme.js out, with no flag, when nothing reads it for that test', { timeout: 120_000 }, () => {
     const file = recordShape({ name: 'nothing', setup: "() => { process.env.THEME = 'dark'; }" });
     expect(closureOfOther(file)).not.toContain('f:src/theme.js');
+    expect(file.records.map((r) => r.flags)).toEqual([[], []]);
   });
 });

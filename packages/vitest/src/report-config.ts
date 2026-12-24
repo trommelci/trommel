@@ -1,9 +1,16 @@
 import { isAbsolute, resolve } from 'node:path';
 
-import type { JsonValue, ProjectEvidence, ReportedAlias, ReportedConfig } from '@trommel/core';
+import type {
+  JsonValue,
+  ObservedResolution,
+  ProjectEvidence,
+  ReportedAlias,
+  ReportedConfig,
+} from '@trommel/core';
 import { normalizeConfigValue } from '@trommel/core/record-config';
 
 import { projectConfigOf, readPoolSettings, realpathOrKeep, viteConfigOf } from './adapters/vitest.ts';
+import { normalizePrefix } from './hooks.ts';
 import { supportFor } from './versions.ts';
 
 type ObjectRecord = Record<string, unknown>;
@@ -100,6 +107,33 @@ export function stripRuntimeOptions(config: unknown): unknown {
   }
   const { resolvedProjects: _resolvedProjects, ...rest } = config;
   return rest;
+}
+
+/**
+ * Vitest 4 and 5 resolve a `globalSetup` file with the project's root folder as importer, which
+ * matches no file's imports. The file reaches every record through the reported configuration, so
+ * that one pair, and no other with that importer, says nothing.
+ */
+export function isGlobalSetupResolution(
+  resolution: ObservedResolution,
+  projects: readonly ProjectEvidence[],
+  projectRoots: ReadonlyMap<string, string>,
+  rawFs: typeof import('node:fs'),
+): boolean {
+  if (resolution.target === null) {
+    return false;
+  }
+  const key = (path: string): string => normalizePrefix(realpathOrKeep(rawFs, path));
+  const importer = key(resolution.importer);
+  const target = key(resolution.target);
+  return projects.some((project) => {
+    const root = projectRoots.get(project.name);
+    return (
+      root !== undefined &&
+      key(root) === importer &&
+      project.reported.globalSetup.some((file) => key(file) === target)
+    );
+  });
 }
 
 /** Extract `ProjectEvidence` (mode, isolation, reported config, normalized options) for one Vitest project. */

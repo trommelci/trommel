@@ -20,7 +20,7 @@ import {
 } from './adapters/vitest.ts';
 import { installHooks, recorderState } from './hooks.ts';
 import { ENV, EVIDENCE_FORMAT, RECORDER, WINDOW_FORMAT, type Captured, type WindowPayload } from './payload.ts';
-import { reportConfig, stripRuntimeOptions } from './report-config.ts';
+import { isGlobalSetupResolution, reportConfig, stripRuntimeOptions } from './report-config.ts';
 import { mainAllowedChild, startupFlag } from './role.ts';
 import { supportFor } from './versions.ts';
 import { startCoverage, stopCoverage, takeCoverage } from './worker.ts';
@@ -233,7 +233,11 @@ class TrommelProvider {
       projects: this.projects,
       files: [...mainCaptured.files, ...requestedReads, ...this.beforeBuffers.flatMap((b) => b.files)],
       resolutions: [
-        ...this.viteResolutions.filter((r) => !excluded.has(r.importer)),
+        ...this.viteResolutions.filter(
+          (r) =>
+            !excluded.has(r.importer) &&
+            !isGlobalSetupResolution(r, this.projects, this.projectRoots, this.rawFs),
+        ),
         ...mainCaptured.resolutions,
         ...this.beforeBuffers.flatMap((b) => b.resolutions),
       ],
