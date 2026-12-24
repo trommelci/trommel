@@ -29,6 +29,12 @@ export interface FileEvent {
    * `read`, `stat`, and `list`, and after it for `write` and `remove` (DECISIONS 64 item 5).
    */
   readonly t: number;
+  /**
+   * Set by the recorder on a main-process `read` whose direct caller (the nearest stack frame outside Node) is
+   * Vite's `loadAndTransform` or code in `vitest` or `vite-node`, and on a main-process `stat` whose direct caller
+   * is in `vite`, `vitest` or `vite-node`; absent on every other event (DECISIONS 66 item 15).
+   */
+  readonly by?: 'runner';
 }
 
 /**

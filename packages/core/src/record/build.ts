@@ -301,8 +301,10 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     return result;
   };
 
-  // The main process reads (and stats) the source of every module Vite transforms, and a read of module M's own
-  // source is M itself (design §4.4), which reaches a record through its scripts and the map's edges.
+  // The main process reads (and stats) the source of every module Vite transforms, and such a read of module M's
+  // own source is M itself (design §4.4), which reaches a record through its scripts and the map's edges. Only
+  // Vite's and Vitest's own calls are: the recorder marks them `by: 'runner'`, and every other call, a plugin's
+  // among them, stays run scope, because its caller can put what it read into any module (DECISIONS 66 item 15).
   // While the main process has written under the root outside bookkeeping, those reads stay run scope:
   // a file a transform wrote could carry M into a test that reads it (DECISIONS 64 items 3 and 6).
   // A directory write strictly above a bookkeeping path (`mkdir(..., { recursive: true })` creating
@@ -408,6 +410,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
         (event) =>
           !(
             (event.op === 'read' || event.op === 'stat') &&
+            event.by === 'runner' &&
             event.found === 'file' &&
             isTransformedSource(event.path) &&
             isTransformedSource(event.real) &&
