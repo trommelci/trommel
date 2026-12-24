@@ -121,6 +121,12 @@ describe('worker', () => {
     expect(w1.scripts).toContain(realB);
   });
 
+  it('user-created dynamic Function scripts still report empty string in scripts', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    const w1 = JSON.parse(runWorkerChild('user-new-function', tmp)) as WindowPayload;
+    expect(w1.scripts).toContain('');
+  });
+
   it('scriptLocation maps URLs, ?raw queries, %00 virtual ids, /@fs/ ids, builtins and missing paths', () => {
     const tmp = makeTmp();
     const realDir = join(tmp, 'real');

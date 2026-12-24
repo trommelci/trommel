@@ -56,6 +56,15 @@ switch (scenario) {
     break;
   }
 
+  case 'user-new-function': {
+    await startCoverage();
+    const dynamicFn = Reflect.construct(Function, ['return 1']) as () => number;
+    dynamicFn();
+    const w1 = await takeCoverage();
+    process.stdout.write(JSON.stringify(w1));
+    break;
+  }
+
   default:
     throw new Error(`unknown scenario: ${scenario}`);
 }

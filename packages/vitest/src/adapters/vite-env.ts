@@ -27,6 +27,21 @@ type ResolveIdFn = (rawId: string, importer?: string, options?: unknown) => Prom
 type GenericFn = (...args: unknown[]) => unknown;
 
 const activeRequestAls = new AsyncLocalStorage<ModuleRequest>();
+const viteEnvResolveAls = new AsyncLocalStorage<boolean>();
+
+function isSyntheticViteEnvResolution(
+  inViteEnvResolve: boolean,
+  importer: string,
+  rawId: string,
+): boolean {
+  if (!inViteEnvResolve) {
+    return false;
+  }
+  return (
+    importer.replaceAll('\\', '/').endsWith('/index.html') &&
+    rawId.replaceAll('\\', '/').endsWith('/vite/dist/client/env.mjs')
+  );
+}
 
 function isExternalCaller(): boolean {
   const pkg = directCaller()?.package ?? null;
@@ -296,7 +311,11 @@ export function wrapEnvironmentContainers(
     wrappedContainers.add(container);
     const origResolveId = (container['resolveId'] as ResolveIdFn).bind(container);
     container['resolveId'] = async (rawId: string, importer?: string, options?: unknown): Promise<unknown> => {
-      const result = await origResolveId(rawId, importer, options);
+      const invokeResolve = (): Promise<unknown> => origResolveId(rawId, importer, options);
+      const result =
+        rawId === '/@vite/env' && (importer === undefined || importer === '')
+          ? await viteEnvResolveAls.run(true, invokeResolve)
+          : await invokeResolve();
       const activeReq = activeRequestAls.getStore();
       if (activeReq?.resolvedId === null) {
         if (typeof result === 'string' && result !== '') {
@@ -305,7 +324,11 @@ export function wrapEnvironmentContainers(
           activeReq.resolvedId = result['id'];
         }
       }
-      if (typeof importer === 'string' && importer !== '') {
+      if (
+        typeof importer === 'string' &&
+        importer !== '' &&
+        !isSyntheticViteEnvResolution(viteEnvResolveAls.getStore() === true, importer, rawId)
+      ) {
         let target: string | null = null;
         if (typeof result === 'string' && result !== '') {
           target = scriptLocation(result, root);

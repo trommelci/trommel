@@ -214,4 +214,64 @@ describe('trommel record', () => {
       expect(rec.flags).toContainEqual(['preload-missing', '']);
     }
   });
+
+  it('produces no flags on an installed project with lockfile and node_modules', { timeout: 120_000 }, () => {
+    const lock = {
+      name: 'installed',
+      version: '1.0.0',
+      lockfileVersion: 3,
+      requires: true,
+      packages: {
+        '': {
+          name: 'installed',
+          version: '1.0.0',
+          dependencies: { dep: '1.0.0' },
+        },
+        'node_modules/dep': {
+          version: '1.0.0',
+          resolved: 'https://registry.npmjs.org/dep/-/dep-1.0.0.tgz',
+          integrity: `sha512-${'A'.repeat(86)}==`,
+        },
+      },
+    };
+    const repo = fixtureRepo('basic', {
+      parent: parentWithSpaces(),
+      extra: {
+        '.gitignore': 'node_modules\n.trommel\n',
+        'package.json': '{"name":"installed","version":"1.0.0","private":true,"type":"module","dependencies":{"dep":"1.0.0"}}\n',
+        'package-lock.json': `${JSON.stringify(lock, null, 2)}\n`,
+        'test/a.test.ts': [
+          "import { readFileSync } from 'node:fs';",
+          "import { dirname, join } from 'node:path';",
+          "import { fileURLToPath } from 'node:url';",
+          "import { dep } from 'dep';",
+          "import { a } from '../src/a';",
+          "test('reads data and uses a and dep', () => {",
+          '  const here = dirname(fileURLToPath(import.meta.url));',
+          "  const data = JSON.parse(readFileSync(join(here, '..', 'data.json'), 'utf8')) as { value: number };",
+          '  expect(a() + data.value + dep).toBe(46);',
+          '});',
+          '',
+        ].join('\n'),
+      },
+    });
+    mkdirSync(join(repo, 'node_modules', 'dep'), { recursive: true });
+    writeFileSync(join(repo, 'node_modules', '.package-lock.json'), '{}\n');
+    writeFileSync(
+      join(repo, 'node_modules', 'dep', 'package.json'),
+      '{"name":"dep","version":"1.0.0","type":"module","main":"index.js"}\n',
+    );
+    writeFileSync(join(repo, 'node_modules', 'dep', 'index.js'), 'export const dep = 1;\n');
+
+    const res = runRecord(repo, []);
+    expect(res.status).toBe(0);
+
+    const file = parseRecords(readFileSync(join(repo, '.trommel', 'records.json'), 'utf8'));
+    expect(file.records).toHaveLength(2);
+    for (const rec of file.records) {
+      expect(rec.flags).toEqual([]);
+    }
+    const recA = file.records.find((r) => r.test === 'test/a.test.ts')!;
+    expect(recA.closure.map(([k]) => k)).toContain('p:npm:node_modules/dep');
+  });
 });

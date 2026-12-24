@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { Debugger, InspectorNotification } from 'node:inspector';
 import { Session } from 'node:inspector/promises';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +20,8 @@ interface WorkerCoverageState {
   environment: Readonly<Record<string, string | null>>;
   before: Captured | null;
   session: Session | null;
+  ignoredEmptyScriptIds: Set<string>;
+  debuggerListener: ((message: InspectorNotification<Debugger.ScriptParsedEventDataType>) => void) | null;
 }
 
 function getWorkerState(): WorkerCoverageState {
@@ -31,6 +34,8 @@ function getWorkerState(): WorkerCoverageState {
     environment: {},
     before: null,
     session: null,
+    ignoredEmptyScriptIds: new Set<string>(),
+    debuggerListener: null,
   };
   Object.defineProperty(process, WORKER_STATE, {
     value: created,
@@ -129,6 +134,31 @@ export function scriptLocation(url: string, root: string): string {
   return loc;
 }
 
+function isTinypoolWorker(): boolean {
+  if (threadId !== 0) {
+    return true;
+  }
+  const argv1 = process.argv[1];
+  if (argv1 === undefined || argv1 === '') {
+    return false;
+  }
+  return tryRealpath(argv1).replaceAll('\\', '/').includes('/node_modules/tinypool/dist/entry/');
+}
+
+function isTinypoolUrl(rawUrl: string): boolean {
+  if (rawUrl.replaceAll('\\', '/').includes('/node_modules/tinypool/')) {
+    return true;
+  }
+  if (rawUrl.startsWith('file:')) {
+    try {
+      return tryRealpath(fileURLToPath(rawUrl)).replaceAll('\\', '/').includes('/node_modules/tinypool/');
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 /** Open the worker thread's V8 precise coverage session once, keeping it alive across tasks (DECISIONS 66 item 2). */
 export async function openSession(): Promise<void> {
   if (activeSession() !== null) {
@@ -148,6 +178,18 @@ export async function openSession(): Promise<void> {
     callCount: process.env[ENV.coverage] === 'count',
     detailed: false,
   });
+  if (!wState.started && isTinypoolWorker()) {
+    const onScriptParsed = (message: InspectorNotification<Debugger.ScriptParsedEventDataType>): void => {
+      const { params } = message;
+      const top = params.stackTrace?.callFrames[0];
+      if (params.url === '' && top?.functionName === 'getImportESM' && isTinypoolUrl(top.url)) {
+        wState.ignoredEmptyScriptIds.add(params.scriptId);
+      }
+    };
+    wState.debuggerListener = onScriptParsed;
+    session.on('Debugger.scriptParsed', onScriptParsed);
+    await session.post('Debugger.enable');
+  }
 }
 
 /** Install fallback hooks if needed, capture the hashed worker environment, and ensure coverage is active. */
@@ -165,6 +207,12 @@ export async function startCoverage(): Promise<void> {
   wState.environment = hashEnvironment(environment(track, process, preload));
   wState.before = rState.drain();
   await openSession();
+  const session = activeSession();
+  if (session !== null && wState.debuggerListener !== null) {
+    session.off('Debugger.scriptParsed', wState.debuggerListener);
+    wState.debuggerListener = null;
+    await session.post('Debugger.disable');
+  }
 }
 
 /** Take V8 coverage since the previous window and drain worker evidence for `onAfterSuiteRun`. */
@@ -179,6 +227,9 @@ export async function takeCoverage(): Promise<WindowPayload> {
   const { result } = await session.post('Profiler.takePreciseCoverage');
   const scriptSet = new Set<string>();
   for (const script of result) {
+    if (script.url === '' && wState.ignoredEmptyScriptIds.has(script.scriptId)) {
+      continue;
+    }
     if (script.functions.some((fn) => fn.ranges.some((range) => range.count > 0))) {
       scriptSet.add(scriptLocation(script.url, root));
     }
