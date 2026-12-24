@@ -34,6 +34,8 @@ export interface Observed {
 const WINDOWS_PATH = /^(?:[a-zA-Z]:[/\\]|\\\\|\/\/)/;
 const WINDOWS_DRIVE = /^([a-zA-Z]):(\/.*)?$/;
 const FILE_SCHEME = /^file:/i;
+// What a package manager writes about its own install, directly below a `node_modules` (DECISIONS 66 item 16).
+const INSTALL_STATE = /(?:^|\/)node_modules\/(?:\.package-lock\.json|\.modules\.yaml|\.pnpm\/lock\.yaml|\.yarn-integrity|\.yarn-state\.yml)$/;
 
 function normalizeExternal(location: string, windows: boolean): string {
   let raw = location;
@@ -307,6 +309,11 @@ export function observe(
       addFlag('untracked-read', detail);
       return;
     }
+    dependOnInstall(detail, op);
+  };
+
+  /** A path below `node_modules` that the lockfile decides: flagged only if S holds it or no lockfile is parsed. */
+  const dependOnInstall = (detail: string, op: FileEvent['op']): void => {
     nodes.add(`${op === 'list' ? 'd:' : 'f:'}${detail}`);
     if (ctx.index.entry(detail) !== undefined) {
       addFlag('modified-read', op === 'list' ? `d:${detail}` : detail);
@@ -340,6 +347,20 @@ export function observe(
     }
   };
 
+  // The repository path of a location that shows only that an install is there, or null (DECISIONS 66 item 16):
+  // a `node_modules` folder S does not list, found by a `stat`, or one of the package manager's state files.
+  const installState = (location: string, event: FileEvent): string | null => {
+    const rel = toRepoPath(ctx.root, location);
+    if (rel === null) {
+      return null;
+    }
+    if (event.op === 'stat' && event.found === 'dir') {
+      return rel.split('/').at(-1) === 'node_modules' && ctx.index.listing(rel) === null ? rel : null;
+    }
+    const isFile = (event.op === 'read' || event.op === 'stat') && event.found === 'file';
+    return isFile && INSTALL_STATE.test(rel) ? rel : null;
+  };
+
   for (const event of events) {
     if (event.op === 'write' || event.op === 'remove') {
       continue;
@@ -358,8 +379,8 @@ export function observe(
     const pathLoc = mapLocation(event.path, 'read', ctx);
     const realLoc = event.real === null ? null : mapLocation(event.real, 'read', ctx);
     const realInside = realLoc !== null && realLoc.kind !== 'none';
-    const pathMapped = endpointFromMapped(event.path, pathLoc, !realInside);
-    const realMapped = realLoc === null ? { repoPath: null, nodes: [] } : endpointFromMapped(event.real!, realLoc, true);
+    let pathMapped = endpointFromMapped(event.path, pathLoc, !realInside);
+    let realMapped = realLoc === null ? { repoPath: null, nodes: [] } : endpointFromMapped(event.real!, realLoc, true);
 
     if (otherPathT !== undefined && (ownT === undefined || otherPathT >= ownT)) {
       if (pathLoc.kind === 'none' && realInside && event.real !== null) {
@@ -370,6 +391,23 @@ export function observe(
     }
     if (otherRealT !== undefined && event.real !== null && (ownT === undefined || otherRealT >= ownT)) {
       flagOtherWrite(event.real, realMapped, event.op);
+    }
+
+    // This comes after the output rule, so another test's write of the path is still flagged. A location the
+    // lockfile decides is then left out of the checks below. A real path outside the root is judged as before.
+    if (realInside) {
+      const pathState = installState(event.path, event);
+      if (pathState !== null) {
+        dependOnInstall(pathState, event.op);
+        addMissAncestors(event.path, pathLoc);
+        pathMapped = { repoPath: null, nodes: [] };
+      }
+      const realState = installState(event.real!, event);
+      if (realState !== null) {
+        dependOnInstall(realState, event.op);
+        addMissAncestors(event.real, realLoc);
+        realMapped = { repoPath: null, nodes: [] };
+      }
     }
 
     if (pathMapped.unmapped !== undefined) {

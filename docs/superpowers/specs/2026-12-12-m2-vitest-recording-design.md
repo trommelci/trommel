@@ -168,7 +168,7 @@ Whatever chose such a file left no probes the record can hold. Native ESM import
 **Mapping** turns a script URL or a path into nodes:
 - **A repository file.** A `file:` URL or an absolute path inside the repository and in the snapshot, after `realpath`, is `f:<path>`. Through a symlink it maps to both paths (architecture §3.1).
 - **Listings and misses.** A directory listing is `d:<dir>`. A miss (`ENOENT` from `stat`, `access`, `exists` or `open`) is the absent path, `[f:<path>, null]`.
-- **Packages.** A path under any `node_modules` is the `p:` node that owns it, found through the lockfile model's install locations or pnpm's virtual-store path. If no node owns it, it is flagged.
+- **Packages.** A path under any `node_modules` is the `p:` node that owns it, found through the lockfile model's install locations or pnpm's virtual-store path. If no node owns it, it is flagged. What the package manager writes about its own install is the exception: a `node_modules` folder that a `stat` found, and its state files, such as `node_modules/.package-lock.json`, map to the lockfile's node (DECISIONS 66 item 16).
 - **Vite ids.** The `/@fs/` and `/@id/` prefixes and queries (`?raw`, `?url`, `?import`, `?v=`) are stripped to the file. `virtual:` and `\0` ids are flagged.
 - **Node's own scripts.** `node:` modules and Node's internal scripts map to nothing; the runtime is an environment component.
 - **Outside the repository.** These map to nothing in the record. The run report lists such reads, with paths normalised, for diagnosis. They are external state, which ADR-0005 places outside A1.
@@ -191,7 +191,7 @@ A record with a flag is kept, because it shows what ran, but it is never evidenc
 |---|---|
 | `subprocess` | a scope it holds started a child process or a worker thread (detail: the command's name). Vitest's own pool workers and esbuild's service are allowed (§5.2) |
 | `unmapped-script` | a scope it holds ran a script that maps to no node: a virtual module, a `data:` URL, a `node_modules` path no `p:` node owns |
-| `untracked-read` | a scope it holds read or loaded a file inside the repository that is not in S and that the run did not write |
+| `untracked-read` | a scope it holds read or loaded a file inside the repository that is not in S and that the run did not write. What the lockfile decides about an install is left out (§4.5) |
 | `modified-read` | a scope it holds read or loaded a tracked file whose bytes differ from its blob in S |
 | `resolution-mismatch` | a scope it holds ran an importer whose observed resolution differs from the static resolver's |
 | `unexplained-load` | a scope it holds ran a repository file that §4.4 cannot explain |

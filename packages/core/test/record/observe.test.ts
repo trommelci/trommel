@@ -704,6 +704,119 @@ describe('observe', () => {
     expect(res.external).toEqual(['D:/hosts']);
   });
 
+  describe('what the package manager writes about its own install (DECISIONS 66 item 16)', () => {
+    const contextOf = (files: Record<string, string>): ObserveContext => {
+      const repo = fakeRepo(files);
+      return {
+        root: '/repo',
+        index: repo.index,
+        lockfile: readLockfile(repo.vfs),
+        nested: nestedProjects(repo.vfs.files(), []),
+        bookkeeping: [],
+        worktreeOid: (path) => repo.index.entry(path)?.oid ?? null,
+        ignored: () => false,
+      };
+    };
+    const dirStat = (path: string, overrides: Partial<FileEvent> = {}): FileEvent =>
+      readEvent(path, { op: 'stat', found: 'dir', ...overrides });
+    const STATE_FILES = ['.package-lock.json', '.modules.yaml', '.pnpm/lock.yaml', '.yarn-integrity', '.yarn-state.yml'];
+
+    it('a stat that finds a node_modules folder depends on the lockfile', () => {
+      const res = observe([dirStat('/repo/node_modules')], [], makeObserveContext());
+      expect(res.nodes).toEqual(new Set(['f:node_modules', 'p:npm:#lockfile']));
+      expect(res.flags).toEqual([]);
+      const member = observe([dirStat('/repo/packages/a/node_modules')], [], makeObserveContext());
+      expect(member.nodes).toEqual(new Set(['f:packages', 'f:packages/a', 'f:packages/a/node_modules', 'p:npm:#lockfile']));
+      expect(member.flags).toEqual([]);
+    });
+
+    it.each(STATE_FILES)('a read and a stat of node_modules/%s depend on the lockfile', (name) => {
+      for (const op of ['read', 'stat'] as const) {
+        const res = observe([readEvent(`/repo/node_modules/${name}`, { op })], [], makeObserveContext());
+        expect(res.nodes).toContain(`f:node_modules/${name}`);
+        expect(res.nodes).toContain('p:npm:#lockfile');
+        expect(res.flags).toEqual([]);
+        expect(res.fsRead).toEqual(new Set());
+      }
+    });
+
+    it('in a nested project depends on that project’s lockfile', () => {
+      const ctx = contextOf({ 'package-lock.json': NPM_LOCK, 'tools/x/package-lock.json': NPM_LOCK });
+      const res = observe(
+        [dirStat('/repo/tools/x/node_modules'), readEvent('/repo/tools/x/node_modules/.package-lock.json')],
+        [],
+        ctx,
+      );
+      expect(res.nodes).toContain('f:tools/x/package-lock.json');
+      expect(res.nodes).not.toContain('p:npm:#lockfile');
+      expect(res.flags).toEqual([]);
+    });
+
+    it('stays flagged with no parsed lockfile', () => {
+      const ctx = contextOf({ 'src/a.json': '{"a":1}' });
+      const res = observe([dirStat('/repo/node_modules'), readEvent('/repo/node_modules/.package-lock.json')], [], ctx);
+      expect(res.flags).toEqual([
+        ['untracked-read', 'node_modules'],
+        ['untracked-read', 'node_modules/.package-lock.json'],
+      ]);
+    });
+
+    it('leaves a listing of node_modules as it is', () => {
+      const res = observe([dirStat('/repo/node_modules', { op: 'list', names: [] })], [], makeObserveContext());
+      expect(res.nodes).toEqual(new Set(['d:node_modules']));
+      expect(res.flags).toEqual([['untracked-read', 'd:node_modules']]);
+    });
+
+    it('leaves any other file, and a folder no package owns, flagged', () => {
+      const res = observe(
+        [readEvent('/repo/node_modules/.other'), dirStat('/repo/node_modules/foo')],
+        [],
+        makeObserveContext(),
+      );
+      expect(res.nodes).toEqual(new Set());
+      expect(res.flags).toEqual([
+        ['untracked-read', 'node_modules/.other'],
+        ['untracked-read', 'node_modules/foo'],
+      ]);
+    });
+
+    it('still flags a file another test wrote', () => {
+      const path = '/repo/node_modules/.package-lock.json';
+      const write: FileEvent = { op: 'write', path, real: path, found: 'file', t: 1 };
+      const res = observe([readEvent(path, { t: 2 })], [], makeObserveContext(), [write]);
+      expect(res.flags).toEqual([['untracked-read', 'node_modules/.package-lock.json']]);
+    });
+
+    it('still flags a path S holds', () => {
+      const ctx = contextOf({ 'package-lock.json': NPM_LOCK, 'node_modules/.package-lock.json': '{}' });
+      const res = observe([readEvent('/repo/node_modules/.package-lock.json')], [], ctx);
+      expect(res.flags).toEqual([['modified-read', 'node_modules/.package-lock.json']]);
+    });
+
+    it('keeps the listing node of a node_modules folder S holds', () => {
+      const ctx = contextOf({ 'package-lock.json': NPM_LOCK, 'vendor/node_modules/a.js': 'a' });
+      const res = observe([dirStat('/repo/vendor/node_modules')], [], ctx);
+      expect(res.nodes).toContain('d:vendor/node_modules');
+      expect(res.flags).toEqual([]);
+    });
+
+    it('does not apply when the real path is outside the root', () => {
+      const res = observe(
+        [
+          dirStat('/repo/node_modules', { real: '/elsewhere/node_modules' }),
+          readEvent('/repo/node_modules/.modules.yaml', { real: '/elsewhere/.modules.yaml' }),
+        ],
+        [],
+        makeObserveContext(),
+      );
+      expect(res.nodes).not.toContain('p:npm:#lockfile');
+      expect(res.flags).toEqual([
+        ['untracked-read', 'node_modules'],
+        ['untracked-read', 'node_modules/.modules.yaml'],
+      ]);
+    });
+  });
+
   it('does not depend on the order of events or scripts', () => {
     const base = makeObserveContext();
     const ctx = makeObserveContext({
