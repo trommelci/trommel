@@ -63,3 +63,4 @@ export { buildRecords, type BuildContext, type RunReport } from './record/build.
 export { recordContext, type RecordContextInput } from './record/context.ts';
 export { EvidenceError } from './record/scope.ts';
 export type { ObserveContext } from './record/observe.ts';
+export { summarizeRecords, type RecordsSummary } from './record/summary.ts';
