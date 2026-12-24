@@ -9,14 +9,17 @@ import { parseRecords, type RecordsFile } from '@trommel/core';
 
 import { cleanEnv } from './helpers/clean-env.ts';
 import { fixtureRepo } from './helpers/fixture-repo.ts';
-import { vitestBin } from './helpers/vitest-bin.ts';
+import { vitestBin, vitestVersion } from './helpers/vitest-bin.ts';
 
 const CLI_MAIN = resolve(import.meta.dirname, '..', '..', 'cli', 'src', 'main.ts');
 
-function recordFixture(repo: string): { readonly status: number | null; readonly stderr: string; readonly file: RecordsFile } {
+function recordFixture(
+  repo: string,
+  args: readonly string[] = [],
+): { readonly status: number | null; readonly stderr: string; readonly file: RecordsFile } {
   const res = spawnSync(
     process.execPath,
-    [CLI_MAIN, 'record', '--', 'node', vitestBin(), 'run', '--config', 'fixture.config.js'],
+    [CLI_MAIN, 'record', '--', 'node', vitestBin(), 'run', '--config', 'fixture.config.js', ...args],
     { cwd: repo, env: cleanEnv(), encoding: 'utf8' },
   );
   if (res.status !== 0) {
@@ -299,5 +302,53 @@ describe('the caller rule: every way a test can get a module text stays in its r
     const file = recordShape({ name: 'nothing', setup: "() => { process.env.THEME = 'dark'; }" });
     expect(closureOfOther(file)).not.toContain('f:src/theme.js');
     expect(file.records.map((r) => r.flags)).toEqual([[], []]);
+  });
+});
+
+// A custom reporter loads before the provider's `initialize`, so only the command line can keep its
+// imports out of Vitest's persistent module cache (DECISIONS 66 item 1). A module from the cache is
+// not transformed, and the plugin's read of data/theme.txt then never happens.
+describe("Vitest's module cache is off from the start of a recorded run", () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0, dirs.length)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  const major = Number(vitestVersion().split('.')[0]);
+  // How a user's own command turns the cache on. Vitest 3 has no such option.
+  const ownFlag = major >= 5 ? ['--fsModuleCache'] : major === 4 ? ['--experimental.fsModuleCache=true'] : [];
+
+  it.each([
+    { name: 'a warm cache', args: [] },
+    { name: "a warm cache and the user's own flag", args: ownFlag },
+  ])('keeps a read behind a reporter that puts a module value into the environment: $name', { timeout: 120_000 }, ({ args }) => {
+    const repo = fixtureRepo('caller-rule', {
+      extra: {
+        'data/theme.txt': 'dark\n',
+        'src/other.js': "export const other = '__THEME__';\n",
+        'rep.js': "import { other } from './src/other.js';\nprocess.env.THEME = other;\nexport default class {}\n",
+        'test/other.test.js': "test('other', () => expect(process.env.THEME).toBe('dark'));\n",
+        'fixture.config.js': [
+          "import fs from 'node:fs';",
+          "import path from 'node:path';",
+          "const theme = path.resolve('data/theme.txt');",
+          'export default {',
+          `  test: { globals: true, reporters: ['default', './rep.js']${major === 4 ? ', experimental: { fsModuleCache: true }' : ''} },`,
+          "  plugins: [{ name: 'p', transform(code) { if (code.includes('__THEME__')) return code.replace('__THEME__', fs.readFileSync(theme, 'utf8').trim()); } }],",
+          '};',
+          '',
+        ].join('\n'),
+      },
+    });
+    dirs.push(repo);
+    const plain = spawnSync(process.execPath, [vitestBin(), 'run', '--config', 'fixture.config.js'], { cwd: repo, env: cleanEnv(), encoding: 'utf8' });
+    expect(plain.status).toBe(0);
+    // The first recorded run writes its own cache entries on Vitest 4, whose key tells a coverage run apart.
+    recordFixture(repo, args);
+    const { file } = recordFixture(repo, args);
+    expect(file.records.find((r) => r.test === 'test/other.test.js')!.closure.map(([k]) => k)).toContain('f:data/theme.txt');
   });
 });

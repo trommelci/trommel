@@ -1,6 +1,7 @@
 import { isMainThread } from 'node:worker_threads';
 
 import { installHooks } from './hooks.ts';
+import { turnOffModuleCache, versionBeside } from './module-cache.ts';
 import { ENV } from './payload.ts';
 import { mainAllowedChild, preloadFirst, processRole } from './role.ts';
 import { openSession } from './worker.ts';
@@ -8,6 +9,9 @@ import { openSession } from './worker.ts';
 if (process.env[ENV.dir]) {
   const role = processRole(process.argv[1], isMainThread);
   if (role !== null) {
+    if (role === 'main') {
+      turnOffModuleCache(process.argv, versionBeside(process.argv[1]!));
+    }
     const first = preloadFirst(process.execArgv, process.env['NODE_OPTIONS'], process.env[ENV.preload] ?? null);
     installHooks({
       role,
