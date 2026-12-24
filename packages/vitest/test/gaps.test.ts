@@ -352,3 +352,28 @@ describe("Vitest's module cache is off from the start of a recorded run", () => 
     expect(file.records.find((r) => r.test === 'test/other.test.js')!.closure.map(([k]) => k)).toContain('f:data/theme.txt');
   });
 });
+
+// A shard, a reporter or a filter decides which tests run or how they are shown, not what a test sees,
+// so it leaves the `runner-config` digest alone (DECISIONS 64 item 4).
+describe('the runner-config digest', () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0, dirs.length)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('is the same for a shard, a reporter and a filter, and another for a test timeout', { timeout: 300_000 }, () => {
+    const repo = fixtureRepo('plugin-reads');
+    dirs.push(repo);
+    const digests = (...args: string[]): string[] => Object.keys(recordFixture(repo, args).file.configs);
+
+    const plain = digests();
+    expect(plain).toHaveLength(1);
+    expect(digests('--shard=1/3')).toEqual(plain);
+    expect(digests('--reporter=dot')).toEqual(plain);
+    expect(digests('other')).toEqual(plain);
+    expect(digests('--testTimeout=1234')).not.toEqual(plain);
+  });
+});
