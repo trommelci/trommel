@@ -110,6 +110,16 @@ function watchGraphMaps(mg: ObjectRecord, onRead: (t: number) => void): void {
   }
 }
 
+/**
+ * Vite's own call of an environment's `fetchModule` is a module runner's transport asking. The
+ * runner can be one that other code made, with `createServerModuleRunner`, whose `import` the
+ * recorder cannot wrap, so only a call by Vitest itself is no request.
+ */
+function isOutsideVitest(): boolean {
+  const pkg = directCaller(undefined, callerPaths)?.package ?? null;
+  return pkg !== 'vitest' && pkg !== 'vite-node';
+}
+
 function envNamed(vite: ObjectRecord, name: string): ObjectRecord | null {
   const envs = vite['environments'];
   if (!isRecord(envs)) {
@@ -228,6 +238,7 @@ function requestWrappers(
     method: string,
     targetEnvOf: (args: readonly unknown[]) => ObjectRecord | null,
     resultHasId?: boolean,
+    isRequest?: () => boolean,
   ) => void;
 } {
   const recordRequest = (
@@ -246,13 +257,14 @@ function requestWrappers(
     method: string,
     targetEnvOf: (args: readonly unknown[]) => ObjectRecord | null,
     resultHasId = true,
+    isRequest = isExternalCaller,
   ): void => {
     if (typeof obj[method] !== 'function') {
       return;
     }
     const orig = obj[method] as GenericFn;
     obj[method] = function (this: unknown, ...args: unknown[]): unknown {
-      if (onRequest === undefined || !isExternalCaller()) {
+      if (onRequest === undefined || !isRequest()) {
         return orig.apply(this, args);
       }
       const t = nowHr();
@@ -527,7 +539,7 @@ export function wrapEnvironmentContainers(
       wrappedContainers.add(env);
       wrapAsyncRequest(env, 'transformRequest', () => env);
       wrapAsyncRequest(env, 'warmupRequest', () => env);
-      wrapAsyncRequest(env, 'fetchModule', () => env);
+      wrapAsyncRequest(env, 'fetchModule', () => env, true, isOutsideVitest);
       wrapModuleGraph(env['moduleGraph'], env);
       if ('runner' in env) {
         wrapLazyProperty(env, 'runner', (runner) => {

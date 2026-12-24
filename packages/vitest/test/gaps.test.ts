@@ -286,6 +286,11 @@ describe('the caller rule: every way a test can get a module text stays in its r
       files: { 'src/load.js': "const name = 'theme';\nexport const loaded = (await import('/src/' + name + '.js')).theme;\n" },
       plugin: `{ name: 'p', configureServer(s) { globalThis.server = s; }, async transform(code) { if (code.includes('__THEME__')) return code.replace('__THEME__', (await globalThis.server.ssrLoadModule('/src/load.js')).loaded); } }`,
     },
+    // Its transport calls the environment's `fetchModule` from inside Vite.
+    {
+      name: "a plugin's own module runner",
+      plugin: `{ name: 'p', configureServer(s) { globalThis.server = s; }, async transform(code) { if (code.includes('__THEME__')) { const { createServerModuleRunner } = await import(VITE); const runner = createServerModuleRunner(globalThis.server.environments.ssr, { hmr: false }); return code.replace('__THEME__', (await runner.import('/src/theme.js')).theme); } } }`,
+    },
   ])('$name', { timeout: 120_000 }, (shape) => {
     expect(closureOfOther(recordShape(shape))).toContain('f:src/theme.js');
   });
