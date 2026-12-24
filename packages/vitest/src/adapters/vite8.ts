@@ -4,6 +4,7 @@ import {
   collectRequestedReads,
   finalizeTransformed,
   wrapEnvironmentContainers,
+  wrapVitestImports,
 } from './vite-env.ts';
 
 /** Vite 8 adapter (Vitest 4.1 / 5.1): wraps `environments.*.pluginContainer.resolveId` and reads `environments.*.moduleGraph`. */
@@ -12,6 +13,7 @@ export const vite8Adapter: ViteAdapter = {
   wrapServer(vite, wrappedContainers, onResolve, root, onRequest) {
     wrapEnvironmentContainers(vite, wrappedContainers, onResolve, root, onRequest);
   },
+  wrapImports: wrapVitestImports,
   collectTransformed(viteServers, excludeEntry) {
     const seenGraphs = new WeakSet<object>();
     const byFile = new Map<string, Set<string>>();

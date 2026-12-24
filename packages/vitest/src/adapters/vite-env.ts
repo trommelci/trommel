@@ -160,6 +160,102 @@ function iterableNodes(value: unknown): unknown[] {
   return [...(value as Iterable<unknown>)];
 }
 
+/** Log calls other code makes to Vite, or to Vitest, for a module (DECISIONS 66 item 15). */
+function requestWrappers(
+  vite: ObjectRecord,
+  root: string,
+  onRequest: ((request: ModuleRequest) => void) | undefined,
+): {
+  recordRequest(target: string | null, moduleNode: unknown, env: unknown, t: number): ModuleRequest;
+  wrapAsyncRequest(
+    obj: ObjectRecord,
+    method: string,
+    targetEnvOf: (args: readonly unknown[]) => ObjectRecord | null,
+    resultHasId?: boolean,
+  ): void;
+} {
+  const recordRequest = (
+    target: string | null,
+    moduleNode: unknown,
+    env: unknown,
+    t: number,
+  ): ModuleRequest => {
+    const req: ModuleRequest = { t, target, resolvedId: null, moduleNode, env, vite, root };
+    onRequest?.(req);
+    return req;
+  };
+
+  const wrapAsyncRequest = (
+    obj: ObjectRecord,
+    method: string,
+    targetEnvOf: (args: readonly unknown[]) => ObjectRecord | null,
+    resultHasId = true,
+  ): void => {
+    if (typeof obj[method] !== 'function') {
+      return;
+    }
+    const orig = obj[method] as GenericFn;
+    obj[method] = function (this: unknown, ...args: unknown[]): unknown {
+      if (onRequest === undefined || !isExternalCaller()) {
+        return orig.apply(this, args);
+      }
+      const t = nowHr();
+      const target = typeof args[0] === 'string' ? args[0] : null;
+      const req = recordRequest(target, null, targetEnvOf(args), t);
+      const res = activeRequestAls.run(req, () => orig.apply(this, args));
+      if (resultHasId && isRecord(res) && typeof res['then'] === 'function') {
+        return (res as unknown as Promise<unknown>).then((val) => {
+          if (isRecord(val) && typeof val['id'] === 'string' && val['id'] !== '' && req.resolvedId === null) {
+            req.resolvedId = val['id'];
+          }
+          return val;
+        });
+      }
+      return res;
+    };
+  };
+
+  return { recordRequest, wrapAsyncRequest };
+}
+
+/**
+ * Wrap Vitest's own ways to import a file, on a `Vitest` or `TestProject` object: `import`, its
+ * module runner, and Vitest 3's `vitenode` server. Vitest is then the reader, so a call from other
+ * code counts as a request for the module.
+ */
+export function wrapVitestImports(
+  owner: unknown,
+  vite: unknown,
+  wrapped: WeakSet<object>,
+  root: string,
+  onRequest: (request: ModuleRequest) => void,
+): void {
+  if (!isRecord(owner) || !isRecord(vite)) {
+    return;
+  }
+  const { wrapAsyncRequest } = requestWrappers(vite, root, onRequest);
+  const wrap = (obj: unknown, methods: readonly string[]): void => {
+    if (!isRecord(obj) || wrapped.has(obj)) {
+      return;
+    }
+    wrapped.add(obj);
+    for (const method of methods) {
+      // No result is asked for an `id`: an imported module may export anything under that name.
+      wrapAsyncRequest(obj, method, () => null, false);
+    }
+  };
+  wrap(owner, ['import']);
+  wrap(owner['runner'], [
+    'import',
+    'executeId',
+    'executeFile',
+    'cachedRequest',
+    'directRequest',
+    'dependencyRequest',
+  ]);
+  wrap(owner['vitenode'], ['transformRequest', 'fetchModule', 'fetchResult', 'transformModule']);
+}
+
 /**
  * `loadAndTransform` reads a module's file when `load` gives nothing. Saying so for each wrapped
  * container marks the reads of Vitest's servers only.
@@ -201,45 +297,7 @@ export function wrapEnvironmentContainers(
     return;
   }
 
-  const recordRequest = (
-    target: string | null,
-    moduleNode: unknown,
-    env: unknown,
-    t: number,
-  ): ModuleRequest => {
-    const req: ModuleRequest = { t, target, resolvedId: null, moduleNode, env, vite, root };
-    onRequest?.(req);
-    return req;
-  };
-
-  const wrapAsyncRequest = (
-    obj: ObjectRecord,
-    method: string,
-    targetEnvOf: (args: readonly unknown[]) => ObjectRecord | null,
-  ): void => {
-    if (typeof obj[method] !== 'function') {
-      return;
-    }
-    const orig = obj[method] as GenericFn;
-    obj[method] = function (this: unknown, ...args: unknown[]): unknown {
-      if (onRequest === undefined || !isExternalCaller()) {
-        return orig.apply(this, args);
-      }
-      const t = nowHr();
-      const target = typeof args[0] === 'string' ? args[0] : null;
-      const req = recordRequest(target, null, targetEnvOf(args), t);
-      const res = activeRequestAls.run(req, () => orig.apply(this, args));
-      if (isRecord(res) && typeof res['then'] === 'function') {
-        return (res as unknown as Promise<unknown>).then((val) => {
-          if (isRecord(val) && typeof val['id'] === 'string' && val['id'] !== '' && req.resolvedId === null) {
-            req.resolvedId = val['id'];
-          }
-          return val;
-        });
-      }
-      return res;
-    };
-  };
+  const { recordRequest, wrapAsyncRequest } = requestWrappers(vite, root, onRequest);
 
   const wrapModuleGraph = (mg: unknown, env: ObjectRecord | null): void => {
     if (!isRecord(mg) || wrappedContainers.has(mg)) {

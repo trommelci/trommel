@@ -8,6 +8,9 @@ const NOOP_ADAPTER: ViteAdapter = {
   wrapServer() {
     // unsupported Vite major: no wrapping, clearing stays off (DECISIONS 66 item 1)
   },
+  wrapImports() {
+    // unsupported Vite major: nothing is wrapped
+  },
   collectTransformed() {
     return { transformed: [], excluded: new Set<string>() };
   },

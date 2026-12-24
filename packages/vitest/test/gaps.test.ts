@@ -242,6 +242,24 @@ describe('the caller rule: every way a test can get a module text stays in its r
       name: 'a server that a plugin starts',
       plugin: `{ name: 'p', async transform(code) { if (code.includes('__THEME__')) { const { createServer } = await import(VITE); const s = await createServer(${OWN_SERVER}); const r = await s.transformRequest('/src/theme.js'); await s.close(); return code.replace('__THEME__', r.code.includes('dark') ? 'dark' : 'none'); } } }`,
     },
+    // Vitest's own ways to import a file. `project.runner` and `project.vitenode` are in no public
+    // type, and only Vitest 3 has `vitenode`.
+    {
+      name: 'project.import',
+      setup: 'async (project) => { put((await project.import(theme)).theme); }',
+    },
+    {
+      name: 'vitest.import',
+      setup: 'async (project) => { put((await project.vitest.import(theme)).theme); }',
+    },
+    {
+      name: "the project's module runner",
+      setup: 'async ({ runner }) => { put((await (runner.executeId ? runner.executeId(theme) : runner.import(theme))).theme); }',
+    },
+    {
+      name: "vite-node's server",
+      setup: 'async (project) => { put(project.vitenode ? (await project.vitenode.transformRequest(theme)).code : (await project.import(theme)).theme); }',
+    },
   ])('$name', { timeout: 120_000 }, (shape) => {
     expect(closureOfOther(recordShape(shape))).toContain('f:src/theme.js');
   });

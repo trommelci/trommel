@@ -35,6 +35,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function rootProjectOf(ctx: unknown): unknown {
+  if (!isRecord(ctx) || typeof ctx['getRootProject'] !== 'function') {
+    return null;
+  }
+  try {
+    return (ctx['getRootProject'] as () => unknown).call(ctx);
+  } catch {
+    // no root project
+    return null;
+  }
+}
+
 class TrommelProvider {
   readonly name = RECORDER;
 
@@ -126,6 +138,10 @@ class TrommelProvider {
     this.viteRequests = [];
     this.beforeBuffers = [];
 
+    const onRequest = (req: ModuleRequest): void => {
+      this.viteRequests.push(req);
+    };
+
     for (const project of projects) {
       const evidence = reportConfig(project, this.root, rootConfig, this.vitestVersion, this.rawFs, ctx);
       this.projects.push(evidence);
@@ -152,10 +168,16 @@ class TrommelProvider {
             this.viteResolutions.push(res);
           },
           vRoot,
-          (req) => {
-            this.viteRequests.push(req);
-          },
+          onRequest,
         );
+        this.adapter.wrapImports(project, project['vite'], wrappedContainers, vRoot, onRequest);
+      }
+    }
+
+    // The root's own project and `vitest` import files too, through the root's server.
+    for (const owner of [rootProjectOf(ctx), ctx]) {
+      if (isRecord(owner)) {
+        this.adapter.wrapImports(owner, owner['vite'], wrappedContainers, this.root, onRequest);
       }
     }
   }

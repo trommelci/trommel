@@ -5,6 +5,7 @@ import {
   collectRequestedReads,
   finalizeTransformed,
   wrapEnvironmentContainers,
+  wrapVitestImports,
   type ModuleRequest,
 } from './vite-env.ts';
 
@@ -19,6 +20,13 @@ export interface ViteAdapter {
     root: string,
     onRequest?: (request: ModuleRequest) => void,
   ): void;
+  wrapImports(
+    owner: unknown,
+    vite: unknown,
+    wrapped: WeakSet<object>,
+    root: string,
+    onRequest: (request: ModuleRequest) => void,
+  ): void;
   collectTransformed(
     viteServers: readonly { readonly vite: unknown; readonly root: string }[],
     excludeEntry?: string,
@@ -32,6 +40,7 @@ export const vite6Adapter: ViteAdapter = {
   wrapServer(vite, wrappedContainers, onResolve, root, onRequest) {
     wrapEnvironmentContainers(vite, wrappedContainers, onResolve, root, onRequest);
   },
+  wrapImports: wrapVitestImports,
   collectTransformed(viteServers, excludeEntry) {
     const seenGraphs = new WeakSet<object>();
     const byFile = new Map<string, Set<string>>();
