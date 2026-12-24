@@ -276,4 +276,187 @@ describe('provider', () => {
     expect(run.resolutions).toContainEqual({ importer: cy, specifier: './cx', target: cx, via: 'vite' });
     expect(run.resolutions).toContainEqual({ importer: cy, specifier: './cz', target: cz, via: 'vite' });
   });
+
+  it.each([
+    {
+      name: 'server.transformRequest',
+      plugin: `{ name: 'req', configureServer(s) { server = s; }, async transform(code) { if (code.includes('__THEME__')) { const r = await server.transformRequest(theme, { ssr: true }); return code.replace('__THEME__', r && r.code.includes('theme') ? 'dark' : 'none'); } } }`,
+    },
+    {
+      name: 'environment.transformRequest',
+      plugin: `{ name: 'req', configureServer(s) { server = s; }, async transform(code) { if (code.includes('__THEME__')) { const r = await server.environments.ssr.transformRequest(theme); return code.replace('__THEME__', r && r.code.includes('theme') ? 'dark' : 'none'); } } }`,
+    },
+    {
+      name: 'server.ssrLoadModule',
+      plugin: `{ name: 'req', configureServer(s) { server = s; }, async transform(code) { if (code.includes('__THEME__')) { const m = await server.ssrLoadModule(theme); return code.replace('__THEME__', m.theme); } } }`,
+    },
+    {
+      name: 'environment.fetchModule',
+      plugin: `{ name: 'req', configureServer(s) { server = s; }, async transform(code) { if (code.includes('__THEME__')) { const r = await server.environments.ssr.fetchModule(theme); return code.replace('__THEME__', r && 'code' in r && r.code.includes('theme') ? 'dark' : 'none'); } } }`,
+    },
+    {
+      name: 'server.warmupRequest',
+      plugin: `{ name: 'req', configureServer(s) { server = s; }, async transform(code) { if (code.includes('__THEME__')) { await server.warmupRequest(theme, { ssr: true }); return code.replace('__THEME__', 'dark'); } } }`,
+    },
+    {
+      name: 'environment.warmupRequest',
+      plugin: `{ name: 'req', configureServer(s) { server = s; }, async transform(code) { if (code.includes('__THEME__')) { await server.environments.ssr.warmupRequest(theme); return code.replace('__THEME__', 'dark'); } } }`,
+    },
+    {
+      name: 'environment.runner.import',
+      plugin: `{ name: 'req', configureServer(s) { server = s; }, async transform(code) { if (code.includes('__THEME__')) { const m = await server.environments.ssr.runner.import(theme); return code.replace('__THEME__', m.theme); } } }`,
+    },
+  ])('logs unmarked read of requested module and its imports for $name', { timeout: 120_000 }, ({ plugin }) => {
+    const fixture = fixtureRepo('basic', {
+      extra: {
+        'src/sub.ts': "export const sub = 'dark';\n",
+        'src/theme.ts': "import { sub } from './sub';\nexport const theme = sub;\n",
+        'src/app.ts': "export const app = '__THEME__';\n",
+        'test/a.test.ts': "import { app } from '../src/app';\ntest('app', () => { expect(app).toBe('dark'); });\n",
+        'test/b.test.ts': "import { theme } from '../src/theme';\ntest('theme', () => { expect(theme).toBe('dark'); });\n",
+        'fixture.config.ts': [
+          "import path from 'node:path';",
+          "const theme = path.resolve(import.meta.dirname, 'src/theme.ts').replaceAll('\\\\', '/');",
+          'let server: any;',
+          'export default {',
+          `  plugins: [${plugin}],`,
+          '  test: { globals: true },',
+          '};',
+          '',
+        ].join('\n'),
+      },
+    });
+    dirs.push(fixture);
+    const outDir = makeTmp();
+
+    const before = Number(process.hrtime.bigint()) / 1e6;
+    const res = runFixture(fixture, outDir);
+    const after = Number(process.hrtime.bigint()) / 1e6;
+    expect(res.status).toBe(0);
+
+    const { run } = readEvidenceFiles(outDir);
+    const themeReal = fs.realpathSync.native(join(fixture, 'src', 'theme.ts'));
+    const subReal = fs.realpathSync.native(join(fixture, 'src', 'sub.ts'));
+
+    const unmarkedTheme = run.files.filter((e) => e.op === 'read' && e.real === themeReal && e.by === undefined);
+    const unmarkedSub = run.files.filter((e) => e.op === 'read' && e.real === subReal && e.by === undefined);
+    expect(unmarkedTheme.length).toBeGreaterThanOrEqual(1);
+    expect(unmarkedSub.length).toBeGreaterThanOrEqual(1);
+    expect(unmarkedTheme[0]!.t).toBeGreaterThanOrEqual(before);
+    expect(unmarkedTheme[0]!.t).toBeLessThanOrEqual(after);
+    expect(unmarkedSub[0]!.t).toBe(unmarkedTheme[0]!.t);
+  });
+
+  it('passes imports through a virtual module without a file when requested by a plugin', { timeout: 120_000 }, () => {
+    const fixture = fixtureRepo('basic', {
+      extra: {
+        'src/sub.ts': "export const sub = 'dark';\n",
+        'src/app.ts': "export const app = '__THEME__';\n",
+        'test/a.test.ts': "import { app } from '../src/app';\ntest('app', () => { expect(app).toBe('ok'); });\n",
+        'test/b.test.ts': "import { sub } from '../src/sub';\ntest('sub', () => { expect(sub).toBe('dark'); });\n",
+        'fixture.config.ts': [
+          "import path from 'node:path';",
+          "const sub = path.resolve(import.meta.dirname, 'src/sub.ts').replaceAll('\\\\', '/');",
+          'let server: any;',
+          'export default {',
+          '  plugins: [{',
+          "    name: 'virtual-req',",
+          '    configureServer(s: any) { server = s; },',
+          "    resolveId(id: string) { if (id === 'virtual:entry') return '\\0virtual:entry'; },",
+          "    load(id: string) { if (id === '\\0virtual:entry') return `import { sub } from ${JSON.stringify(sub)}; export const v = sub;`; },",
+          '    async transform(code: string) {',
+          "      if (code.includes('__THEME__')) {",
+          "        const r = await server.transformRequest('virtual:entry', { ssr: true });",
+          "        return code.replace('__THEME__', r && r.code.includes('v') ? 'ok' : 'bad');",
+          '      }',
+          '    },',
+          '  }],',
+          '  test: { globals: true },',
+          '};',
+          '',
+        ].join('\n'),
+      },
+    });
+    dirs.push(fixture);
+    const outDir = makeTmp();
+
+    const res = runFixture(fixture, outDir);
+    expect(res.status).toBe(0);
+
+    const { run } = readEvidenceFiles(outDir);
+    const subReal = fs.realpathSync.native(join(fixture, 'src', 'sub.ts'));
+    expect(run.files.some((e) => e.op === 'read' && e.real === subReal && e.by === undefined)).toBe(true);
+    expect(run.files.some((e) => e.path.includes('\0'))).toBe(false);
+  });
+
+  it.each([
+    { name: 'server.moduleGraph.getModuleById', expr: 'server.moduleGraph.getModuleById(theme)' },
+    { name: 'server.moduleGraph.getModuleByUrl', expr: 'await server.moduleGraph.getModuleByUrl(themeUrl)' },
+    { name: 'server.moduleGraph.getModulesByFile', expr: 'server.moduleGraph.getModulesByFile(theme)?.values().next().value' },
+    { name: 'env.moduleGraph.getModuleById', expr: 'server.environments.ssr.moduleGraph.getModuleById(theme)' },
+    { name: 'env.moduleGraph.getModuleByUrl', expr: 'await server.environments.ssr.moduleGraph.getModuleByUrl(themeUrl)' },
+    { name: 'env.moduleGraph.getModulesByFile', expr: 'server.environments.ssr.moduleGraph.getModulesByFile(theme)?.values().next().value' },
+  ])('logs unmarked read when plugin takes transformed module via $name', { timeout: 120_000 }, ({ expr }) => {
+    const fixture = fixtureRepo('basic', {
+      extra: {
+        'src/sub.ts': "export const sub = 'dark';\n",
+        'src/theme.ts': "import { sub } from './sub';\nexport const theme = sub;\n",
+        'src/app.ts': "export const app = '__THEME__';\n",
+        'test/1-theme.test.ts': "import { theme } from '../src/theme';\ntest('theme', () => { expect(theme).toBe('dark'); });\n",
+        'test/2-app.test.ts': "import { app } from '../src/app';\ntest('app', () => { expect(app).toBe('ok'); });\n",
+        'fixture.config.ts': [
+          "import path from 'node:path';",
+          "const theme = path.resolve(import.meta.dirname, 'src/theme.ts').replaceAll('\\\\', '/');",
+          "const themeUrl = '/src/theme.ts';",
+          'let server: any;',
+          'class PathSequencer {',
+          "  async sort(files: any[]) { const key = (x: any) => String(x?.moduleId ?? x?.[1] ?? ''); return [...files].sort((a, b) => key(a).localeCompare(key(b))); }",
+          '  async shard(files: any[]) { return files; }',
+          '}',
+          'export default {',
+          '  plugins: [{',
+          "    name: 'mg-read',",
+          '    configureServer(s: any) { server = s; },',
+          '    async transform(code: string) {',
+          "      if (code.includes('__THEME__')) {",
+          `        const mod = ${expr};`,
+          "        const got = mod?.transformResult?.code ?? mod?.ssrTransformResult?.code ?? '';",
+          "        return code.replace('__THEME__', got.includes('theme') ? 'ok' : 'missing');",
+          '      }',
+          '    },',
+          '  }],',
+          "  test: { globals: true, include: ['test/*-*.test.ts'], fileParallelism: false, maxWorkers: 1, sequence: { sequencer: PathSequencer } },",
+          '};',
+          '',
+        ].join('\n'),
+      },
+    });
+    dirs.push(fixture);
+    const outDir = makeTmp();
+
+    const res = runFixture(fixture, outDir);
+    expect(res.status).toBe(0);
+
+    const { run } = readEvidenceFiles(outDir);
+    const themeReal = fs.realpathSync.native(join(fixture, 'src', 'theme.ts'));
+    const subReal = fs.realpathSync.native(join(fixture, 'src', 'sub.ts'));
+    expect(run.files.some((e) => e.op === 'read' && e.real === themeReal && e.by === undefined)).toBe(true);
+    expect(run.files.some((e) => e.op === 'read' && e.real === subReal && e.by === undefined)).toBe(true);
+  });
+
+  it('leaves zero unmarked main-process reads of transformed modules when no plugin reads or requests them', { timeout: 120_000 }, () => {
+    const fixture = fixtureRepo('basic');
+    dirs.push(fixture);
+    const outDir = makeTmp();
+
+    const res = runFixture(fixture, outDir);
+    expect(res.status).toBe(0);
+
+    const { run } = readEvidenceFiles(outDir);
+    const transformedSet = new Set(run.transformed.map((m) => m.file).filter((f) => f.startsWith(fixture)));
+    const unmarkedTransformedReads = run.files.filter(
+      (e) => (e.op === 'read' || e.op === 'stat') && e.by === undefined && e.real !== null && transformedSet.has(e.real),
+    );
+    expect(unmarkedTransformedReads).toEqual([]);
+  });
 });

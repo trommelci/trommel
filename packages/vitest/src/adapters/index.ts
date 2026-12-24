@@ -1,7 +1,7 @@
-import { vite6Adapter, type ViteAdapter } from './vite6.ts';
+import { vite6Adapter, type ModuleRequest, type ViteAdapter } from './vite6.ts';
 import { vite8Adapter } from './vite8.ts';
 
-export type { ViteAdapter };
+export type { ModuleRequest, ViteAdapter };
 
 const NOOP_ADAPTER: ViteAdapter = {
   clearing: false,
@@ -10,6 +10,9 @@ const NOOP_ADAPTER: ViteAdapter = {
   },
   collectTransformed() {
     return { transformed: [], excluded: new Set<string>() };
+  },
+  collectRequestedReads() {
+    return [];
   },
 };
 

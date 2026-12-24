@@ -62,8 +62,35 @@ function isLoggablePath(absPath: string): boolean {
   return true;
 }
 
-function nowHr(): number {
+/** Monotonic timestamp in milliseconds (`process.hrtime.bigint() / 1e6`) matching `FileEvent.t`. */
+export function nowHr(): number {
   return Number(process.hrtime.bigint()) / 1e6;
+}
+
+function foundWith(statSyncFn: typeof fs.statSync, realPath: string): 'file' | 'dir' | null {
+  try {
+    const st = statSyncFn(realPath, { throwIfNoEntry: false });
+    if (st === undefined) {
+      return null;
+    }
+    return st.isDirectory() ? 'dir' : 'file';
+  } catch {
+    return null;
+  }
+}
+
+/** Build an unmarked `read` `FileEvent` (without `by: 'runner'`) for an absolute path at timestamp `t`. */
+export function unmarkedReadEvent(
+  absPath: string,
+  t: number,
+  rawFs: typeof import('node:fs') = recorderState()?.raw ?? fs,
+): FileEvent | null {
+  if (!isLoggablePath(absPath)) {
+    return null;
+  }
+  const real = realPathWith(rawFs.realpathSync.native, absPath);
+  const found = foundWith(rawFs.statSync, real);
+  return { op: 'read', path: absPath, real, found, t };
 }
 
 function asString(value: unknown): string {
@@ -494,17 +521,7 @@ export function installHooks(options: HookOptions): RecorderState {
     return join(realPathOf(parent), basename(absPath));
   };
 
-  const foundOf = (realPath: string): 'file' | 'dir' | null => {
-    try {
-      const st = rawStatSync(realPath, { throwIfNoEntry: false });
-      if (st === undefined) {
-        return null;
-      }
-      return st.isDirectory() ? 'dir' : 'file';
-    } catch {
-      return null;
-    }
-  };
+  const foundOf = (realPath: string): 'file' | 'dir' | null => foundWith(rawStatSync, realPath);
 
   const namesOf = (realPath: string, found: 'file' | 'dir' | null): readonly string[] | undefined => {
     if (found !== 'dir') {

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { ObservedResolution, ProjectEvidence, RunEvidence } from '@trommel/core';
 import { normalizeConfigValue } from '@trommel/core/record-config';
 
-import { viteAdapterFor, type ViteAdapter } from './adapters/index.ts';
+import { viteAdapterFor, type ModuleRequest, type ViteAdapter } from './adapters/index.ts';
 import {
   collectBookkeeping,
   collectOutcomes,
@@ -50,6 +50,7 @@ class TrommelProvider {
   private projectRoots = new Map<string, string>();
   private viteServers: { readonly vite: unknown; readonly root: string }[] = [];
   private viteResolutions: ObservedResolution[] = [];
+  private viteRequests: ModuleRequest[] = [];
   private beforeBuffers: Captured[] = [];
   private rawFs: typeof import('node:fs') = fs;
 
@@ -122,6 +123,7 @@ class TrommelProvider {
     this.projectRoots.clear();
     this.viteServers = [];
     this.viteResolutions = [];
+    this.viteRequests = [];
     this.beforeBuffers = [];
 
     for (const project of projects) {
@@ -150,6 +152,9 @@ class TrommelProvider {
             this.viteResolutions.push(res);
           },
           vRoot,
+          (req) => {
+            this.viteRequests.push(req);
+          },
         );
       }
     }
@@ -194,6 +199,7 @@ class TrommelProvider {
     const rootConfig = isRecord(this.ctx) && isRecord(this.ctx['config']) ? this.ctx['config'] : {};
     const providerSelf = realpathOrKeep(this.rawFs, fileURLToPath(import.meta.url));
     const { transformed, excluded } = this.adapter.collectTransformed(this.viteServers, providerSelf);
+    const requestedReads = this.adapter.collectRequestedReads(this.viteRequests, this.rawFs);
     const runEvidence: Omit<RunEvidence, 'windows'> & { readonly format: typeof EVIDENCE_FORMAT } = {
       format: EVIDENCE_FORMAT,
       root: this.root,
@@ -203,7 +209,7 @@ class TrommelProvider {
       clearing: this.clearing,
       rootOptions: normalizeConfigValue(stripRuntimeOptions(rootConfig), this.root),
       projects: this.projects,
-      files: [...mainCaptured.files, ...this.beforeBuffers.flatMap((b) => b.files)],
+      files: [...mainCaptured.files, ...requestedReads, ...this.beforeBuffers.flatMap((b) => b.files)],
       resolutions: [
         ...this.viteResolutions.filter((r) => !excluded.has(r.importer)),
         ...mainCaptured.resolutions,

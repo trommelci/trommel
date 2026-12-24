@@ -1,30 +1,292 @@
-import type { ObservedResolution, TransformedModule } from '@trommel/core';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { isAbsolute, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+import type { FileEvent, ObservedResolution, TransformedModule } from '@trommel/core';
+
+import { directCaller, nowHr, unmarkedReadEvent } from '../hooks.ts';
 import { scriptLocation } from '../worker.ts';
 
 type ObjectRecord = Record<string, unknown>;
+
+export interface ModuleRequest {
+  readonly t: number;
+  readonly target: string | null;
+  resolvedId: string | null;
+  readonly moduleNode: unknown;
+  readonly env: unknown;
+  readonly vite: unknown;
+  readonly root: string;
+}
 
 function isRecord(value: unknown): value is ObjectRecord {
   return typeof value === 'object' && value !== null;
 }
 
 type ResolveIdFn = (rawId: string, importer?: string, options?: unknown) => Promise<unknown>;
+type GenericFn = (...args: unknown[]) => unknown;
+
+const activeRequestAls = new AsyncLocalStorage<ModuleRequest>();
+
+function isExternalCaller(): boolean {
+  const pkg = directCaller()?.package ?? null;
+  return pkg !== 'vite' && pkg !== 'vitest' && pkg !== 'vite-node';
+}
+
+function envNamed(vite: ObjectRecord, name: string): ObjectRecord | null {
+  const envs = vite['environments'];
+  if (!isRecord(envs)) {
+    return null;
+  }
+  const env = envs[name];
+  return isRecord(env) ? env : null;
+}
+
+interface AccessorDescriptor {
+  readonly configurable?: boolean;
+  readonly enumerable?: boolean;
+  readonly get?: (this: unknown) => unknown;
+  readonly set?: (this: unknown, value: unknown) => void;
+  readonly value?: unknown;
+}
+
+function findPropertyDescriptor(obj: object, prop: string): AccessorDescriptor | undefined {
+  let cur: object | null = obj;
+  while (cur !== null) {
+    const desc = Object.getOwnPropertyDescriptor(cur, prop) as AccessorDescriptor | undefined;
+    if (desc !== undefined) {
+      return desc;
+    }
+    cur = Object.getPrototypeOf(cur) as object | null;
+  }
+  return undefined;
+}
+
+function wrapLazyProperty(obj: object, prop: string, onValue: (value: unknown) => void): void {
+  const own = Object.getOwnPropertyDescriptor(obj, prop) as AccessorDescriptor | undefined;
+  if (own !== undefined && 'value' in own) {
+    onValue(own.value);
+    return;
+  }
+  const desc = findPropertyDescriptor(obj, prop);
+  if (desc === undefined || typeof desc.get !== 'function') {
+    return;
+  }
+  const origGet = desc.get;
+  const origSet = desc.set;
+  let overrideValue: unknown;
+  let hasOverride = false;
+  Object.defineProperty(obj, prop, {
+    enumerable: desc.enumerable ?? true,
+    configurable: true,
+    get(this: unknown): unknown {
+      const value = hasOverride ? overrideValue : origGet.call(this);
+      onValue(value);
+      return value;
+    },
+    set(this: unknown, value: unknown): void {
+      if (origSet !== undefined) {
+        origSet.call(this, value);
+      } else {
+        overrideValue = value;
+        hasOverride = true;
+      }
+      onValue(value);
+    },
+  });
+}
+
+function stripQuery(loc: string): string {
+  const q = loc.indexOf('?');
+  const h = loc.indexOf('#');
+  const cut = q < 0 ? h : h < 0 ? q : Math.min(q, h);
+  return cut < 0 ? loc : loc.slice(0, cut);
+}
+
+function isRealFilePath(raw: string): boolean {
+  return raw !== '' && !raw.includes('\0') && isAbsolute(raw);
+}
+
+function toCandidatePaths(raw: string, root: string): string[] {
+  const out = new Set<string>();
+  const add = (value: string): void => {
+    out.add(value);
+    const slash = value.replaceAll('\\', '/');
+    out.add(slash);
+    const clean = stripQuery(slash);
+    out.add(clean);
+  };
+  add(raw);
+  if (raw.startsWith('/@fs/')) {
+    const rest = raw.slice('/@fs/'.length);
+    add(/^[a-zA-Z]:[/\\]|^file:/i.test(rest) ? rest : `/${rest}`);
+  } else if (raw.startsWith('file:')) {
+    try {
+      add(fileURLToPath(raw));
+    } catch {
+      // ignore invalid file URL
+    }
+  } else if (!raw.startsWith('\0') && !raw.startsWith('/') && !raw.startsWith('virtual:')) {
+    add(resolve(root, raw));
+  }
+  return [...out];
+}
+
+function iterableNodes(value: unknown): unknown[] {
+  if (typeof value !== 'object' || value === null || !(Symbol.iterator in value)) {
+    return [];
+  }
+  return [...(value as Iterable<unknown>)];
+}
 
 /**
  * Wrap `resolveId` on each environment's `pluginContainer` (never `vite.pluginContainer`, which
- * delegates on Vite 6 and may warn on Vite 8) and log calls that have an importer.
+ * delegates on Vite 6 and may warn on Vite 8), and wrap module request/runner/graph entry points so
+ * non-runner calls to Vite for a module log unmarked reads.
  */
 export function wrapEnvironmentContainers(
   vite: unknown,
   wrappedContainers: WeakSet<object>,
   onResolve: (resolution: ObservedResolution) => void,
   root: string,
+  onRequest?: (request: ModuleRequest) => void,
 ): void {
-  if (!isRecord(vite) || !isRecord(vite['environments'])) {
+  if (!isRecord(vite)) {
+    return;
+  }
+
+  const recordRequest = (
+    target: string | null,
+    moduleNode: unknown,
+    env: unknown,
+    t: number,
+  ): ModuleRequest => {
+    const req: ModuleRequest = { t, target, resolvedId: null, moduleNode, env, vite, root };
+    onRequest?.(req);
+    return req;
+  };
+
+  const wrapAsyncRequest = (
+    obj: ObjectRecord,
+    method: string,
+    targetEnvOf: (args: readonly unknown[]) => ObjectRecord | null,
+  ): void => {
+    if (typeof obj[method] !== 'function') {
+      return;
+    }
+    const orig = obj[method] as GenericFn;
+    obj[method] = function (this: unknown, ...args: unknown[]): unknown {
+      if (onRequest === undefined || !isExternalCaller()) {
+        return orig.apply(this, args);
+      }
+      const t = nowHr();
+      const target = typeof args[0] === 'string' ? args[0] : null;
+      const req = recordRequest(target, null, targetEnvOf(args), t);
+      const res = activeRequestAls.run(req, () => orig.apply(this, args));
+      if (isRecord(res) && typeof res['then'] === 'function') {
+        return (res as unknown as Promise<unknown>).then((val) => {
+          if (isRecord(val) && typeof val['id'] === 'string' && val['id'] !== '' && req.resolvedId === null) {
+            req.resolvedId = val['id'];
+          }
+          return val;
+        });
+      }
+      return res;
+    };
+  };
+
+  const wrapModuleGraph = (mg: unknown, env: ObjectRecord | null): void => {
+    if (!isRecord(mg) || wrappedContainers.has(mg)) {
+      return;
+    }
+    wrappedContainers.add(mg);
+    if (typeof mg['getModuleById'] === 'function') {
+      const orig = mg['getModuleById'] as GenericFn;
+      mg['getModuleById'] = function (this: unknown, ...args: unknown[]): unknown {
+        const external = onRequest !== undefined && isExternalCaller();
+        const t = external ? nowHr() : 0;
+        const mod = orig.apply(this, args);
+        if (external && isRecord(mod)) {
+          recordRequest(typeof args[0] === 'string' ? args[0] : null, mod, env, t);
+        }
+        return mod;
+      };
+    }
+    if (typeof mg['getModulesByFile'] === 'function') {
+      const orig = mg['getModulesByFile'] as GenericFn;
+      mg['getModulesByFile'] = function (this: unknown, ...args: unknown[]): unknown {
+        const external = onRequest !== undefined && isExternalCaller();
+        const t = external ? nowHr() : 0;
+        const mods = orig.apply(this, args);
+        if (external && mods !== undefined && mods !== null) {
+          for (const mod of iterableNodes(mods)) {
+            if (isRecord(mod)) {
+              recordRequest(typeof args[0] === 'string' ? args[0] : null, mod, env, t);
+            }
+          }
+        }
+        return mods;
+      };
+    }
+    if (typeof mg['getModuleByUrl'] === 'function') {
+      const orig = mg['getModuleByUrl'] as GenericFn;
+      mg['getModuleByUrl'] = async function (this: unknown, ...args: unknown[]): Promise<unknown> {
+        const external = onRequest !== undefined && isExternalCaller();
+        const t = external ? nowHr() : 0;
+        const mod: unknown = await orig.apply(this, args);
+        if (external && isRecord(mod)) {
+          recordRequest(typeof args[0] === 'string' ? args[0] : null, mod, env, t);
+        }
+        return mod;
+      };
+    }
+  };
+
+  const wrapRunner = (runner: unknown, env: ObjectRecord): void => {
+    if (!isRecord(runner) || wrappedContainers.has(runner)) {
+      return;
+    }
+    wrappedContainers.add(runner);
+    wrapAsyncRequest(runner, 'import', () => env);
+  };
+
+  if (!wrappedContainers.has(vite)) {
+    wrappedContainers.add(vite);
+    wrapAsyncRequest(vite, 'transformRequest', (args) =>
+      isRecord(args[1]) && Boolean(args[1]['ssr']) ? envNamed(vite, 'ssr') : envNamed(vite, 'client'),
+    );
+    wrapAsyncRequest(vite, 'warmupRequest', (args) =>
+      isRecord(args[1]) && Boolean(args[1]['ssr']) ? envNamed(vite, 'ssr') : envNamed(vite, 'client'),
+    );
+    wrapAsyncRequest(vite, 'ssrLoadModule', () => envNamed(vite, 'ssr'));
+    wrapAsyncRequest(vite, 'fetchModule', () => envNamed(vite, 'ssr'));
+
+    wrapLazyProperty(vite, 'moduleGraph', (mg) => {
+      wrapModuleGraph(mg, null);
+    });
+  }
+
+  if (!isRecord(vite['environments'])) {
     return;
   }
   for (const env of Object.values(vite['environments'])) {
-    if (!isRecord(env) || !isRecord(env['pluginContainer'])) {
+    if (!isRecord(env)) {
+      continue;
+    }
+    if (!wrappedContainers.has(env)) {
+      wrappedContainers.add(env);
+      wrapAsyncRequest(env, 'transformRequest', () => env);
+      wrapAsyncRequest(env, 'warmupRequest', () => env);
+      wrapAsyncRequest(env, 'fetchModule', () => env);
+      wrapModuleGraph(env['moduleGraph'], env);
+      if ('runner' in env) {
+        wrapLazyProperty(env, 'runner', (runner) => {
+          wrapRunner(runner, env);
+        });
+      }
+    }
+
+    if (!isRecord(env['pluginContainer'])) {
       continue;
     }
     const container = env['pluginContainer'];
@@ -35,6 +297,14 @@ export function wrapEnvironmentContainers(
     const origResolveId = (container['resolveId'] as ResolveIdFn).bind(container);
     container['resolveId'] = async (rawId: string, importer?: string, options?: unknown): Promise<unknown> => {
       const result = await origResolveId(rawId, importer, options);
+      const activeReq = activeRequestAls.getStore();
+      if (activeReq?.resolvedId === null) {
+        if (typeof result === 'string' && result !== '') {
+          activeReq.resolvedId = result;
+        } else if (isRecord(result) && typeof result['id'] === 'string' && result['id'] !== '') {
+          activeReq.resolvedId = result['id'];
+        }
+      }
       if (typeof importer === 'string' && importer !== '') {
         let target: string | null = null;
         if (typeof result === 'string' && result !== '') {
@@ -52,6 +322,187 @@ export function wrapEnvironmentContainers(
       return result;
     };
   }
+}
+
+function mapLookup(val: unknown): ((key: string) => unknown) | null {
+  if (!isRecord(val) || typeof val['get'] !== 'function') {
+    return null;
+  }
+  const getFn = val['get'] as (key: string) => unknown;
+  return (key: string) => getFn.call(val, key);
+}
+
+function findModulesInGraph(mg: ObjectRecord, candidates: readonly string[]): ObjectRecord[] {
+  const found: ObjectRecord[] = [];
+  const seen = new Set<object>();
+  const push = (node: unknown): void => {
+    if (isRecord(node) && !seen.has(node)) {
+      seen.add(node);
+      found.push(node);
+    }
+  };
+  const byId = mapLookup(mg['idToModuleMap']);
+  const byUrl = mapLookup(mg['urlToModuleMap']);
+  const byFile = mapLookup(mg['fileToModulesMap']);
+  const byUnresolved = mapLookup(mg['_unresolvedUrlToModuleMap']);
+
+  for (const candidate of candidates) {
+    if (byId !== null) {
+      push(byId(candidate));
+    }
+    if (byUrl !== null) {
+      push(byUrl(candidate));
+    }
+    if (byFile !== null) {
+      for (const node of iterableNodes(byFile(candidate))) {
+        push(node);
+      }
+    }
+    if (byUnresolved !== null) {
+      const val = byUnresolved(candidate);
+      if (isRecord(val) && typeof val['then'] !== 'function') {
+        push(val);
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * Resolve every non-runner Vite module/graph request into unmarked `read` `FileEvent`s by walking the
+ * module graph at the end of the run (`t` is the call time, and modules without a file still pass
+ * their imports on).
+ */
+export function collectRequestedReads(
+  requests: readonly ModuleRequest[],
+  rawFs: typeof import('node:fs'),
+): FileEvent[] {
+  const events: FileEvent[] = [];
+  const seenEventKeys = new Set<string>();
+  const emitRead = (rawPath: string, t: number): void => {
+    const clean = stripQuery(rawPath);
+    if (!isRealFilePath(clean)) {
+      return;
+    }
+    const abs = resolve(clean);
+    const key = `${abs}\0${t}`;
+    if (seenEventKeys.has(key)) {
+      return;
+    }
+    seenEventKeys.add(key);
+    const ev = unmarkedReadEvent(abs, t, rawFs);
+    if (ev !== null) {
+      events.push(ev);
+    }
+  };
+
+  for (const req of requests) {
+    const envPairs: { mg: ObjectRecord; container: ObjectRecord | null }[] = [];
+    if (isRecord(req.env) && isRecord(req.env['moduleGraph'])) {
+      envPairs.push({
+        mg: req.env['moduleGraph'],
+        container: isRecord(req.env['pluginContainer']) ? req.env['pluginContainer'] : null,
+      });
+    }
+    if (isRecord(req.vite) && isRecord(req.vite['environments'])) {
+      for (const env of Object.values(req.vite['environments'])) {
+        if (isRecord(env) && isRecord(env['moduleGraph']) && env !== req.env) {
+          envPairs.push({
+            mg: env['moduleGraph'],
+            container: isRecord(env['pluginContainer']) ? env['pluginContainer'] : null,
+          });
+        }
+      }
+    }
+
+    const seeds: ObjectRecord[] = [];
+    if (isRecord(req.moduleNode)) {
+      seeds.push(req.moduleNode);
+    } else {
+      const candidateStrings: string[] = [];
+      for (const raw of [req.resolvedId, req.target]) {
+        if (typeof raw === 'string' && raw !== '') {
+          candidateStrings.push(...toCandidatePaths(raw, req.root));
+        }
+      }
+      for (const { mg } of envPairs) {
+        const matched = findModulesInGraph(mg, candidateStrings);
+        seeds.push(...matched);
+        if (matched.length > 0 && req.env !== null) {
+          break;
+        }
+      }
+    }
+
+    if (seeds.length === 0) {
+      for (const raw of [req.resolvedId, req.target]) {
+        if (typeof raw !== 'string' || raw === '') {
+          continue;
+        }
+        for (const candidate of toCandidatePaths(raw, req.root)) {
+          if (isRealFilePath(candidate)) {
+            emitRead(candidate, req.t);
+            break;
+          }
+        }
+      }
+      continue;
+    }
+
+    const visited = new Set<object>();
+    const queue: ObjectRecord[] = [];
+    for (const seed of seeds) {
+      if (!visited.has(seed)) {
+        visited.add(seed);
+        queue.push(seed);
+      }
+    }
+    while (queue.length > 0) {
+      const node = queue.pop()!;
+      if (typeof node['file'] === 'string') {
+        emitRead(node['file'], req.t);
+      }
+      for (const dep of iterableNodes(node['importedModules'])) {
+        if (isRecord(dep) && !visited.has(dep)) {
+          visited.add(dep);
+          queue.push(dep);
+        }
+      }
+      const modId = typeof node['id'] === 'string' ? node['id'] : null;
+      if (modId !== null) {
+        for (const { mg, container } of envPairs) {
+          if (container === null || typeof container['_getAddedImports'] !== 'function') {
+            continue;
+          }
+          try {
+            const added = (container['_getAddedImports'] as (id: string) => Iterable<string> | null | undefined)(modId);
+            if (added != null && typeof added[Symbol.iterator] === 'function') {
+              for (const depId of added) {
+                if (typeof depId !== 'string' || depId === '') {
+                  continue;
+                }
+                const depMods = findModulesInGraph(mg, [depId]);
+                if (depMods.length > 0) {
+                  for (const depMod of depMods) {
+                    if (!visited.has(depMod)) {
+                      visited.add(depMod);
+                      queue.push(depMod);
+                    }
+                  }
+                } else {
+                  emitRead(depId, req.t);
+                }
+              }
+            }
+          } catch {
+            // ignore internal helper failures
+          }
+        }
+      }
+    }
+  }
+
+  return events;
 }
 
 /**
