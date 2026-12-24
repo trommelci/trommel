@@ -134,7 +134,7 @@ describe("a module graph's maps and etag lookup", () => {
   it('keeps the map enumerable and writable', () => {
     const { graph } = wrappedGraph();
     expect(Object.keys(graph)).toContain('idToModuleMap');
-    const next = new Map();
+    const next: typeof graph.idToModuleMap = new Map();
     graph.idToModuleMap = next;
     expect(graph.idToModuleMap).toBe(next);
   });

@@ -222,13 +222,13 @@ function requestWrappers(
   root: string,
   onRequest: ((request: ModuleRequest) => void) | undefined,
 ): {
-  recordRequest(target: string | null, moduleNode: unknown, env: unknown, t: number): ModuleRequest;
-  wrapAsyncRequest(
+  recordRequest: (target: string | null, moduleNode: unknown, env: unknown, t: number) => ModuleRequest;
+  wrapAsyncRequest: (
     obj: ObjectRecord,
     method: string,
     targetEnvOf: (args: readonly unknown[]) => ObjectRecord | null,
     resultHasId?: boolean,
-  ): void;
+  ) => void;
 } {
   const recordRequest = (
     target: string | null,

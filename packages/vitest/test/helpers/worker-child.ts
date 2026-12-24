@@ -67,6 +67,7 @@ switch (scenario) {
       pauses++;
     });
     // As a user's preload may, between Debugger.enable and Debugger.disable.
+    // eslint-disable-next-line no-debugger -- the statement under test
     debugger;
     await startCoverage();
     process.stdout.write(JSON.stringify({ pauses }));
