@@ -5,7 +5,12 @@ import { fileURLToPath } from 'node:url';
 import type { ObservedResolution, ProjectEvidence, RunEvidence } from '@trommel/core';
 import { normalizeConfigValue } from '@trommel/core/record-config';
 
-import { viteAdapterFor, type ModuleRequest, type ViteAdapter } from './adapters/index.ts';
+import {
+  viteAdapterFor,
+  type ModuleRequest,
+  type ModuleRunnerAt,
+  type ViteAdapter,
+} from './adapters/index.ts';
 import {
   collectBookkeeping,
   collectOutcomes,
@@ -63,6 +68,8 @@ class TrommelProvider {
   private viteServers: { readonly vite: unknown; readonly root: string }[] = [];
   private viteResolutions: ObservedResolution[] = [];
   private viteRequests: ModuleRequest[] = [];
+  private viteRunners: ModuleRunnerAt[] = [];
+  private importOwners: { readonly owner: Record<string, unknown>; readonly root: string }[] = [];
   private beforeBuffers: Captured[] = [];
   private rawFs: typeof import('node:fs') = fs;
 
@@ -136,6 +143,8 @@ class TrommelProvider {
     this.viteServers = [];
     this.viteResolutions = [];
     this.viteRequests = [];
+    this.viteRunners = [];
+    this.importOwners = [];
     this.beforeBuffers = [];
 
     const onRequest = (req: ModuleRequest): void => {
@@ -169,8 +178,12 @@ class TrommelProvider {
           },
           vRoot,
           onRequest,
+          (runner) => {
+            this.viteRunners.push({ runner, root: vRoot });
+          },
         );
         this.adapter.wrapImports(project, project['vite'], wrappedContainers, vRoot, onRequest);
+        this.importOwners.push({ owner: project, root: vRoot });
       }
     }
 
@@ -178,6 +191,7 @@ class TrommelProvider {
     for (const owner of [rootProjectOf(ctx), ctx]) {
       if (isRecord(owner)) {
         this.adapter.wrapImports(owner, owner['vite'], wrappedContainers, this.root, onRequest);
+        this.importOwners.push({ owner, root: this.root });
       }
     }
   }
@@ -220,8 +234,21 @@ class TrommelProvider {
 
     const rootConfig = isRecord(this.ctx) && isRecord(this.ctx['config']) ? this.ctx['config'] : {};
     const providerSelf = realpathOrKeep(this.rawFs, fileURLToPath(import.meta.url));
-    const { transformed, excluded } = this.adapter.collectTransformed(this.viteServers, providerSelf);
-    const requestedReads = this.adapter.collectRequestedReads(this.viteRequests, this.rawFs);
+    // Vitest's own runners, the runners Vite made for a plugin, and `ssrLoadModule`'s.
+    const runtimeImports = this.adapter.collectRuntimeImports([
+      ...this.importOwners.map(({ owner, root }) => ({ runner: owner['runner'], root })),
+      ...this.viteRunners,
+      ...this.viteServers.map(({ vite, root }) => ({
+        runner: isRecord(vite) ? vite['_ssrCompatModuleRunner'] : undefined,
+        root,
+      })),
+    ]);
+    const { transformed, excluded } = this.adapter.collectTransformed(
+      this.viteServers,
+      providerSelf,
+      runtimeImports,
+    );
+    const requestedReads = this.adapter.collectRequestedReads(this.viteRequests, this.rawFs, runtimeImports);
     const runEvidence: Omit<RunEvidence, 'windows'> & { readonly format: typeof EVIDENCE_FORMAT } = {
       format: EVIDENCE_FORMAT,
       root: this.root,

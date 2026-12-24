@@ -178,6 +178,8 @@ describe('the caller rule: every way a test can get a module text stays in its r
     readonly setup?: string;
     /** A plugin, whose transform replaces `__THEME__` in `src/other.js`. */
     readonly plugin?: string;
+    /** More files of the repository. */
+    readonly files?: Readonly<Record<string, string>>;
   }
 
   function recordShape(shape: Shape): RecordsFile {
@@ -210,7 +212,7 @@ describe('the caller rule: every way a test can get a module text stays in its r
               '',
             ].join('\n'),
           };
-    const repo = fixtureRepo('caller-rule', { extra });
+    const repo = fixtureRepo('caller-rule', { extra: { ...extra, ...shape.files } });
     dirs.push(repo);
     return recordFixture(repo).file;
   }
@@ -269,6 +271,20 @@ describe('the caller rule: every way a test can get a module text stays in its r
     {
       name: "the server graph's idToModuleMap",
       setup: "(project) => { put(project.vite.moduleGraph.idToModuleMap.size >= 0 ? 'dark' : ''); }",
+    },
+    // An import of a variable is in no module graph: only the runner that ran it knows the edge.
+    {
+      name: 'an import of a variable in globalSetup',
+      setup: "async () => { put((await import('./src/' + 'theme.js')).theme); }",
+    },
+    {
+      name: 'an import of an absolute path in globalSetup',
+      setup: 'async () => { put((await import(theme)).theme); }',
+    },
+    {
+      name: 'ssrLoadModule, import(variable)',
+      files: { 'src/load.js': "const name = 'theme';\nexport const loaded = (await import('/src/' + name + '.js')).theme;\n" },
+      plugin: `{ name: 'p', configureServer(s) { globalThis.server = s; }, async transform(code) { if (code.includes('__THEME__')) return code.replace('__THEME__', (await globalThis.server.ssrLoadModule('/src/load.js')).loaded); } }`,
     },
   ])('$name', { timeout: 120_000 }, (shape) => {
     expect(closureOfOther(recordShape(shape))).toContain('f:src/theme.js');

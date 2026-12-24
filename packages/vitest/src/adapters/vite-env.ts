@@ -312,6 +312,81 @@ export function wrapVitestImports(
   wrap(owner['vitenode'], ['transformRequest', 'fetchModule', 'fetchResult', 'transformModule']);
 }
 
+/** A file's imports, as the module runners that ran it saw them. */
+export type RuntimeImports = ReadonlyMap<string, ReadonlySet<string>>;
+
+export interface ModuleRunnerAt {
+  readonly runner: unknown;
+  readonly root: string;
+}
+
+function mapOf(value: unknown): ReadonlyMap<unknown, unknown> | null {
+  return value instanceof Map ? (value as ReadonlyMap<unknown, unknown>) : null;
+}
+
+/**
+ * Read what each main-process module runner evaluated. An `import()` of a variable is in no module
+ * graph: the runner that ran it is the only one to know that edge. Vite's and Vitest 4's and 5's
+ * runners hold it in `evaluatedModules`, and Vitest 3's `vite-node` in `moduleCache`.
+ */
+export function collectRuntimeImports(runners: readonly ModuleRunnerAt[]): RuntimeImports {
+  const byFile = new Map<string, Set<string>>();
+  for (const { runner, root } of runners) {
+    if (!isRecord(runner)) {
+      continue;
+    }
+    const evaluated = isRecord(runner['evaluatedModules'])
+      ? mapOf(runner['evaluatedModules']['idToModuleMap'])
+      : null;
+    const modules = evaluated ?? mapOf(runner['moduleCache']);
+    if (modules === null) {
+      continue;
+    }
+    const fileOf = (id: string): string => {
+      // Not `modules.get`: vite-node's map makes an entry for a key it lacks.
+      const node = Map.prototype.get.call(modules, id) as unknown;
+      const raw =
+        isRecord(node) && typeof node['file'] === 'string' && node['file'] !== '' ? node['file'] : id;
+      // `vite-node` keeps a relative id as it is, and Vite loads it from the root.
+      return scriptLocation(/^\.\.?[/\\]/.test(raw) ? resolve(root, stripQuery(raw)) : raw, root);
+    };
+    // A builtin or a virtual module is no file: what such a module imports is the importer's own.
+    const addImports = (file: string, node: unknown, passed: Set<string>): void => {
+      for (const dep of isRecord(node) ? iterableNodes(node['imports']) : []) {
+        if (typeof dep !== 'string') {
+          continue;
+        }
+        const imported = fileOf(dep);
+        if (!isRealFilePath(imported)) {
+          if (!passed.has(dep)) {
+            passed.add(dep);
+            addImports(file, Map.prototype.get.call(modules, dep), passed);
+          }
+          continue;
+        }
+        if (imported === file) {
+          continue;
+        }
+        let imports = byFile.get(file);
+        if (imports === undefined) {
+          imports = new Set();
+          byFile.set(file, imports);
+        }
+        imports.add(imported);
+      }
+    };
+    for (const [id, node] of modules) {
+      if (typeof id === 'string') {
+        const file = fileOf(id);
+        if (isRealFilePath(file)) {
+          addImports(file, node, new Set());
+        }
+      }
+    }
+  }
+  return byFile;
+}
+
 /**
  * `loadAndTransform` reads a module's file when `load` gives nothing. Saying so for each wrapped
  * container marks the reads of Vitest's servers only.
@@ -348,6 +423,7 @@ export function wrapEnvironmentContainers(
   onResolve: (resolution: ObservedResolution) => void,
   root: string,
   onRequest?: (request: ModuleRequest) => void,
+  onRunner?: (runner: unknown) => void,
 ): void {
   if (!isRecord(vite)) {
     return;
@@ -420,6 +496,7 @@ export function wrapEnvironmentContainers(
       return;
     }
     wrappedContainers.add(runner);
+    onRunner?.(runner);
     wrapAsyncRequest(runner, 'import', () => env);
   };
 
@@ -574,13 +651,15 @@ function everyModule(mg: ObjectRecord): ObjectRecord[] {
 export function collectRequestedReads(
   requests: readonly ModuleRequest[],
   rawFs: typeof import('node:fs'),
+  runtimeImports: RuntimeImports = new Map(),
 ): FileEvent[] {
-  return readingGraphs(() => requestedReads(requests, rawFs));
+  return readingGraphs(() => requestedReads(requests, rawFs, runtimeImports));
 }
 
 function requestedReads(
   requests: readonly ModuleRequest[],
   rawFs: typeof import('node:fs'),
+  runtimeImports: RuntimeImports,
 ): FileEvent[] {
   const events: FileEvent[] = [];
   const seenEventKeys = new Set<string>();
@@ -666,10 +745,29 @@ function requestedReads(
         queue.push(seed);
       }
     }
+    const ran = new Set<string>();
+    const followRuntime = (file: string): void => {
+      for (const dep of runtimeImports.get(scriptLocation(file, req.root)) ?? []) {
+        if (ran.has(dep)) {
+          continue;
+        }
+        ran.add(dep);
+        const depMods = envPairs.flatMap(({ mg }) => findModulesInGraph(mg, toCandidatePaths(dep, req.root)));
+        for (const depMod of depMods) {
+          if (!visited.has(depMod)) {
+            visited.add(depMod);
+            queue.push(depMod);
+          }
+        }
+        emitRead(dep, req.t);
+        followRuntime(dep);
+      }
+    };
     while (queue.length > 0) {
       const node = queue.pop()!;
       if (typeof node['file'] === 'string') {
         emitRead(node['file'], req.t);
+        followRuntime(node['file']);
       }
       for (const dep of iterableNodes(node['importedModules'])) {
         if (isRecord(dep) && !visited.has(dep)) {
@@ -854,7 +952,14 @@ function forwardReach(byFile: ReadonlyMap<string, ReadonlySet<string>>, seeds: I
 export function finalizeTransformed(
   byFile: Map<string, Set<string>>,
   excludeEntry?: string,
+  runtimeImports: RuntimeImports = new Map(),
 ): { readonly transformed: TransformedModule[]; readonly excluded: ReadonlySet<string> } {
+  for (const [file, imports] of runtimeImports) {
+    const deps = byFile.get(file);
+    for (const dep of deps === undefined ? [] : imports) {
+      deps!.add(dep);
+    }
+  }
   const excluded = new Set<string>();
   if (excludeEntry !== undefined && byFile.has(excludeEntry)) {
     const providerReach = forwardReach(byFile, [excludeEntry]);

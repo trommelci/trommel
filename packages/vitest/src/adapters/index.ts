@@ -2,6 +2,7 @@ import { vite6Adapter, type ModuleRequest, type ViteAdapter } from './vite6.ts';
 import { vite8Adapter } from './vite8.ts';
 
 export type { ModuleRequest, ViteAdapter };
+export type { ModuleRunnerAt } from './vite6.ts';
 
 const NOOP_ADAPTER: ViteAdapter = {
   clearing: false,
@@ -10,6 +11,9 @@ const NOOP_ADAPTER: ViteAdapter = {
   },
   wrapImports() {
     // unsupported Vite major: nothing is wrapped
+  },
+  collectRuntimeImports() {
+    return new Map();
   },
   collectTransformed() {
     return { transformed: [], excluded: new Set<string>() };
