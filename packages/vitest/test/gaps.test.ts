@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { parseRecords, type RecordsFile } from '@trommel/core';
@@ -155,5 +157,82 @@ describe('the three gaps of DECISIONS 59', () => {
     const otherRec = file.records.find((r) => r.test === 'test/other.test.js')!;
     expect(appRec.closure.map(([k]) => k)).not.toContain('f:src/theme.js');
     expect(otherRec.closure.map(([k]) => k)).not.toContain('f:src/theme.js');
+  });
+});
+
+// The test/other.test.js of each shape gets the text of src/theme.js only through globalSetup or a
+// plugin, while test/theme.test.js runs src/theme.js as a module (DECISIONS 66 item 15). No `vitest`
+// import and `globals: true`, so no flag of the fixture's own can hide a lost dependency.
+describe('the caller rule: every way a test can get a module text stays in its record', () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0, dirs.length)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  interface Shape {
+    readonly name: string;
+    /** The default export of `setup.js`, the config's `globalSetup` file. */
+    readonly setup?: string;
+    /** A plugin, whose transform replaces `__THEME__` in `src/other.js`. */
+    readonly plugin?: string;
+  }
+
+  function recordShape(shape: Shape): RecordsFile {
+    // The Vite of the Vitest under test, which a fixture in the temp directory cannot import by name.
+    const vitePackage = createRequire(fs.realpathSync.native(vitestBin())).resolve('vite/package.json');
+    const vite = JSON.stringify(pathToFileURL(join(dirname(vitePackage), 'dist', 'node', 'index.js')).href);
+    const head = [
+      "import fs from 'node:fs';",
+      "import path from 'node:path';",
+      `const VITE = ${vite};`,
+      "const theme = path.resolve('src/theme.js');",
+    ];
+    const extra: Record<string, string> =
+      shape.plugin === undefined
+        ? {
+            'src/other.js': 'export const other = process.env.THEME;\n',
+            'fixture.config.js': "export default { test: { globals: true, globalSetup: ['./setup.js'] } };\n",
+            'setup.js': [
+              ...head,
+              "const put = (t) => { process.env.THEME = String(t).includes('dark') ? 'dark' : 'none'; };",
+              `export default ${shape.setup};`,
+              '',
+            ].join('\n'),
+          }
+        : {
+            'src/other.js': "export const other = '__THEME__';\n",
+            'fixture.config.js': [
+              ...head,
+              `export default { test: { globals: true }, plugins: [${shape.plugin}] };`,
+              '',
+            ].join('\n'),
+          };
+    const repo = fixtureRepo('caller-rule', { extra });
+    dirs.push(repo);
+    return recordFixture(repo).file;
+  }
+
+  const closureOfOther = (file: RecordsFile): readonly string[] =>
+    file.records.find((r) => r.test === 'test/other.test.js')!.closure.map(([k]) => k);
+
+  it.each<Shape>([
+    {
+      name: 'a read as a bare .then callback',
+      setup: '() => Promise.resolve(theme).then(fs.promises.readFile).then(put)',
+    },
+    {
+      name: 'a plugin stat as a bare .then callback',
+      plugin: `{ name: 'p', transform(code) { if (code.includes('__THEME__')) return Promise.resolve(theme).then(fs.promises.stat).then((s) => code.replace('__THEME__', s.size > 0 ? 'dark' : 'none')); } }`,
+    },
+  ])('$name', { timeout: 120_000 }, (shape) => {
+    expect(closureOfOther(recordShape(shape))).toContain('f:src/theme.js');
+  });
+
+  it('leaves src/theme.js out of a record when nothing reads it for that test', { timeout: 120_000 }, () => {
+    const file = recordShape({ name: 'nothing', setup: "() => { process.env.THEME = 'dark'; }" });
+    expect(closureOfOther(file)).not.toContain('f:src/theme.js');
   });
 });

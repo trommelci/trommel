@@ -275,7 +275,8 @@ function recorderDirNorm(realpathNative: (path: string) => string): string {
 
 /**
  * Inspect V8 call sites to identify the nearest frame outside Node, V8 builtins, and the recorder.
- * Never skips evaluated code (`eval`, `new Function`, `vm`), and returns `null` when uncertain.
+ * Never skips evaluated code (`eval`, `new Function`, `vm`), stops at the first asynchronous frame,
+ * and returns `null` when uncertain.
  */
 export function directCaller(
   realpathNative: (path: string) => string = recorderState()?.raw.realpathSync.native ?? fs.realpathSync.native,
@@ -284,6 +285,11 @@ export function directCaller(
   const sites = captureCallSites();
   const recDir = recorderDirNorm(realpathNative);
   for (const site of sites) {
+    // An asynchronous frame is no direct caller: V8 appends the function that awaits a promise, so
+    // `promise.then(readFile)` would pass for that function's own call. Ask this before all else.
+    if (site.isAsync()) {
+      return null;
+    }
     if (site.isEval()) {
       return null;
     }
