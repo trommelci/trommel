@@ -316,6 +316,17 @@ describe('the caller rule: every way a test can get a module text stays in its r
     expect(closureOfOther(recordShape({ name: 'vite-node', plugin }))).toContain('f:src/theme.js');
   });
 
+  it("a vite-node server that other code makes from Vitest's own", { timeout: 120_000 }, (context) => {
+    const viteNode = packageDir('vite-node');
+    if (viteNode === null) {
+      context.skip('vite-node is not installed beside this Vitest');
+      return;
+    }
+    const server = JSON.stringify(pathToFileURL(join(viteNode, 'dist', 'server.mjs')).href);
+    const setup = `async (project) => { const { ViteNodeServer } = await import(${server}); put((await new ViteNodeServer(project.vitenode.server).transformRequest(theme)).code); }`;
+    expect(closureOfOther(recordShape({ name: 'vite-node-own', setup }))).toContain('f:src/theme.js');
+  });
+
   it('leaves src/theme.js out, with no flag, when nothing reads it for that test', { timeout: 120_000 }, () => {
     const file = recordShape({ name: 'nothing', setup: "() => { process.env.THEME = 'dark'; }" });
     expect(closureOfOther(file)).not.toContain('f:src/theme.js');

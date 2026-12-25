@@ -141,13 +141,13 @@ function replaceMethod(obj: ObjectRecord, method: string, orig: GenericFn, wrapp
 // Where a Vite server holds the methods that are wrapped.
 const SERVER_PARTS: ReadonlySet<string | symbol> = new Set(['moduleGraph', 'environments', 'client', 'ssr']);
 
-// The servers already given to a `vite-node`.
+// The `vite-node` servers that already have theirs.
 const vitestServers = new WeakSet<object>();
 
 /**
  * The same Vite server, but a call that `vite-node` or Vitest makes on it is Vitest's (DECISIONS 66 item
- * 17). Any other code that takes this object from `project.vitenode` is asking, as ever. An
- * `AsyncLocalStorage` marker would not do: a plugin's transform runs inside Vitest's own call.
+ * 17). Any other code's call on it is a request, as ever. An `AsyncLocalStorage` marker would not do: a
+ * plugin's transform runs inside Vitest's own call.
  */
 function asVitests<T extends object>(target: T): T {
   return new Proxy(target, {
@@ -374,10 +374,20 @@ export function wrapVitestImports(
   );
   // Its own methods call each other: `fetchModule` calls `transformRequest`, then `fetchResult`.
   wrap(viteNode, ['transformRequest', 'fetchModule', 'fetchResult', 'transformModule'], isOutsideViteNode);
-  // `wrapped` holds the server itself, which is Vite's.
-  if (isRecord(viteNode) && isRecord(viteNode['server']) && !vitestServers.has(viteNode['server'])) {
-    viteNode['server'] = asVitests(viteNode['server']);
-    vitestServers.add(viteNode['server'] as object);
+  if (isRecord(viteNode) && isRecord(viteNode['server']) && !vitestServers.has(viteNode)) {
+    vitestServers.add(viteNode);
+    const server = viteNode['server'];
+    const ours = asVitests(server);
+    // Only `vite-node` itself is given it. A plugin that takes the property gets the plain server, so one of
+    // its own that it makes from that asks as the plugin does.
+    Object.defineProperty(viteNode, 'server', {
+      configurable: true,
+      enumerable: true,
+      get: () => (callerPackage() === 'vite-node' ? ours : server),
+      set: (value: unknown) => {
+        Object.defineProperty(viteNode, 'server', { configurable: true, enumerable: true, writable: true, value });
+      },
+    });
   }
 }
 
