@@ -250,6 +250,21 @@ function packageOfRealPath(realFile: string): string | null {
 // reads nothing, and Rolldown's reads files only where its builds are seen (DECISIONS 66 item 17).
 const MAIN_ADDONS = /^(?:@rollup\/rollup-[^/]*|fsevents|@rolldown\/binding-[^/]*)$/;
 
+// Built-ins that open files in native code. A process that loaded one keeps it in `moduleLoadList`; the
+// recorder looks there and never loads one, which would print its warning (DECISIONS 66 item 17).
+const NATIVE_BUILTINS = ['sqlite', 'wasi', 'ffi'] as const;
+
+function loadedBuiltins(): NativeReader[] {
+  const loaded: unknown = Reflect.get(process, 'moduleLoadList');
+  if (!Array.isArray(loaded)) {
+    return [{ reader: 'process.moduleLoadList', allowed: false }];
+  }
+  return NATIVE_BUILTINS.filter((name) => loaded.includes(`NativeModule ${name}`)).map((name) => ({
+    reader: `node:${name}`,
+    allowed: false,
+  }));
+}
+
 function captureCallSites(): readonly NodeJS.CallSite[] {
   const prevPrepare: unknown = Reflect.get(Error, 'prepareStackTrace');
   const prevLimit = Error.stackTraceLimit;
@@ -1690,7 +1705,7 @@ export function installHooks(options: HookOptions): RecorderState {
         files: fileEvents.splice(0, fileEvents.length),
         resolutions: resolutions.splice(0, resolutions.length),
         children: children.splice(0, children.length),
-        natives: [...natives.values()],
+        natives: [...natives.values(), ...loadedBuiltins()],
         envRead: [...envRead].sort(),
       };
       envRead.clear();

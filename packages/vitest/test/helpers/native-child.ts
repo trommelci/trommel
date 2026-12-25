@@ -63,6 +63,19 @@ if (scenario === 'load-env-file') {
   const first = state.drain().natives;
   const second = state.drain().natives;
   process.stdout.write(JSON.stringify({ plain, wrapped: { name: process.dlopen.name, length: process.dlopen.length }, twice, failed: failed[0], first, second }));
+} else if (scenario === 'builtins') {
+  const state = installHooks({ role: 'worker', allowedChild: () => false });
+  const require = createRequire(import.meta.url);
+  const start = state.drain().natives;
+  require('node:crypto');
+  const crypto = state.drain().natives;
+  require('node:wasi');
+  const wasi = state.drain().natives;
+  require('node:sqlite');
+  const sqlite = state.drain().natives;
+  Object.defineProperty(process, 'moduleLoadList', { value: undefined, configurable: true });
+  const missing = state.drain().natives;
+  process.stdout.write(JSON.stringify({ start, crypto, wasi, sqlite, missing }));
 } else {
   throw new Error(`unknown scenario: ${scenario}`);
 }

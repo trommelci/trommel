@@ -29,7 +29,8 @@ function makeTmp(files: Readonly<Record<string, string>> = {}): string {
 }
 
 function runChild(scenario: string, tmp: string): unknown {
-  const res = spawnSync(process.execPath, [CHILD, scenario, tmp], { env: cleanEnv(), encoding: 'utf8' });
+  const env = { ...cleanEnv(), NODE_NO_WARNINGS: '1' };
+  const res = spawnSync(process.execPath, [CHILD, scenario, tmp], { env, encoding: 'utf8' });
   if (res.status !== 0) {
     throw new Error(`native-child ${scenario} failed (${res.status}):\n${res.stderr}\n${res.stdout}`);
   }
@@ -102,5 +103,18 @@ describe('native addons', () => {
     expect(readers.get(join(tmp, 'native', 'f.node').replaceAll('\\', '/'))).toBe(false);
     // A process or thread keeps what it loaded: each later window holds it too.
     expect(out.second).toEqual(out.first);
+  });
+});
+
+describe('built-ins that open files themselves', () => {
+  it('lists node:sqlite, node:wasi and node:ffi once loaded, by their exact names, and says when it cannot look', { timeout: 120_000 }, () => {
+    const reader = (name: string): object => ({ reader: name, allowed: false });
+    const out = runChild('builtins', makeTmp()) as Record<string, readonly { readonly reader: string }[]>;
+    expect(out['start']).toEqual([]);
+    // `internal/crypto/diffiehellman` contains "ffi" and is no `node:ffi`.
+    expect(out['crypto']).toEqual([]);
+    expect(out['wasi']).toEqual([reader('node:wasi')]);
+    expect(out['sqlite']).toEqual([reader('node:sqlite'), reader('node:wasi')]);
+    expect(out['missing']).toEqual([reader('process.moduleLoadList')]);
   });
 });
