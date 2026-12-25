@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import type { Debugger, InspectorNotification } from 'node:inspector';
+import type { Debugger, InspectorNotification, Profiler } from 'node:inspector';
 import { Session } from 'node:inspector/promises';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,8 @@ const DRIVE_OR_FILE = /^[a-zA-Z]:[/\\]|^file:/i;
 
 interface WorkerCoverageState {
   started: boolean;
+  /** The run's root, kept because a test may replace `process.env`. */
+  root: string;
   environment: Readonly<Record<string, string | null>>;
   before: Captured | null;
   session: Session | null;
@@ -31,6 +33,7 @@ function getWorkerState(): WorkerCoverageState {
   }
   const created: WorkerCoverageState = {
     started: false,
+    root: '',
     environment: {},
     before: null,
     session: null,
@@ -201,8 +204,10 @@ export async function startCoverage(): Promise<void> {
     return;
   }
   wState.started = true;
-  const rState = installHooks({ role: 'worker', allowedChild: () => false });
+  // Without the preload the hooks start here, and what the worker did before them left no trace.
+  const rState = installHooks({ role: 'worker', allowedChild: () => false, late: recorderState() === null });
   rState.trackEnv();
+  wState.root = process.env[ENV.root] ?? '';
   const rawTrack = process.env[ENV.track];
   const track = rawTrack ? (JSON.parse(rawTrack) as readonly string[]) : [];
   const preload = process.env[ENV.preload] ?? null;
@@ -217,6 +222,37 @@ export async function startCoverage(): Promise<void> {
   }
 }
 
+// What `@vitest/snapshot` runs to read a `.snap` file, whose text comes from a read that is logged.
+const SNAPSHOT_SOURCE = /^\(function anonymous\(exports\n\) \{\n\/\/ (?:Vitest|Jest) Snapshot v\d/;
+
+/** Add the scripts without a URL that only hold a snapshot file's text (DECISIONS 66 item 20). */
+async function ignoreSnapshotScripts(
+  session: Session,
+  ran: readonly Profiler.ScriptCoverage[],
+  ignored: Set<string>,
+): Promise<void> {
+  const unknown = ran.filter((script) => script.url === '' && !ignored.has(script.scriptId));
+  if (unknown.length === 0) {
+    return;
+  }
+  await session.post('Debugger.enable');
+  try {
+    await session.post('Debugger.setSkipAllPauses', { skip: true });
+    for (const { scriptId } of unknown) {
+      try {
+        const { scriptSource } = await session.post('Debugger.getScriptSource', { scriptId });
+        if (SNAPSHOT_SOURCE.test(scriptSource)) {
+          ignored.add(scriptId);
+        }
+      } catch {
+        // A script whose text is gone stays unknown, and flags the record.
+      }
+    }
+  } finally {
+    await session.post('Debugger.disable');
+  }
+}
+
 /** Take V8 coverage since the previous window and drain worker evidence for `onAfterSuiteRun`. */
 export async function takeCoverage(): Promise<WindowPayload> {
   const session = activeSession();
@@ -225,14 +261,13 @@ export async function takeCoverage(): Promise<WindowPayload> {
     throw new Error('takeCoverage called before startCoverage');
   }
   const wState = getWorkerState();
-  const root = process.env[ENV.root] ?? '';
+  const { root } = wState;
   const { result } = await session.post('Profiler.takePreciseCoverage');
+  const ran = result.filter((script) => script.functions.some((fn) => fn.ranges.some((range) => range.count > 0)));
+  await ignoreSnapshotScripts(session, ran, wState.ignoredEmptyScriptIds);
   const scriptSet = new Set<string>();
-  for (const script of result) {
-    if (script.url === '' && wState.ignoredEmptyScriptIds.has(script.scriptId)) {
-      continue;
-    }
-    if (script.functions.some((fn) => fn.ranges.some((range) => range.count > 0))) {
+  for (const script of ran) {
+    if (script.url !== '' || !wState.ignoredEmptyScriptIds.has(script.scriptId)) {
       scriptSet.add(scriptLocation(script.url, root));
     }
   }

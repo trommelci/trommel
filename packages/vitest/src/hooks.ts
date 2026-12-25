@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -17,6 +18,8 @@ export interface HookOptions {
   readonly allowedChild: (file: string, args: readonly string[]) => boolean;
   readonly first?: boolean;
   readonly root?: string;
+  /** The process ran code before these hooks: a worker whose environment left the preload out. */
+  readonly late?: boolean;
   /** Vitest 3 runs on `vite-node`, so a `stat` of its counts as the runner's. */
   readonly viteNodeStats?: boolean;
 }
@@ -38,6 +41,7 @@ interface BuiltinModule {
     options?: unknown,
   ) => string;
   isBuiltin(id: string): boolean;
+  register?: Fn;
 }
 
 type FileHandleObj = Record<string, unknown>;
@@ -49,12 +53,37 @@ const childProcess = require('node:child_process') as typeof import('node:child_
 const workerThreads = require('node:worker_threads') as typeof import('node:worker_threads');
 const ModuleClass = require('node:module') as unknown as BuiltinModule;
 
+// A test may replace any of these for its own code, with fake timers, a spy or a stubbed global. The recorder
+// keeps what Node gave it at the start, and never calls the test's.
+const hrtime = process.hrtime.bigint.bind(process.hrtime);
+const workingDirectory = process.cwd.bind(process);
+const WINDOWS = process.platform === 'win32';
+
+/** `path.resolve` from the directory the process is in, which is where Node opens a relative path. */
+function absolute(path: string): string {
+  return resolve(workingDirectory(), path);
+}
+
+/** A URL as Node's `fs` tells one: by its shape, whichever `URL` class made it. */
+function isUrl(value: unknown): value is URL {
+  return (
+    isObjectRecord(value) &&
+    typeof value['href'] === 'string' &&
+    value['href'] !== '' &&
+    typeof value['protocol'] === 'string' &&
+    value['protocol'] !== '' &&
+    value['auth'] === undefined &&
+    value['path'] === undefined
+  );
+}
+
 const WIN_PATH_PREFIX =
   /^(?:(?:\\\\[?.]\\|\/\/[?.]\/)(?:UNC[/\\]+[^/\\]+[/\\]+[^/\\]+|[a-zA-Z]:)?|(?:\\\\|\/\/)[^/\\]+[/\\]+[^/\\]+|[a-zA-Z]:)/i;
+const INTERNAL_BINDINGS: ReadonlySet<string> = new Set(['fs', 'fs_event_wrap', 'process_wrap', 'spawn_sync']);
 const WIN_INVALID_CHARS = /[<>"|?*]/;
 
 function isLoggablePath(absPath: string): boolean {
-  if (process.platform !== 'win32') {
+  if (!WINDOWS) {
     return true;
   }
   const match = WIN_PATH_PREFIX.exec(absPath);
@@ -69,7 +98,7 @@ function isLoggablePath(absPath: string): boolean {
 
 /** Monotonic timestamp in milliseconds (`process.hrtime.bigint() / 1e6`) matching `FileEvent.t`. */
 export function nowHr(): number {
-  return Number(process.hrtime.bigint()) / 1e6;
+  return Number(hrtime()) / 1e6;
 }
 
 function foundWith(statSyncFn: typeof fs.statSync, realPath: string): 'file' | 'dir' | null {
@@ -102,7 +131,7 @@ function asString(value: unknown): string {
   if (typeof value === 'string') {
     return value;
   }
-  if (value instanceof URL) {
+  if (isUrl(value)) {
     return value.href;
   }
   if (typeof value === 'number' || typeof value === 'boolean') {
@@ -113,27 +142,14 @@ function asString(value: unknown): string {
 
 function resolvePathInput(arg: unknown): string | null {
   if (typeof arg === 'string') {
-    return resolve(arg);
+    return absolute(arg);
   }
-  if (Buffer.isBuffer(arg)) {
-    return resolve(arg.toString('utf8'));
+  if (util.types.isUint8Array(arg)) {
+    return absolute(Buffer.from(arg.buffer, arg.byteOffset, arg.byteLength).toString('utf8'));
   }
-  if (arg instanceof URL) {
-    if (arg.protocol !== 'file:') {
-      return null;
-    }
+  if (isUrl(arg) && arg.protocol === 'file:') {
     try {
-      return resolve(fileURLToPath(arg));
-    } catch {
-      return null;
-    }
-  }
-  if (typeof arg === 'object' && arg !== null && 'protocol' in arg && 'href' in arg) {
-    if (arg.protocol !== 'file:' || typeof arg.href !== 'string') {
-      return null;
-    }
-    try {
-      return resolve(fileURLToPath(new URL(arg.href)));
+      return absolute(fileURLToPath(arg));
     } catch {
       return null;
     }
@@ -203,7 +219,7 @@ function realPathWith(realpathNative: (path: string) => string, absPath: string)
 /** A path as this platform compares it: forward slashes, one case on Windows, no trailing slash. */
 export function normalizePrefix(absPath: string): string {
   let norm = absPath.replaceAll('\\', '/');
-  if (process.platform === 'win32') {
+  if (WINDOWS) {
     if (/^\/\/[?.]\/UNC\//i.test(norm)) {
       norm = `//${norm.slice('//?/UNC/'.length)}`;
     } else if (/^\/\/[?.]\//.test(norm)) {
@@ -407,10 +423,12 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   return isObjectRecord(value) && typeof value['then'] === 'function';
 }
 
-function hasCallback(args: readonly unknown[]): ((...cbArgs: unknown[]) => unknown) | null {
-  const last = args[args.length - 1];
-  return typeof last === 'function' ? (last as (...cbArgs: unknown[]) => unknown) : null;
+/** The place of the callback in a call's arguments, or -1. Node takes the first function after the path. */
+function callbackIndex(args: readonly unknown[]): number {
+  return args.findIndex((arg, index) => index > 0 && typeof arg === 'function');
 }
+
+type Callback = (this: unknown, ...cbArgs: unknown[]) => unknown;
 
 function globResultPath(item: unknown, cwd: string): string | null {
   if (typeof item === 'string') {
@@ -638,7 +656,9 @@ export function installHooks(options: HookOptions): RecorderState {
     return isRunnerCaller(op, caller, options.viteNodeStats === true);
   };
 
-  const recordFile = (op: FileOp, absPath: string, t: number, entryOnly = false): void => {
+  const searching = new AsyncLocalStorage<true>();
+
+  const recordFile = (op: FileOp, absPath: string, t: number, entryOnly = false, created = false): void => {
     if (!isLoggablePath(absPath)) {
       return;
     }
@@ -646,7 +666,8 @@ export function installHooks(options: HookOptions): RecorderState {
     const found = foundOf(real);
     if (op === 'list') {
       const names = namesOf(real, found);
-      fileEvents.push(names === undefined ? { op, path: absPath, real, found, t } : { op, path: absPath, real, found, names, t });
+      const bySearch = searching.getStore() === true;
+      fileEvents.push({ op, path: absPath, real, found, ...(names === undefined ? {} : { names }), t, ...(bySearch ? { by: 'runner' } : {}) });
       return;
     }
     const byRunner =
@@ -654,7 +675,15 @@ export function installHooks(options: HookOptions): RecorderState {
       (op === 'read' || op === 'stat') &&
       isEventUnderRoot(absPath, real) &&
       isRunnerEvent(op, absPath);
-    fileEvents.push(byRunner ? { op, path: absPath, real, found, t, by: 'runner' } : { op, path: absPath, real, found, t });
+    fileEvents.push({ op, path: absPath, real, found, t, ...(byRunner ? { by: 'runner' } : {}), ...(created ? { created } : {}) });
+  };
+
+  const existsRaw = (absPath: string): boolean => {
+    try {
+      return rawLstatSync(absPath, { throwIfNoEntry: false }) !== undefined;
+    } catch {
+      return false;
+    }
   };
 
   const recordListTree = (absDir: string, t: number, visited: Set<string>): void => {
@@ -729,6 +758,29 @@ export function installHooks(options: HookOptions): RecorderState {
       }
     }
   };
+
+  /** Why a call that writes or removes failed: what was at its path or was not, or that its folder was not. */
+  const noteFailure = (absPath: string | null): void => {
+    if (absPath !== null) {
+      const t = nowHr();
+      recordFile('stat', dirname(absPath), t);
+      recordFile('stat', absPath, t);
+    }
+  };
+
+  const isFolder = (absPath: string, statFn: typeof rawStatSync): boolean => {
+    try {
+      return statFn(absPath, { throwIfNoEntry: false })?.isDirectory() === true;
+    } catch {
+      return false;
+    }
+  };
+
+  /** Do these flags of an `open` fail where the path is taken? */
+  const isExclusive = (flags: unknown): boolean =>
+    typeof flags === 'number' ? (flags & fs.constants.O_EXCL) !== 0 : typeof flags === 'string' && flags.includes('x');
+
+  const flagOf = (writeOptions: unknown): unknown => (isObjectRecord(writeOptions) ? (writeOptions['flag'] ?? undefined) : undefined);
 
   const classifyOpenFlags = (flags: unknown, defaultMode: 'r' | 'w'): 'read' | 'write' | 'readwrite' => {
     if (flags === undefined) {
@@ -820,15 +872,19 @@ export function installHooks(options: HookOptions): RecorderState {
     args: unknown[],
     mode: 'cb' | 'promise',
     onSuccess?: (result: unknown) => void,
+    onFailure?: () => void,
   ): unknown => {
     if (mode === 'cb') {
       const snap = AsyncLocalStorage.snapshot();
-      const cb = hasCallback(args);
-      if (cb !== null) {
+      const index = callbackIndex(args);
+      if (index >= 0) {
+        const cb = args[index] as Callback;
         const callArgs = [...args];
-        callArgs[callArgs.length - 1] = function (this: unknown, ...cbArgs: unknown[]): unknown {
-          if (cbArgs[0] == null && onSuccess !== undefined) {
-            onSuccess(cbArgs[1]);
+        callArgs[index] = function (this: unknown, ...cbArgs: unknown[]): unknown {
+          if (cbArgs[0] == null) {
+            onSuccess?.(cbArgs[1]);
+          } else {
+            onFailure?.();
           }
           return snap(() => cb.apply(this, cbArgs));
         };
@@ -837,19 +893,26 @@ export function installHooks(options: HookOptions): RecorderState {
       return runSuppressed(() => orig.apply(thisArg, args as never[]));
     }
     const promise = runSuppressed(() => orig.apply(thisArg, args as never[]));
-    if (onSuccess !== undefined && isPromiseLike(promise)) {
-      return promise.then((result) => {
-        onSuccess(result);
-        return result;
-      });
+    if ((onSuccess !== undefined || onFailure !== undefined) && isPromiseLike(promise)) {
+      return promise.then(
+        (result) => {
+          onSuccess?.(result);
+          return result;
+        },
+        (error: unknown) => {
+          onFailure?.();
+          throw error;
+        },
+      );
     }
     return promise;
   };
 
   interface SyncWrapperHooks<S> {
     readonly before?: (args: unknown[]) => S;
-    readonly transformArgs?: (args: unknown[]) => unknown[];
+    readonly transformArgs?: (args: unknown[], state: S) => unknown[];
     readonly after?: (args: unknown[], result: unknown, state: S) => void;
+    readonly failed?: (state: S) => void;
   }
 
   const installSyncWrapper = <S = undefined>(
@@ -872,11 +935,14 @@ export function installHooks(options: HookOptions): RecorderState {
         }
       }
       const state = hooks.before?.(args) as S;
-      const callArgs = hooks.transformArgs ? hooks.transformArgs(args) : args;
+      const callArgs = hooks.transformArgs ? hooks.transformArgs(args, state) : args;
       let result: unknown;
       depth++;
       try {
         result = origFn.apply(this, callArgs as never[]);
+      } catch (error: unknown) {
+        hooks.failed?.(state);
+        throw error;
       } finally {
         depth--;
       }
@@ -913,7 +979,17 @@ export function installHooks(options: HookOptions): RecorderState {
     target[prop] = wrapped;
   };
 
-  const wrapSimpleBefore = (target: ObjectMap, prop: string, op: FileOp, mode: 'sync' | 'cb' | 'promise'): void => {
+  const wrapSimpleBefore = (
+    target: ObjectMap,
+    prop: string,
+    op: FileOp,
+    mode: 'sync' | 'cb' | 'promise',
+    byPathModule = false,
+  ): void => {
+    // Node's own `realpath` in JavaScript asks `path.resolve`, so a test's `process.cwd` decides there. Asking
+    // it once here, and handing on the answer, makes both see the same path.
+    const prepare = (args: unknown[]): unknown[] =>
+      byPathModule && typeof args[0] === 'string' ? [resolve(args[0]), ...args.slice(1)] : args;
     const recordBefore = (args: readonly unknown[]): void => {
       const abs = resolvePathInput(args[0]);
       if (abs === null) {
@@ -932,15 +1008,23 @@ export function installHooks(options: HookOptions): RecorderState {
       }
     };
     if (mode === 'sync') {
-      installSyncWrapper(target, prop, { before: recordBefore });
+      installSyncWrapper(target, prop, {
+        before: (args) => {
+          const prepared = prepare(args);
+          recordBefore(prepared);
+          return prepared;
+        },
+        transformArgs: (_args, prepared) => prepared,
+      });
       return;
     }
     installAsyncWrapper(
       target,
       prop,
       (args, orig, thisArg) => {
-        recordBefore(args);
-        return invokeAsyncWithSuppressed(orig, thisArg, args, mode);
+        const prepared = prepare(args);
+        recordBefore(prepared);
+        return invokeAsyncWithSuppressed(orig, thisArg, prepared, mode);
       },
       recordBefore,
     );
@@ -953,37 +1037,56 @@ export function installHooks(options: HookOptions): RecorderState {
     readArgIdx: number | null,
     writeArgIdx: number,
     entryOnly = false,
+    /** Whether the call keeps what the path held, and whether it fails where the path is taken. */
+    kind: (args: readonly unknown[]) => { readonly keeps?: boolean; readonly exclusive?: boolean } = () => ({}),
   ): void => {
-    const before = (args: readonly unknown[]): string | null => {
+    interface Target {
+      readonly path: string | null;
+      readonly exclusive: boolean;
+    }
+    const before = (args: readonly unknown[]): Target => {
+      const { keeps = false, exclusive = false } = kind(args);
       const readPath = readArgIdx === null ? null : resolvePathInput(args[readArgIdx]);
       if (readPath !== null) {
         recordFile('read', readPath, nowHr());
       }
-      return resolvePathInput(args[writeArgIdx]);
+      const path = resolvePathInput(args[writeArgIdx]);
+      if (path !== null && keeps && path !== readPath) {
+        recordFile('read', path, nowHr());
+      }
+      return { path, exclusive };
+    };
+    const done = ({ path, exclusive }: Target): void => {
+      if (path !== null) {
+        recordFile('write', path, nowHr(), entryOnly, exclusive);
+      }
+    };
+    const failed = ({ path }: Target): void => {
+      noteFailure(path);
     };
     if (mode === 'sync') {
       installSyncWrapper(target, prop, {
         before,
-        after: (_args, _result, writePath) => {
-          if (writePath !== null) {
-            recordFile('write', writePath, nowHr(), entryOnly);
-          }
+        after: (_args, _result, state) => {
+          done(state);
         },
+        failed,
       });
       return;
     }
     installAsyncWrapper(target, prop, (args, orig, thisArg) => {
-      const writePath = before(args);
+      const state = before(args);
       return invokeAsyncWithSuppressed(
         orig,
         thisArg,
         args,
         mode,
-        writePath === null
-          ? undefined
-          : () => {
-              recordFile('write', writePath, nowHr(), entryOnly);
-            },
+        () => {
+          done(state);
+        },
+        () => {
+          failed(state);
+        },
       );
     });
   };
@@ -992,8 +1095,9 @@ export function installHooks(options: HookOptions): RecorderState {
     const before = (args: readonly unknown[]): string | null => {
       const abs = resolvePathInput(args[0]);
       const len = typeof args[1] === 'number' ? args[1] : 0;
-      if (abs !== null && len > 0) {
-        recordFile('read', abs, nowHr());
+      if (abs !== null) {
+        // It fails where there is no file.
+        recordFile(len > 0 ? 'read' : 'stat', abs, nowHr());
       }
       return abs;
     };
@@ -1025,96 +1129,176 @@ export function installHooks(options: HookOptions): RecorderState {
   };
 
   const wrapOpen = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise', attachHandle: boolean): void => {
-    const before = (args: readonly unknown[]): { readonly abs: string | null; readonly openKind: 'read' | 'write' | 'readwrite' } => {
+    interface Opened {
+      readonly abs: string | null;
+      readonly openKind: 'read' | 'write' | 'readwrite';
+      readonly exclusive: boolean;
+    }
+    const failed = ({ abs, openKind }: Opened): void => {
+      noteFailure(openKind === 'read' ? null : abs);
+    };
+    const before = (args: readonly unknown[]): Opened => {
       const abs = resolvePathInput(args[0]);
       const flags = typeof args[1] === 'string' || typeof args[1] === 'number' ? args[1] : undefined;
       const openKind = classifyOpenFlags(flags, 'r');
       if (abs !== null && openKind !== 'write') {
         recordFile('read', abs, nowHr());
       }
-      return { abs, openKind };
+      return { abs, openKind, exclusive: openKind !== 'read' && isExclusive(flags) };
     };
     if (mode === 'sync') {
       installSyncWrapper(target, prop, {
         before,
         after: (_args, result, state) => {
           if (state.abs !== null && state.openKind !== 'read') {
-            recordFile('write', state.abs, nowHr());
+            recordFile('write', state.abs, nowHr(), false, state.exclusive);
           }
           if (attachHandle && state.abs !== null && isObjectRecord(result)) {
             wrapFileHandle(result, state.abs);
           }
         },
+        failed,
       });
       return;
     }
     installAsyncWrapper(target, prop, (args, orig, thisArg) => {
-      const { abs, openKind } = before(args);
-      return invokeAsyncWithSuppressed(orig, thisArg, args, mode, (result) => {
-        if (abs !== null && openKind !== 'read') {
-          recordFile('write', abs, nowHr());
-        }
-        if (attachHandle && abs !== null && isObjectRecord(result)) {
-          wrapFileHandle(result, abs);
-        }
-      });
+      const state = before(args);
+      const { abs, openKind, exclusive } = state;
+      return invokeAsyncWithSuppressed(
+        orig,
+        thisArg,
+        args,
+        mode,
+        (result) => {
+          if (abs !== null && openKind !== 'read') {
+            recordFile('write', abs, nowHr(), false, exclusive);
+          }
+          if (attachHandle && abs !== null && isObjectRecord(result)) {
+            wrapFileHandle(result, abs);
+          }
+        },
+        () => {
+          failed(state);
+        },
+      );
     });
   };
 
+  interface CpWrite {
+    readonly path: string;
+    /** A folder where nothing was, so all that lies below it afterwards is the copy's. */
+    readonly created: boolean;
+  }
+
+  /** What copying `src` to `dst` writes: a folder that is already there keeps its other files. */
+  const planCpWrites = (
+    src: string,
+    dst: string,
+    statFn: typeof rawStatSync,
+    writes: CpWrite[],
+    visited: Set<string>,
+  ): void => {
+    const missing = !existsRaw(dst);
+    const folder = isFolder(src, statFn);
+    if (missing || !folder) {
+      writes.push({ path: dst, created: missing && folder });
+      return;
+    }
+    const real = realPathOf(src);
+    if (visited.has(real)) {
+      return;
+    }
+    visited.add(real);
+    for (const name of namesOf(real, 'dir') ?? []) {
+      planCpWrites(join(src, name), join(dst, name), statFn, writes, visited);
+    }
+  };
+
   const wrapCp = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
-    const before = (args: readonly unknown[]): string | null => {
+    const before = (args: readonly unknown[]): readonly CpWrite[] => {
       const src = resolvePathInput(args[0]);
-      const dereference = isObjectRecord(args[2]) && Boolean(args[2]['dereference']);
+      const dst = resolvePathInput(args[1]);
+      const cpOptions = isObjectRecord(args[2]) ? args[2] : {};
+      const dereference = Boolean(cpOptions['dereference']);
+      const writes: CpWrite[] = [];
       if (src !== null) {
         recordCpWalk(src, nowHr(), dereference, new Set());
+        if (dst !== null) {
+          planCpWrites(src, dst, dereference ? rawStatSync : rawLstatSync, writes, new Set());
+        }
       }
-      return resolvePathInput(args[1]);
+      // These may leave out what they find there, so what a path held before can stay.
+      const excl = typeof cpOptions['mode'] === 'number' && (cpOptions['mode'] & fs.constants.COPYFILE_EXCL) !== 0;
+      if (cpOptions['force'] === false || Boolean(cpOptions['errorOnExist']) || typeof cpOptions['filter'] === 'function' || excl) {
+        for (const write of writes) {
+          if (!write.created) {
+            recordFile('read', write.path, nowHr());
+          }
+        }
+      }
+      return writes;
+    };
+    const failed = (writes: readonly CpWrite[]): void => {
+      for (const { path } of writes) {
+        noteFailure(path);
+      }
+    };
+    const after = (writes: readonly CpWrite[]): void => {
+      const t = nowHr();
+      for (const write of writes) {
+        recordFile('write', write.path, t, true, write.created);
+      }
     };
     if (mode === 'sync') {
       installSyncWrapper(target, prop, {
         before,
         transformArgs: (args) => wrapOptionFn(args, 2, 'filter'),
-        after: (_args, _result, dst) => {
-          if (dst !== null) {
-            recordFile('write', dst, nowHr(), true);
-          }
+        after: (_args, _result, writes) => {
+          after(writes);
         },
+        failed,
       });
       return;
     }
     installAsyncWrapper(target, prop, (args, orig, thisArg) => {
-      const dst = before(args);
+      const writes = before(args);
       const callArgs = wrapOptionFn(args, 2, 'filter');
       return invokeAsyncWithSuppressed(
         orig,
         thisArg,
         callArgs,
         mode,
-        dst === null
-          ? undefined
-          : () => {
-              recordFile('write', dst, nowHr(), true);
-            },
+        () => {
+          after(writes);
+        },
+        () => {
+          failed(writes);
+        },
       );
     });
   };
 
   const wrapRename = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
-    const before = (args: readonly unknown[]): { readonly src: string | null; readonly dst: string | null } => {
+    interface Renamed {
+      readonly src: string | null;
+      readonly dst: string | null;
+      readonly created: boolean;
+    }
+    const before = (args: readonly unknown[]): Renamed => {
       const src = resolvePathInput(args[0]);
       const dst = resolvePathInput(args[1]);
       if (src !== null) {
         recordFile('read', src, nowHr());
       }
-      return { src, dst };
+      return { src, dst, created: src !== null && dst !== null && isFolder(src, rawLstatSync) && !existsRaw(dst) };
     };
-    const after = (state: { readonly src: string | null; readonly dst: string | null }): void => {
+    const after = (state: Renamed): void => {
       const t = nowHr();
       if (state.src !== null) {
         recordFile('remove', state.src, t);
       }
       if (state.dst !== null) {
-        recordFile('write', state.dst, t, true);
+        recordFile('write', state.dst, t, true, state.created);
       }
     };
     if (mode === 'sync') {
@@ -1123,14 +1307,26 @@ export function installHooks(options: HookOptions): RecorderState {
         after: (_args, _result, state) => {
           after(state);
         },
+        failed: (state) => {
+          noteFailure(state.dst);
+        },
       });
       return;
     }
     installAsyncWrapper(target, prop, (args, orig, thisArg) => {
       const state = before(args);
-      return invokeAsyncWithSuppressed(orig, thisArg, args, mode, () => {
-        after(state);
-      });
+      return invokeAsyncWithSuppressed(
+        orig,
+        thisArg,
+        args,
+        mode,
+        () => {
+          after(state);
+        },
+        () => {
+          noteFailure(state.dst);
+        },
+      );
     });
   };
 
@@ -1172,23 +1368,38 @@ export function installHooks(options: HookOptions): RecorderState {
       }
       const t = nowHr();
       for (const dir of toCreate) {
-        recordFile('write', dir, t);
+        recordFile('write', dir, t, false, true);
       }
+    };
+    const failed = (args: readonly unknown[]): void => {
+      noteFailure(resolvePathInput(args[0]));
     };
     if (mode === 'sync') {
       installSyncWrapper(target, prop, {
-        before,
-        after: (_args, _result, toCreate) => {
-          after(toCreate);
+        before: (args) => ({ args, toCreate: before(args) }),
+        after: (_args, _result, state) => {
+          after(state.toCreate);
+        },
+        failed: (state) => {
+          failed(state.args);
         },
       });
       return;
     }
     installAsyncWrapper(target, prop, (args, orig, thisArg) => {
       const toCreate = before(args);
-      return invokeAsyncWithSuppressed(orig, thisArg, args, mode, () => {
-        after(toCreate);
-      });
+      return invokeAsyncWithSuppressed(
+        orig,
+        thisArg,
+        args,
+        mode,
+        () => {
+          after(toCreate);
+        },
+        () => {
+          failed(args);
+        },
+      );
     });
   };
 
@@ -1215,15 +1426,10 @@ export function installHooks(options: HookOptions): RecorderState {
   const wrapRemove = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
     const before = (args: readonly unknown[]): { readonly abs: string | null; readonly existed: boolean } => {
       const abs = resolvePathInput(args[0]);
-      let existed = false;
-      if (abs !== null) {
-        try {
-          existed = rawLstatSync(abs, { throwIfNoEntry: false }) !== undefined;
-        } catch {
-          existed = false;
-        }
-      }
-      return { abs, existed };
+      return { abs, existed: abs !== null && existsRaw(abs) };
+    };
+    const failed = (state: { readonly abs: string | null }): void => {
+      noteFailure(state.abs);
     };
     if (mode === 'sync') {
       installSyncWrapper(target, prop, {
@@ -1233,41 +1439,26 @@ export function installHooks(options: HookOptions): RecorderState {
             recordFile('remove', state.abs, nowHr());
           }
         },
+        failed,
       });
       return;
     }
     installAsyncWrapper(target, prop, (args, orig, thisArg) => {
       const state = before(args);
-      return invokeAsyncWithSuppressed(orig, thisArg, args, mode, () => {
-        if (state.abs !== null && state.existed) {
-          recordFile('remove', state.abs, nowHr());
-        }
-      });
-    });
-  };
-
-  const streamOptionsWithRawFs = (optArg: unknown): Record<string, unknown> => {
-    if (optArg === undefined) {
-      return { fs: rawFs };
-    }
-    if (typeof optArg === 'string') {
-      return { encoding: optArg, fs: rawFs };
-    }
-    if (isObjectRecord(optArg) && optArg['fs'] === undefined) {
-      return { ...optArg, fs: rawFs };
-    }
-    return optArg as Record<string, unknown>;
-  };
-
-  const wrapCreateReadStream = (target: ObjectMap, prop: string): void => {
-    installSyncWrapper(target, prop, {
-      before: (args) => {
-        const abs = resolvePathInput(args[0]);
-        if (abs !== null) {
-          recordFile('read', abs, nowHr());
-        }
-      },
-      transformArgs: (args) => [args[0], streamOptionsWithRawFs(args[1])],
+      return invokeAsyncWithSuppressed(
+        orig,
+        thisArg,
+        args,
+        mode,
+        () => {
+          if (state.abs !== null && state.existed) {
+            recordFile('remove', state.abs, nowHr());
+          }
+        },
+        () => {
+          failed(state);
+        },
+      );
     });
   };
 
@@ -1277,26 +1468,6 @@ export function installHooks(options: HookOptions): RecorderState {
         recordFile('write', abs, nowHr());
       });
     }
-  };
-
-  const wrapCreateWriteStream = (target: ObjectMap, prop: string): void => {
-    installSyncWrapper(target, prop, {
-      before: (args) => {
-        const abs = resolvePathInput(args[0]);
-        const flags = isObjectRecord(args[1]) ? args[1]['flags'] : undefined;
-        const openKind = classifyOpenFlags(flags, 'w');
-        if (abs !== null && openKind !== 'write') {
-          recordFile('read', abs, nowHr());
-        }
-        return abs;
-      },
-      transformArgs: (args) => [args[0], streamOptionsWithRawFs(args[1])],
-      after: (_args, stream, abs) => {
-        if (abs !== null) {
-          attachWriteStreamHook(stream, abs);
-        }
-      },
-    });
   };
 
   const wrapGlob = (target: ObjectMap, prop: string, mode: 'sync' | 'cb' | 'promise'): void => {
@@ -1315,6 +1486,7 @@ export function installHooks(options: HookOptions): RecorderState {
         }
       }
       const opts = isObjectRecord(args[1]) ? args[1] : undefined;
+      // Node's glob asks `process.cwd` itself, a test's own if it set one.
       const cwd = (opts ? resolvePathInput(opts['cwd']) : null) ?? process.cwd();
       const patterns = typeof args[0] === 'string' ? [args[0]] : Array.isArray(args[0]) ? args[0].filter((x): x is string => typeof x === 'string') : [];
       const tBefore = nowHr();
@@ -1351,10 +1523,11 @@ export function installHooks(options: HookOptions): RecorderState {
       }
       if (mode === 'cb') {
         const snap = AsyncLocalStorage.snapshot();
-        const cb = hasCallback(callArgs);
-        if (cb !== null) {
+        const index = callbackIndex(callArgs);
+        if (index >= 0) {
+          const cb = callArgs[index] as Callback;
           const cbCallArgs = [...callArgs];
-          cbCallArgs[cbCallArgs.length - 1] = function (this: unknown, ...cbArgs: unknown[]): unknown {
+          cbCallArgs[index] = function (this: unknown, ...cbArgs: unknown[]): unknown {
             if (cbArgs[0] == null) {
               recordMatches(cbArgs[1]);
             }
@@ -1514,10 +1687,19 @@ export function installHooks(options: HookOptions): RecorderState {
   }
   wrapSimpleBefore(fsObj, 'openAsBlob', 'read', 'promise');
   for (const base of STAT_BASES) {
+    wrapSimpleBefore(fsObj, `${base}Sync`, 'stat', 'sync', base === 'realpath');
+    wrapSimpleBefore(fsObj, base, 'stat', 'cb', base === 'realpath');
+    wrapSimpleBefore(fspObj, base, 'stat', 'promise');
+  }
+  // These fail where there is nothing, and what they tell or change belongs to the path.
+  for (const base of ['chmod', 'chown', 'lchmod', 'lchown', 'utimes', 'lutimes', 'statfs']) {
     wrapSimpleBefore(fsObj, `${base}Sync`, 'stat', 'sync');
     wrapSimpleBefore(fsObj, base, 'stat', 'cb');
     wrapSimpleBefore(fspObj, base, 'stat', 'promise');
   }
+  wrapSimpleBefore(fsObj, 'watch', 'stat', 'sync');
+  wrapSimpleBefore(fsObj, 'watchFile', 'stat', 'sync');
+  wrapSimpleBefore(fspObj, 'watch', 'stat', 'sync');
   // Wrap .native on the wrapped realpath/realpathSync functions without mutating rawRealpathSync.
   wrapSimpleBefore(fs.realpathSync as unknown as ObjectMap, 'native', 'stat', 'sync');
   wrapSimpleBefore(fs.realpath as unknown as ObjectMap, 'native', 'stat', 'cb');
@@ -1534,8 +1716,7 @@ export function installHooks(options: HookOptions): RecorderState {
   wrapOpen(fsObj, 'open', 'cb', false);
   wrapOpen(fspObj, 'open', 'promise', true);
 
-  wrapCreateReadStream(fsObj, 'createReadStream');
-  wrapCreateWriteStream(fsObj, 'createWriteStream');
+  // A stream made from a path opens it with `fs.open`, wrapped above, so streams need no hook of their own.
 
   const wrapBoth = (
     name: string,
@@ -1547,22 +1728,27 @@ export function installHooks(options: HookOptions): RecorderState {
   };
 
   wrapBoth('writeFile', (t, p, m) => {
-    wrapPathMutation(t, p, m, null, 0);
+    wrapPathMutation(t, p, m, null, 0, false, (args) => {
+      const flag = flagOf(args[2]);
+      return { keeps: classifyOpenFlags(flag, 'w') !== 'write', exclusive: isExclusive(flag) };
+    });
   });
   wrapBoth('appendFile', (t, p, m) => {
-    wrapPathMutation(t, p, m, 0, 0);
+    wrapPathMutation(t, p, m, 0, 0, false, (args) => ({ exclusive: isExclusive(flagOf(args[2])) }));
   });
   wrapBoth('truncate', wrapTruncate);
   wrapBoth('copyFile', (t, p, m) => {
-    wrapPathMutation(t, p, m, 0, 1);
+    wrapPathMutation(t, p, m, 0, 1, false, (args) => ({
+      exclusive: typeof args[2] === 'number' && (args[2] & fs.constants.COPYFILE_EXCL) !== 0,
+    }));
   });
   wrapBoth('cp', wrapCp);
   wrapBoth('rename', wrapRename);
   wrapBoth('link', (t, p, m) => {
-    wrapPathMutation(t, p, m, 0, 1, true);
+    wrapPathMutation(t, p, m, 0, 1, true, () => ({ exclusive: true }));
   });
   wrapBoth('symlink', (t, p, m) => {
-    wrapPathMutation(t, p, m, null, 1, true);
+    wrapPathMutation(t, p, m, null, 1, true, () => ({ exclusive: true }));
   });
   wrapBoth('mkdir', wrapMkdir);
   wrapBoth('mkdtemp', wrapMkdtemp);
@@ -1592,7 +1778,7 @@ export function installHooks(options: HookOptions): RecorderState {
       // Node turns any other value into a path itself; asking again could give another one.
       addNative('process.dlopen', false);
     } else {
-      const real = realPathOf(resolve(args[1])).replace(/^\\\\\?\\(?=[a-zA-Z]:)/, '');
+      const real = realPathOf(absolute(args[1])).replace(/^\\\\\?\\(?=[a-zA-Z]:)/, '');
       const name = packageOfRealPath(real);
       addNative(name ?? real, options.role === 'main' && name !== null && MAIN_ADDONS.test(name));
     }
@@ -1600,7 +1786,7 @@ export function installHooks(options: HookOptions): RecorderState {
     // A worker that loaded the addon is flagged already.
     if (options.role === 'main' && typeof args[1] === 'string') {
       const loaded = isObjectRecord(args[0]) ? args[0]['exports'] : undefined;
-      const binding = packageOfRealPath(realPathOf(resolve(args[1])))?.startsWith('@rolldown/binding-') === true;
+      const binding = packageOfRealPath(realPathOf(absolute(args[1])))?.startsWith('@rolldown/binding-') === true;
       if (binding || (isObjectRecord(loaded) && 'BindingBundler' in loaded)) {
         watchRolldown(loaded, {
           onBuild: (entries) => {
@@ -1616,6 +1802,34 @@ export function installHooks(options: HookOptions): RecorderState {
   copyProps(origDlopen, dlopen);
   processObj['dlopen'] = dlopen;
 
+  // Node's internal bindings, with which old packages read files or start children past every hook.
+  const origBinding = processObj['binding'];
+  if (typeof origBinding === 'function') {
+    const binding = function (this: unknown, ...args: unknown[]): unknown {
+      if (typeof args[0] !== 'string' || INTERNAL_BINDINGS.has(args[0])) {
+        addNative('process.binding', false);
+      }
+      return (origBinding as Fn).apply(this, args as never[]);
+    };
+    copyProps(origBinding as Fn, binding);
+    processObj['binding'] = binding;
+  }
+
+  // A loader given to `module.register` runs on a thread of Node's own, where nothing is hooked.
+  const origRegister = ModuleClass.register;
+  if (typeof origRegister === 'function') {
+    const register = function (this: unknown, ...args: unknown[]): unknown {
+      addNative('module.register', false);
+      return origRegister.apply(this, args as never[]);
+    };
+    copyProps(origRegister, register);
+    ModuleClass.register = register;
+  }
+
+  if (options.late === true) {
+    addNative('worker-start', false);
+  }
+
   // Patch child_process functions.
   const recordChildStart = (
     method: 'spawn' | 'spawnSync' | 'exec' | 'execSync' | 'execFile' | 'execFileSync' | 'fork',
@@ -1626,7 +1840,7 @@ export function installHooks(options: HookOptions): RecorderState {
     const rawFile = args[0];
     const fileStr = isExec
       ? asString(rawFile)
-      : rawFile instanceof URL && rawFile.protocol === 'file:'
+      : isUrl(rawFile) && rawFile.protocol === 'file:'
         ? fileURLToPath(rawFile)
         : asString(rawFile);
     const cmdArgs = !isExec && Array.isArray(args[1]) ? args[1].map(String) : [];
@@ -1671,7 +1885,7 @@ export function installHooks(options: HookOptions): RecorderState {
     }
   };
   const watchService = (args: readonly unknown[], result: unknown): void => {
-    const file = args[0] instanceof URL ? fileURLToPath(args[0]) : asString(args[0]);
+    const file = isUrl(args[0]) ? fileURLToPath(args[0]) : asString(args[0]);
     if (options.role !== 'main' || !isEsbuildService(file, Array.isArray(args[1]) ? args[1].map(String) : [])) {
       return;
     }
@@ -1727,6 +1941,21 @@ export function installHooks(options: HookOptions): RecorderState {
     }
   }
 
+  // The functions above start their child through this method; code can also call it itself.
+  const childPrototype = childProcess.ChildProcess.prototype as unknown as ObjectMap;
+  const origChildSpawn = childPrototype['spawn'];
+  if (typeof origChildSpawn === 'function') {
+    const spawnChild = function (this: unknown, ...args: unknown[]): unknown {
+      if (isActive()) {
+        const file = isObjectRecord(args[0]) ? asString(args[0]['file']) : '';
+        children.push({ command: commandBasename(file), allowed: false });
+      }
+      return (origChildSpawn as Fn).apply(this, args as never[]);
+    };
+    copyProps(origChildSpawn as Fn, spawnChild);
+    childPrototype['spawn'] = spawnChild;
+  }
+
   // Patch worker_threads.Worker.
   const OrigWorker = workerThreads.Worker;
   const WrappedWorker = new Proxy(OrigWorker, {
@@ -1734,7 +1963,7 @@ export function installHooks(options: HookOptions): RecorderState {
       if (isActive()) {
         const arg0 = argsList[0];
         const fileStr =
-          arg0 instanceof URL && arg0.protocol === 'file:'
+          isUrl(arg0) && arg0.protocol === 'file:'
             ? fileURLToPath(arg0)
             : asString(arg0);
         const allowed = options.role === 'main' ? options.allowedChild(fileStr, []) : false;
@@ -1773,7 +2002,7 @@ export function installHooks(options: HookOptions): RecorderState {
           depth--;
         }
       }
-      const importer = realPathOf(resolve(parentFile));
+      const importer = realPathOf(absolute(parentFile));
       try {
         let resolved: string;
         depth++;
@@ -1782,7 +2011,7 @@ export function installHooks(options: HookOptions): RecorderState {
         } finally {
           depth--;
         }
-        const target = ModuleClass.isBuiltin(resolved) ? resolved : realPathOf(resolve(resolved));
+        const target = ModuleClass.isBuiltin(resolved) ? resolved : realPathOf(absolute(resolved));
         resolutions.push({ importer, specifier: request, target, via: 'require' });
         return resolved;
       } catch (err: unknown) {
@@ -1823,6 +2052,7 @@ export function installHooks(options: HookOptions): RecorderState {
       return out;
     },
     expectLoadRead,
+    testSearch: (run) => searching.run(true, run),
     trackEnv(): void {
       if (envTracked) {
         return;
@@ -1841,6 +2071,10 @@ export function installHooks(options: HookOptions): RecorderState {
             envRead.add(prop);
           }
           return Reflect.has(target, prop);
+        },
+        // The default sets a value by redefining the property, which `process.env` refuses for one it has.
+        set(target, prop, value) {
+          return Reflect.set(target, prop, value);
         },
       });
     },

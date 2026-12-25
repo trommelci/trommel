@@ -56,6 +56,20 @@ describe('judgeResolutions', () => {
     expect(judged.targets).toEqual(new Set(['src/b.ts']));
   });
 
+  it('judges the absolute path of a repository file as a relative one', () => {
+    const { ctx, pairs } = makeEnv({ 'src/i.svg': '<svg/>' });
+    const judge = (specifier: string, target: string | null) =>
+      judgeResolutions([{ importer: '/repo/src/i.svg', specifier, target, via: 'vite' }], pairs, ctx);
+    expect(judge('/repo/src/i.svg', '/repo/src/i.svg').agree.get('src/i.svg')![0]!.targets).toEqual(['src/i.svg']);
+    expect(judge('/repo/src/i.svg?raw', '/repo/src/i.svg?raw').differ.size).toBe(0);
+    expect(judge('/repo/package-lock.json', '/repo/package-lock.json').differ.size).toBe(0);
+    // It resolved to another file, to nothing, or S does not hold it.
+    expect(judge('/repo/src/i.svg', '/repo/src/b.ts').differ.size).toBe(1);
+    expect(judge('/repo/src/i.svg', null).differ.size).toBe(1);
+    expect(judge('/repo/src/gone.svg', '/repo/src/gone.svg').differ.size).toBe(1);
+    expect(judge('/elsewhere/i.svg', '/elsewhere/i.svg').differ.size).toBe(1);
+  });
+
   it('agrees on a package by name', () => {
     const { ctx, pairs } = makeEnv();
     const judged = judgeResolutions(

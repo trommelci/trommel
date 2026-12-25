@@ -121,6 +121,16 @@ export function scopeEvidence(run: RunEvidence): Scoped {
   const held: Held[] = [];
   const unrecorded: Unrecorded[] = [];
 
+  // A type-checked file depends on what the checker reads, which nothing records. A file that is a test too
+  // gets no record either, because a record would speak for both.
+  const checked = new Set<string>();
+  for (const outcome of run.outcomes) {
+    if (outcome.typecheck === true) {
+      checked.add(`${outcome.project}\0${repoTestPath(run.root, outcome.test)}`);
+    }
+  }
+  const reportedChecked = new Set<string>();
+
   for (const outcome of run.outcomes) {
     const project = projects.get(outcome.project);
     if (project === undefined) {
@@ -128,6 +138,13 @@ export function scopeEvidence(run: RunEvidence): Scoped {
     }
     const test = repoTestPath(run.root, outcome.test);
     const outcomeKey = `${outcome.project}\0${test}`;
+    if (checked.has(outcomeKey)) {
+      if (!reportedChecked.has(outcomeKey)) {
+        reportedChecked.add(outcomeKey);
+        unrecorded.push({ test, project: outcome.project, reason: 'typecheck' });
+      }
+      continue;
+    }
     const prevState = seenOutcomes.get(outcomeKey);
     if (prevState !== undefined) {
       if (prevState !== outcome.state) {

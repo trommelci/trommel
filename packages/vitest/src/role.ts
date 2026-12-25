@@ -22,6 +22,20 @@ const PREFIX_STARTUP_FLAGS = [
   '--env-file-if-exists=',
 ] as const;
 
+// How Vitest starts its type checker, the configured command with these arguments: 3 on a
+// configuration file it writes itself, 4 and 5 with the build information in Vitest's own folder.
+const TYPECHECKER_ARGS = [
+  /(?:^| )--noEmit --pretty false -p .*\.vitest-temp\.json(?: |$)/,
+  /(?:^| )(?:--noEmit --pretty false|--pretty false --noEmit) --incremental --tsBuildInfoFile .*\/vitest\/dist\/tsconfig\.tmp\.tsbuildinfo(?: |$)/,
+];
+
+/** Vitest's type checker, whose output only decides type-checked files, and those get no record. */
+function isTypechecker(args: readonly string[]): boolean {
+  // `cmd.exe` gets one quoted string, with `^` before what it would read itself.
+  const line = args.join(' ').replace(/[\^"]/g, '').replaceAll('\\', '/');
+  return TYPECHECKER_ARGS.some((shape) => shape.test(line));
+}
+
 function tryRealpath(target: string): string {
   const realpathFn = recorderState()?.raw.realpathSync.native ?? fs.realpathSync.native;
   try {
@@ -95,7 +109,7 @@ export function processRole(argv1: string | undefined, isMainThread: boolean): '
   return null;
 }
 
-/** Children the Vitest main process starts internally that do not read repository inputs untracked (DECISIONS 66 item 7). */
+/** Children the Vitest main process starts internally that do not read repository inputs untracked (DECISIONS 66 items 7 and 20). */
 export function mainAllowedChild(file: string, args: readonly string[]): boolean {
   if (file === 'net use' && args.length === 0) {
     return true;
@@ -108,7 +122,7 @@ export function mainAllowedChild(file: string, args: readonly string[]): boolean
   ) {
     return true;
   }
-  if (isEsbuildService(file, args)) {
+  if (isEsbuildService(file, args) || isTypechecker(args)) {
     return true;
   }
   const real = tryRealpath(file).replaceAll('\\', '/');

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import type { FileEvent, Outcome } from '@trommel/core';
 
+import type { RecorderState } from '../payload.ts';
 import type { PoolSettings } from '../versions.ts';
 
 // Based on this file's own URL, so the static map can place what it names: a `u:` cause here would be in
@@ -211,6 +212,20 @@ export function collectWorkerExecArgv(ctx: unknown, projects: readonly unknown[]
   return out;
 }
 
+/** Mark the listings of a project's search for test files. Vitest keeps what it finds, so it searches once. */
+export function markTestSearch(project: unknown, state: RecorderState): void {
+  if (!isRecord(project) || typeof project['globTestFiles'] !== 'function') {
+    return;
+  }
+  const search = project['globTestFiles'] as (...args: unknown[]) => unknown;
+  Object.defineProperty(project, 'globTestFiles', {
+    value: (...args: unknown[]) => state.testSearch(() => Reflect.apply(search, project, args)),
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
+}
+
 /**
  * Turn Vitest's persistent module cache off in `initialize` (S4, DECISIONS 66 item 1). Throws if
  * the cache is enabled for any project and the internal cache-key hook is absent.
@@ -292,10 +307,13 @@ export function collectOutcomes(ctx: unknown, rawFs: typeof import('node:fs')): 
     } else {
       state = 'fail';
     }
+    // Vitest 5 names the pool; 3 and 4 mark the task.
+    const typecheck = file['pool'] === 'typescript' || (isRecord(file['meta']) && file['meta']['typecheck'] === true);
     out.push({
       project,
       test: tryRealpath(rawFs, file['filepath']),
       state,
+      ...(typecheck ? { typecheck } : {}),
     });
   }
   return out;

@@ -363,6 +363,7 @@ describe('hooks', () => {
     expect(out.files.map((e) => [e.op, e.real, e.found])).toEqual([
       ['read', fs.realpathSync.native(trunc), 'file'],
       ['write', fs.realpathSync.native(trunc), 'file'],
+      ['stat', fs.realpathSync.native(trunc), 'file'],
       ['write', fs.realpathSync.native(trunc), 'file'],
       ['remove', realGone, null],
       ['write', realFh, 'file'],

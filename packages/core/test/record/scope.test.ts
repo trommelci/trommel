@@ -195,6 +195,32 @@ describe('scopeEvidence', () => {
     ]);
   });
 
+  it('lists a file its project only type-checked, and one it did both with, as typecheck', () => {
+    const window = (file: string) => makeWindow({ project: 'unit', testFiles: [`/repo/test/${file}`], worker: file });
+    const both = { project: 'unit', test: '/repo/test/both.test.ts', state: 'pass' } as const;
+    for (const outcomes of [
+      [both, { ...both, typecheck: true }],
+      [{ ...both, typecheck: true }, both],
+    ] as const) {
+      const scoped = scopeEvidence(
+        makeRun({
+          projects: [makeProject({ name: 'unit', isolated: true })],
+          windows: [window('a.test.ts'), window('both.test.ts')],
+          outcomes: [
+            { project: 'unit', test: '/repo/test/a.test.ts', state: 'pass' },
+            { project: 'unit', test: '/repo/test/types.test-d.ts', state: 'fail', typecheck: true },
+            ...outcomes,
+          ],
+        }),
+      );
+      expect(scoped.held.map((held) => held.test)).toEqual(['test/a.test.ts']);
+      expect(scoped.unrecorded).toEqual([
+        { project: 'unit', test: 'test/both.test.ts', reason: 'typecheck' },
+        { project: 'unit', test: 'test/types.test-d.ts', reason: 'typecheck' },
+      ]);
+    }
+  });
+
   it('refuses two windows from one worker in an isolated project', () => {
     const w1 = makeWindow({ project: 'unit', testFiles: ['/repo/test/a.test.ts'], pid: 7, threadId: 1, worker: 'worker-7' });
     const w2 = makeWindow({ project: 'unit', testFiles: ['/repo/test/b.test.ts'], pid: 8, threadId: 1, worker: 'worker-7' });

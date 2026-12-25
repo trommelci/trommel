@@ -66,6 +66,23 @@ describe('role', () => {
     expect(mainAllowedChild(process.execPath, ['-p', '1'])).toBe(false);
     expect(mainAllowedChild('net use', [])).toBe(true);
     expect(mainAllowedChild('net view', [])).toBe(false);
+  });
+
+  it("mainAllowedChild allows Vitest's own type checker, however it is started, and no other", () => {
+    const info = 'C:\\my repo\\node_modules\\vitest\\dist\\tsconfig.tmp.tsbuildinfo';
+    const three = ['--noEmit', '--pretty', 'false', '-p', '/r/tsconfig.vitest-temp.json'];
+    const four = ['--noEmit', '--pretty', 'false', '--incremental', '--tsBuildInfoFile', info];
+    const five = ['--pretty', 'false', '--noEmit', '--incremental', '--tsBuildInfoFile', info, '-p', '/r/tsconfig.json'];
+    const quoted = (args: readonly string[]): string[] => ['/d', '/s', '/c', `"tsc ${args.map((arg) => `^"${arg.replaceAll(' ', '^ ')}^"`).join(' ')}"`];
+    for (const args of [three, [...three, '--allowJs', '--checkJs'], four, five]) {
+      expect(mainAllowedChild('tsc', args)).toBe(true);
+      expect(mainAllowedChild('sh', ['/r/node_modules/.bin/tsc', ...args])).toBe(true);
+      expect(mainAllowedChild('cmd.exe', quoted(args))).toBe(true);
+    }
+    expect(mainAllowedChild('tsc', [])).toBe(false);
+    expect(mainAllowedChild('tsc', ['--noEmit', '--pretty', 'false', '-p', '/r/tsconfig.json'])).toBe(false);
+    expect(mainAllowedChild('tsc', ['--build', '--pretty', 'false'])).toBe(false);
+    expect(mainAllowedChild('tsc', ['--pretty', 'false', '--noEmit', '--incremental', '--tsBuildInfoFile', '/r/dist/x.tsbuildinfo'])).toBe(false);
     expect(mainAllowedChild('git', ['status'])).toBe(false);
   });
 

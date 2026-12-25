@@ -332,6 +332,12 @@ export function observe(
     addFlag('untracked-read', detail);
   };
 
+  /** Nothing is at the path: a file, a link or a folder that comes to be there changes one of the two. */
+  const dependOnAbsence = (path: string): void => {
+    nodes.add(`f:${path}`);
+    nodes.add(`d:${path}`);
+  };
+
   const addMissAncestors = (rawLoc: string | null, loc: Mapped | null): void => {
     if (rawLoc === null || loc === null || loc.kind === 'none') {
       return;
@@ -361,8 +367,35 @@ export function observe(
     return isFile && INSTALL_STATE.test(rel) ? rel : null;
   };
 
+  /**
+   * What a write or a removal needed (DECISIONS 66 item 19): that nothing was at the path, or that S's entry
+   * was, and that a write's folder was there.
+   */
+  const dependOnTarget = (event: FileEvent): void => {
+    for (const location of [event.path, event.real]) {
+      const mapped = location === null ? null : mapLocation(location, 'read', ctx);
+      const path = mapped?.kind === 'nodes' && mapped.nodes[0]?.startsWith('f:') === true ? mapped.nodes[0].slice(2) : null;
+      if (path === null) {
+        continue;
+      }
+      const folder = path.slice(0, Math.max(0, path.lastIndexOf('/')));
+      if (event.op === 'write' && folder !== '' && ctx.index.entry(folder)?.type === 'tree') {
+        nodes.add(`d:${folder}`);
+      }
+      if (event.created === true) {
+        dependOnAbsence(path);
+      } else if (event.op === 'remove') {
+        const entry = ctx.index.entry(path);
+        if (entry !== undefined) {
+          nodes.add(entry.type === 'tree' ? `d:${path}` : `f:${path}`);
+        }
+      }
+    }
+  };
+
   for (const event of events) {
     if (event.op === 'write' || event.op === 'remove') {
+      dependOnTarget(event);
       continue;
     }
     // A read is the record's own output only where it lands (DECISIONS 66): an own write covers its `real`,
@@ -427,6 +460,14 @@ export function observe(
     const realRel = event.real === null ? null : toRepoPath(ctx.root, event.real);
     const isSymlink = repoPath !== null && event.real !== null && realRel !== repoPath;
 
+    if (event.found === null) {
+      for (const path of [repoPath, realRepo]) {
+        if (path !== null) {
+          dependOnAbsence(path);
+        }
+      }
+    }
+
     if (event.op === 'read') {
       for (const node of pathMapped.nodes) {
         nodes.add(node);
@@ -465,6 +506,18 @@ export function observe(
     }
 
     // event.op === 'list'
+    // What Vitest's search finds in a folder git ignores only decides which test files run, and a test file
+    // found there is flagged itself (DECISIONS 66 item 20).
+    if (
+      event.by === 'runner' &&
+      event.found === 'dir' &&
+      repoPath !== null &&
+      !isSymlink &&
+      ctx.index.listing(repoPath) === null &&
+      ctx.ignored(repoPath)
+    ) {
+      continue;
+    }
     for (const node of [...pathMapped.nodes, ...realMapped.nodes]) {
       if (!node.startsWith('f:')) {
         nodes.add(node);

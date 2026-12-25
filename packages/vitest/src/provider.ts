@@ -16,6 +16,7 @@ import {
   collectOutcomes,
   collectWorkerExecArgv,
   disableModuleCache,
+  markTestSearch,
   projectConfigOf,
   projectsOf,
   realpathOrKeep,
@@ -161,6 +162,7 @@ class TrommelProvider {
     };
 
     for (const project of projects) {
+      markTestSearch(project, state);
       const evidence = reportConfig(project, this.root, rootConfig, this.vitestVersion, this.rawFs, ctx);
       this.projects.push(evidence);
 

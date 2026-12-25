@@ -4,7 +4,10 @@ import type { JsonValue, ReportedConfig } from './types.ts';
  * File operation kinds observed by the recorder (DECISIONS 64 item 5):
  * - A `write` or `remove` is logged only when the call succeeded and created, replaced, or removed the entry.
  * - A write that keeps old contents (an append, an `open` with `a`, `a+`, or `r+`, a positional write, or a
- *   truncate to a non-zero length) also logs a `read` of the path, timed before it.
+ *   truncate to a non-zero length) also logs a `read` of the path, timed before it. So does a copy that may
+ *   leave out what it finds at its target.
+ * - A call that needs its target to be absent (a `mkdir`, a link, an exclusive open or copy) logs a `stat` of it
+ *   when it fails.
  * - A rename, copy, or link from `A` to `P` also logs a `read` of `A`.
  * - `mkdir` of an existing directory, `chmod`, and `utimes` are not writes.
  */
@@ -31,10 +34,13 @@ export interface FileEvent {
   readonly t: number;
   /**
    * Set by the recorder on a main-process `read` whose direct caller (the nearest stack frame outside Node) is
-   * Vite's `loadAndTransform` or code in `vitest` or `vite-node`, and on a main-process `stat` whose direct caller
-   * is in `vite`, `vitest` or `vite-node`; absent on every other event (DECISIONS 66 item 15).
+   * Vite's `loadAndTransform` or code in `vitest`, and on a main-process `stat` whose direct caller
+   * is in `vite` or `vitest`, or on Vitest 3 in `vite-node` (DECISIONS 66 items 15 and 17); and on each `list`
+   * of Vitest's search for test files (item 20). Absent on every other event.
    */
   readonly by?: 'runner';
+  /** `write` only: the call found nothing at the path and depended on that (DECISIONS 66 item 19). */
+  readonly created?: true;
 }
 
 /**
@@ -103,6 +109,8 @@ export interface Outcome {
   readonly project: string;
   readonly test: string;
   readonly state: 'pass' | 'fail' | 'skip';
+  /** The file was type-checked, beside the tests its project runs. */
+  readonly typecheck?: true;
 }
 
 export interface RunEvidence {

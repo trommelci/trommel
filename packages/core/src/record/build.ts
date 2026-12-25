@@ -467,9 +467,17 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     const mapped = mapLocation(location, 'read', mapCtx);
     return mapped.kind === 'nodes' && mapped.nodes.length === 1 && windowRan.has(mapped.nodes[0]!.slice(2));
   };
+  // Vitest makes `node_modules` for its own files where there is none, and no test depends on that.
+  const runFiles = run.files.map((event) => {
+    if (event.created !== true || !isBookkeepingAncestorDir(event, event.path)) {
+      return event;
+    }
+    const { op, path, real, found, t } = event;
+    return { op, path, real, found, t };
+  });
   const mainFiles = mainWroteUnderRoot
-    ? run.files
-    : run.files.filter(
+    ? runFiles
+    : runFiles.filter(
         (event) =>
           !(
             (event.op === 'read' || event.op === 'stat') &&

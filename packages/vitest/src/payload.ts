@@ -54,4 +54,6 @@ export interface RecorderState {
   trackEnv(): void;
   /** Say that Vite's `loadAndTransform` is about to read this file for a server Vitest made. */
   expectLoadRead(file: string): void;
+  /** Run Vitest's search for test files, whose listings are marked (DECISIONS 66 item 20). */
+  testSearch(run: () => unknown): unknown;
 }
