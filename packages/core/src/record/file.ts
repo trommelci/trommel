@@ -26,6 +26,7 @@ const FLAG_KINDS: ReadonlySet<string> = new Set<FlagKind>([
   'resolution-mismatch',
   'unexplained-load',
   'preload-missing',
+  'native-read',
 ]);
 
 const UNRECORDED_REASONS: ReadonlySet<string> = new Set<UnrecordedReason>(['failed', 'skipped', 'browser', 'typecheck']);

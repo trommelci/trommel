@@ -1,4 +1,4 @@
-import type { ChildStart, FileEvent, ObservedResolution } from '@trommel/core';
+import type { ChildStart, FileEvent, NativeReader, ObservedResolution } from '@trommel/core';
 
 export const RECORDER_STATE = Symbol.for('trommel.recorder');
 
@@ -18,6 +18,7 @@ export interface Captured {
   readonly files: FileEvent[];
   readonly resolutions: ObservedResolution[];
   readonly children: ChildStart[];
+  readonly natives: NativeReader[];
   readonly envRead: string[];
 }
 
@@ -27,6 +28,7 @@ export interface WindowPayload {
   readonly files: readonly FileEvent[];
   readonly resolutions: readonly ObservedResolution[];
   readonly children: readonly ChildStart[];
+  readonly natives: readonly NativeReader[];
   readonly envRead: readonly string[];
   readonly environment: Readonly<Record<string, string | null>>;
   readonly pid: number;

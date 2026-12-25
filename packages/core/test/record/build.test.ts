@@ -104,6 +104,52 @@ describe('buildRecords', () => {
     expect(recordOf(windowChild.records, 'test/a.test.ts').flags).toEqual([]);
   });
 
+  it('flags every record for a native reader of the main process, and one record for a window\u2019s', () => {
+    const ctx = makeBuildContext();
+    const main = buildRecords(runEvidence({ natives: [{ reader: 'sharp', allowed: false }] }), ctx).file;
+    for (const record of main.records) {
+      expect(record.flags).toEqual([['native-read', 'sharp']]);
+    }
+    const allowed = buildRecords(runEvidence({ natives: [{ reader: '@rollup/rollup-linux-x64-gnu', allowed: true }] }), ctx).file;
+    for (const record of allowed.records) {
+      expect(record.flags).toEqual([]);
+    }
+    const base = runEvidence();
+    const windows = base.windows.map((w) =>
+      w.testFiles[0] === '/repo/test/b.test.ts' ? { ...w, natives: [{ reader: 'node:sqlite', allowed: false }] } : w,
+    );
+    const windowNative = buildRecords({ ...base, windows }, ctx).file;
+    expect(recordOf(windowNative.records, 'test/b.test.ts').flags).toEqual([['native-read', 'node:sqlite']]);
+    expect(recordOf(windowNative.records, 'test/a.test.ts').flags).toEqual([]);
+  });
+
+  it('gives an addon that is no package its repository path, and one outside the repository its name', () => {
+    const natives = [
+      { reader: '/repo/native/addon.node', allowed: false },
+      { reader: '/elsewhere/build/other.node', allowed: false },
+    ];
+    const { file } = buildRecords(runEvidence({ natives }), makeBuildContext());
+    expect(file.records[0]!.flags).toEqual([
+      ['native-read', 'native/addon.node'],
+      ['native-read', 'other.node'],
+    ]);
+    expect(encodeRecords(file)).toContain('native-read');
+  });
+
+  it.each([
+    ['no list', undefined],
+    ['a reader that is no string', [{ reader: 1, allowed: false }]],
+    ['an empty reader', [{ reader: '', allowed: false }]],
+    ['no allowed', [{ reader: 'sharp' }]],
+    ['an entry that is no object', ['sharp']],
+  ])('refuses evidence whose native readers are wrong: %s', (_name, natives) => {
+    const ctx = makeBuildContext();
+    expect(() => buildRecords(runEvidence({ natives: natives as never }), ctx)).toThrow(EvidenceError);
+    const base = runEvidence();
+    const windows = base.windows.map((w) => ({ ...w, natives: natives as never }));
+    expect(() => buildRecords({ ...base, windows }, ctx)).toThrow(EvidenceError);
+  });
+
   it('flags a resolution mismatch on the tests that ran the importer', () => {
     const base = runEvidence();
     const windows = base.windows.map((w) =>

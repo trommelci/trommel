@@ -217,6 +217,7 @@ class TrommelProvider {
       files: payload.files,
       resolutions: payload.resolutions,
       children: payload.children,
+      natives: payload.natives,
       envRead: payload.envRead,
       environment: payload.environment,
       pid: payload.pid,
@@ -230,7 +231,7 @@ class TrommelProvider {
     const state = recorderState();
     const mainCaptured: Captured = state
       ? state.drain()
-      : { files: [], resolutions: [], children: [], envRead: [] };
+      : { files: [], resolutions: [], children: [], natives: [], envRead: [] };
 
     const rootConfig = isRecord(this.ctx) && isRecord(this.ctx['config']) ? this.ctx['config'] : {};
     const providerSelf = realpathOrKeep(this.rawFs, fileURLToPath(import.meta.url));
@@ -270,6 +271,7 @@ class TrommelProvider {
       ],
       transformed,
       children: [...mainCaptured.children, ...this.beforeBuffers.flatMap((b) => b.children)],
+      natives: [...mainCaptured.natives, ...this.beforeBuffers.flatMap((b) => b.natives)],
       outcomes: collectOutcomes(this.ctx, this.rawFs),
       bookkeeping: collectBookkeeping(this.ctx, this.vitestVersion, mainCaptured.files, this.rawFs),
     };

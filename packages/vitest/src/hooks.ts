@@ -1654,6 +1654,7 @@ export function installHooks(options: HookOptions): RecorderState {
         files: fileEvents.splice(0, fileEvents.length),
         resolutions: resolutions.splice(0, resolutions.length),
         children: children.splice(0, children.length),
+        natives: [],
         envRead: [...envRead].sort(),
       };
       envRead.clear();

@@ -6,7 +6,7 @@ import type { Vfs } from '../resolve/resolver.ts';
 import type { RunnerAlias } from '../graph/alias.ts';
 import { runnerConfigDigest } from './config.ts';
 import { closureOf, type ClosureContext, type DynamicGraph } from './closure.ts';
-import type { ProjectEvidence, RunEvidence, Window } from './evidence.ts';
+import type { NativeReader, ProjectEvidence, RunEvidence, Window } from './evidence.ts';
 import { closureDigest, compareRecordsCanonical, compareStrings } from './file.ts';
 import { mapLocation } from './map-path.ts';
 import { externalPath, observe, type ObserveContext, type Observed } from './observe.ts';
@@ -92,6 +92,28 @@ function setHash(hashes: Map<string, string | null>, key: string, hash: string |
     throw new EvidenceError(`two observed resolutions hash node ${JSON.stringify(key)} differently`);
   }
   hashes.set(key, hash);
+}
+
+/** The evidence's native readers, checked: a list that cannot be read must not pass for an empty one. */
+function nativeReaders(value: unknown, where: string): readonly NativeReader[] {
+  if (!Array.isArray(value)) {
+    throw new EvidenceError(`${where} has no list of native readers`);
+  }
+  for (const item of value as unknown[]) {
+    const entry = typeof item === 'object' && item !== null ? (item as Partial<Record<keyof NativeReader, unknown>>) : null;
+    if (typeof entry?.reader !== 'string' || entry.reader === '' || typeof entry.allowed !== 'boolean') {
+      throw new EvidenceError(`${where} has a native reader that is no { reader, allowed }`);
+    }
+  }
+  return value as readonly NativeReader[];
+}
+
+/** A `native-read` detail: a name as it is, an addon's path as the repository's, or its file name outside it. */
+function nativeDetail(root: string, reader: string): string {
+  if (!isAbsolutePathForRoot(root, reader)) {
+    return reader;
+  }
+  return toRepoPath(root, reader) ?? reader.slice(Math.max(reader.lastIndexOf('/'), reader.lastIndexOf('\\')) + 1);
 }
 
 /** A reported path made repository-relative: `null` when it lies outside the repository. */
@@ -181,6 +203,10 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
 
   // 1. Scopes.
   const { held, unrecorded } = scopeEvidence(run);
+  const runNatives = nativeReaders(run.natives, 'the run');
+  for (const window of run.windows) {
+    nativeReaders(window.natives, `a window of worker ${JSON.stringify(window.worker)}`);
+  }
 
   // 2. Resolutions: one pass over the run's pairs and every window's.
   const pairs = new PairResolver({ index: ctx.index, vfs: ctx.vfs, aliases: ctx.aliases });
@@ -534,6 +560,11 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     for (const child of [...run.children, ...windows.flatMap((window) => window.children)]) {
       if (!child.allowed) {
         flags.push(['subprocess', child.command]);
+      }
+    }
+    for (const native of [...runNatives, ...windows.flatMap((window) => window.natives)]) {
+      if (!native.allowed) {
+        flags.push(['native-read', nativeDetail(run.root, native.reader)]);
       }
     }
 

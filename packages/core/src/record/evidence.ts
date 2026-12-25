@@ -53,6 +53,14 @@ export interface ChildStart {
   readonly allowed: boolean;
 }
 
+/** Code that opens files in native code, so its reads leave no event (DECISIONS 66 item 17). */
+export interface NativeReader {
+  /** A package's name, a built-in module such as `node:sqlite`, or an addon's absolute path. */
+  readonly reader: string;
+  /** Known to read nothing of the repository that the run does not report. */
+  readonly allowed: boolean;
+}
+
 export interface Window {
   readonly project: string;
   readonly testFiles: readonly string[];
@@ -64,6 +72,8 @@ export interface Window {
   readonly files: readonly FileEvent[];
   readonly resolutions: readonly ObservedResolution[];
   readonly children: readonly ChildStart[];
+  /** A worker's native readers stay: each window holds all of its process's or thread's so far. */
+  readonly natives: readonly NativeReader[];
   readonly envRead: readonly string[];
   /** Already hashed, by hashEnvironment. */
   readonly environment: Readonly<Record<string, string | null>>;
@@ -109,6 +119,8 @@ export interface RunEvidence {
   readonly resolutions: readonly ObservedResolution[];
   readonly transformed: readonly TransformedModule[];
   readonly children: readonly ChildStart[];
+  /** The main process's native readers, and those a worker had before its first window. */
+  readonly natives: readonly NativeReader[];
   readonly windows: readonly Window[];
   readonly outcomes: readonly Outcome[];
   /**

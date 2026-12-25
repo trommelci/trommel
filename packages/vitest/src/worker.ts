@@ -246,6 +246,7 @@ export async function takeCoverage(): Promise<WindowPayload> {
     files: captured.files,
     resolutions: captured.resolutions,
     children: captured.children,
+    natives: captured.natives,
     envRead: captured.envRead,
     environment: wState.environment,
     pid: process.pid,

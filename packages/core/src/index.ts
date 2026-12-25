@@ -57,6 +57,7 @@ export type {
   RunEvidence,
   TransformedModule,
   Window,
+  NativeReader,
 } from './record/evidence.ts';
 export { mapLocation, packageNode, type Mapped, type MappingContext } from './record/map-path.ts';
 export { buildRecords, type BuildContext, type RunReport } from './record/build.ts';
