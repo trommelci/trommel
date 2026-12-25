@@ -1,5 +1,7 @@
 import type { ChildStart, FileEvent, NativeReader, ObservedResolution } from '@trommel/core';
 
+import type { BundlerBuild } from './bundlers.ts';
+
 export const RECORDER_STATE = Symbol.for('trommel.recorder');
 
 export const ENV = {
@@ -19,6 +21,8 @@ export interface Captured {
   readonly resolutions: ObservedResolution[];
   readonly children: ChildStart[];
   readonly natives: NativeReader[];
+  /** The builds of esbuild and Rolldown that the main process started. */
+  readonly builds: BundlerBuild[];
   readonly envRead: string[];
 }
 

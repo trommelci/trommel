@@ -217,6 +217,26 @@ describe('provider', () => {
     expect(hasNoFunctions(run.rootOptions)).toBe(true);
   });
 
+  // Vite bundles a configuration file natively. No project reports the root's own when there are several.
+  it("reports the files the root's configuration imports, as reads of the run", { timeout: 120_000 }, () => {
+    const fixture = fixtureRepo('basic', {
+      extra: {
+        'conf/root.ts': "export const name = 'root';\n",
+        'fixture.config.ts': "import { name } from './conf/root';\nexport default { define: { NAME: JSON.stringify(name) }, test: { projects: ['./p/vite.a.config.ts'] } };\n",
+        'p/vite.a.config.ts': "export default { test: { name: 'a', root: '.', globals: true, include: ['**/*.none'], passWithNoTests: true } };\n",
+      },
+    });
+    dirs.push(fixture);
+    const outDir = makeTmp();
+
+    runFixture(fixture, outDir, { extraArgs: ['--passWithNoTests'] });
+    const { run } = readEvidenceFiles(outDir);
+    for (const file of ['fixture.config.ts', 'conf/root.ts']) {
+      const real = fs.realpathSync.native(join(fixture, file));
+      expect(run.files.some((e) => e.op === 'read' && e.real === real && e.by === undefined), file).toBe(true);
+    }
+  });
+
   it('sets preload false when the preload did not run', { timeout: 120_000 }, () => {
     const fixture = fixtureRepo('basic');
     dirs.push(fixture);

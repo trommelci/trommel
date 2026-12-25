@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { esbuildRequests } from '../src/bundlers.ts';
+
 import type { Captured } from '../src/payload.ts';
 import { cleanEnv } from './helpers/clean-env.ts';
 import { installedAddon } from './helpers/installed.ts';
@@ -116,5 +118,85 @@ describe('built-ins that open files themselves', () => {
     expect(out['wasi']).toEqual([reader('node:wasi')]);
     expect(out['sqlite']).toEqual([reader('node:sqlite'), reader('node:wasi')]);
     expect(out['missing']).toEqual([reader('process.moduleLoadList')]);
+  });
+});
+
+/** A packet as esbuild's library writes it: its length, its id, then one tagged value. */
+function packet(id: number, value: unknown, response = false): Buffer {
+  const size = (n: number): Buffer => {
+    const out = Buffer.alloc(4);
+    out.writeUInt32LE(n);
+    return out;
+  };
+  const text = (t: string): Buffer => Buffer.concat([size(Buffer.byteLength(t)), Buffer.from(t)]);
+  const tagged = (v: unknown): Buffer => {
+    const of = (tag: number, ...rest: Buffer[]): Buffer => Buffer.concat([Buffer.from([tag]), ...rest]);
+    if (v === null) return of(0);
+    if (typeof v === 'boolean') return of(1, Buffer.from([Number(v)]));
+    if (typeof v === 'number') return of(2, size(v));
+    if (typeof v === 'string') return of(3, text(v));
+    if (v instanceof Uint8Array) return of(4, size(v.length), Buffer.from(v));
+    if (Array.isArray(v)) return of(5, size(v.length), ...v.map(tagged));
+    const entries = Object.entries(v as object);
+    return of(6, size(entries.length), ...entries.flatMap(([key, item]) => [text(key), tagged(item)]));
+  };
+  const body = Buffer.concat([size((id << 1) | Number(response)), tagged(value)]);
+  return Buffer.concat([size(body.length), body]);
+}
+
+describe('the requests of an esbuild service', () => {
+  const root = tmpdir();
+  const request = (over: object = {}): object => ({
+    command: 'build',
+    key: 0,
+    entries: [['', 'a.js']],
+    flags: ['--bundle'],
+    stdinContents: null,
+    absWorkingDir: root,
+    context: false,
+    ...over,
+  });
+  const read = (chunks: readonly Uint8Array[]): { builds: unknown[]; reads: string[]; pending: boolean } => {
+    const builds: unknown[] = [];
+    const reads: string[] = [];
+    const reader = esbuildRequests(
+      (entries) => builds.push(entries),
+      (path) => reads.push(path),
+    );
+    for (const chunk of chunks) {
+      reader.write(chunk);
+    }
+    return { builds, reads, pending: reader.pending() };
+  };
+
+  it('are read however the writes are split or joined', () => {
+    const two = Buffer.concat([packet(0, request()), packet(1, request({ entries: [['out', 'b.js']] }))]);
+    const expected = { builds: [[join(root, 'a.js')], [join(root, 'b.js')]], reads: [], pending: false };
+    expect(read([two])).toEqual(expected);
+    expect(read([...two].map((byte) => Buffer.from([byte])))).toEqual(expected);
+    expect(read([two.subarray(0, 9)])).toEqual({ builds: [], reads: [], pending: true });
+  });
+
+  it('count as a build of unknown files when they cannot be read, or their command is not known', () => {
+    const unknown = (value: unknown): unknown[] => read([packet(0, value)]).builds;
+    expect(unknown(request({ stdinContents: Buffer.from('x') }))).toEqual([null]);
+    expect(unknown(request({ context: true }))).toEqual([null]);
+    expect(unknown(request({ flags: ['--inject:a.js'] }))).toEqual([null]);
+    expect(unknown(request({ entries: 'a.js' }))).toEqual([null]);
+    expect(unknown({ command: 'serve', key: 0 })).toEqual([null]);
+    expect(unknown({ command: 'resolve', key: 0 })).toEqual([null]);
+    expect(unknown('build')).toEqual([null]);
+    const broken = packet(0, request());
+    broken[8] = 99;
+    expect(read([broken]).builds).toEqual([null]);
+  });
+
+  it('read no file for a transform, a message or a metafile, nor in an answer to the service', () => {
+    const quiet = [{ command: 'transform', inputFS: false }, { command: 'format-msgs' }, { command: 'analyze-metafile' }, { command: 'error' }];
+    expect(read(quiet.map((value, id) => packet(id, value)))).toEqual({ builds: [], reads: [], pending: false });
+    expect(read([packet(0, request(), true)]).builds).toEqual([]);
+    // A large input goes through a file.
+    const big = { command: 'transform', inputFS: true, input: Buffer.from(join(root, 'big.js')) };
+    expect(read([packet(0, big)])).toEqual({ builds: [], reads: [join(root, 'big.js')], pending: false });
   });
 });

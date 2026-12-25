@@ -20,25 +20,33 @@ const errorOf = (call: () => void): readonly (string | null)[] => {
 };
 
 if (scenario === 'load-env-file') {
-  const original = process.loadEnvFile;
+  const original = Reflect.get(process, 'loadEnvFile') as (path?: unknown) => void;
   const missing = join(tmp, 'missing.env');
-  const plain = { name: original.name, length: original.length, missing: errorOf(() => original(missing)), wrong: errorOf(() => original(1 as never)) };
+  const plain = { name: original.name, length: original.length, missing: errorOf(() => {
+    original(missing);
+  }), wrong: errorOf(() => {
+    original(1);
+  }) };
   const state = installHooks({ role: 'worker', allowedChild: () => false });
   process.chdir(tmp);
   process.loadEnvFile();
   process.loadEnvFile('a.env');
-  process.loadEnvFile(Buffer.from(join(tmp, 'b.env')) as never);
+  process.loadEnvFile(Buffer.from(join(tmp, 'b.env')));
   process.loadEnvFile(pathToFileURL(join(tmp, 'c.env')));
   const wrapped = {
     name: process.loadEnvFile.name,
     length: process.loadEnvFile.length,
-    missing: errorOf(() => process.loadEnvFile(missing)),
-    wrong: errorOf(() => process.loadEnvFile(1 as never)),
+    missing: errorOf(() => {
+      process.loadEnvFile(missing);
+    }),
+    wrong: errorOf(() => {
+      process.loadEnvFile(1 as never);
+    }),
   };
   const loaded = [process.env['FROM_DEFAULT'], process.env['FROM_A'], process.env['FROM_B'], process.env['FROM_C']];
   process.stdout.write(JSON.stringify({ plain, wrapped, loaded, captured: state.drain() }));
 } else if (scenario === 'addons-main' || scenario === 'addons-worker') {
-  const original = process.dlopen;
+  const original = Reflect.get(process, 'dlopen') as { readonly name: string; readonly length: number };
   const plain = { name: original.name, length: original.length };
   const state = installHooks({ role: scenario === 'addons-main' ? 'main' : 'worker', allowedChild: () => false });
   const require = createRequire(import.meta.url);
@@ -59,10 +67,12 @@ if (scenario === 'load-env-file') {
     process.dlopen(module, join(tmp, addons[0]!));
     return Object.keys(module.exports).length;
   });
-  const failed = errorOf(() => process.dlopen({ exports: {} }, join(tmp, 'none.node')));
+  const failed = errorOf(() => {
+    process.dlopen({ exports: {} }, join(tmp, 'none.node'));
+  });
   const first = state.drain().natives;
   const second = state.drain().natives;
-  process.stdout.write(JSON.stringify({ plain, wrapped: { name: process.dlopen.name, length: process.dlopen.length }, twice, failed: failed[0], first, second }));
+  process.stdout.write(JSON.stringify({ plain, wrapped: { name: (Reflect.get(process, 'dlopen') as { readonly name: string }).name, length: (Reflect.get(process, 'dlopen') as { readonly length: number }).length }, twice, failed: failed[0], first, second }));
 } else if (scenario === 'builtins') {
   const state = installHooks({ role: 'worker', allowedChild: () => false });
   const require = createRequire(import.meta.url);

@@ -8,6 +8,7 @@ import util from 'node:util';
 
 import type { ChildStart, FileEvent, FileOp, NativeReader, ObservedResolution } from '@trommel/core';
 
+import { esbuildRequests, isEsbuildService, watchRolldown, type BundlerBuild, type RequestReader } from './bundlers.ts';
 import { ENV, RECORDER_STATE, type Captured, type RecorderState } from './payload.ts';
 
 export interface HookOptions {
@@ -490,6 +491,12 @@ export function installHooks(options: HookOptions): RecorderState {
   const addNative = (reader: string, allowed: boolean): void => {
     natives.set(`${allowed ? '+' : '-'}${reader}`, { reader, allowed });
   };
+
+  const builds: BundlerBuild[] = [];
+  const addBuild = (tool: BundlerBuild['tool'], entries: readonly string[] | null): void => {
+    builds.push({ tool, entries });
+  };
+  const serviceInputs: RequestReader[] = [];
 
   let depth = 0;
   const suppressed = new AsyncLocalStorage<boolean>();
@@ -1566,7 +1573,18 @@ export function installHooks(options: HookOptions): RecorderState {
       const name = packageOfRealPath(real);
       addNative(name ?? real, options.role === 'main' && name !== null && MAIN_ADDONS.test(name));
     }
-    return origDlopen.apply(this, args as never[]);
+    const result = origDlopen.apply(this, args as never[]);
+    // A worker that loaded the addon is flagged already.
+    if (options.role === 'main' && typeof args[1] === 'string') {
+      const loaded = isObjectRecord(args[0]) ? args[0]['exports'] : undefined;
+      const binding = packageOfRealPath(realPathOf(resolve(args[1])))?.startsWith('@rolldown/binding-') === true;
+      if (binding || (isObjectRecord(loaded) && 'BindingBundler' in loaded)) {
+        watchRolldown(loaded, (entries) => {
+          addBuild('rolldown', entries);
+        });
+      }
+    }
+    return result;
   };
   copyProps(origDlopen, dlopen);
   processObj['dlopen'] = dlopen;
@@ -1594,6 +1612,56 @@ export function installHooks(options: HookOptions): RecorderState {
     children.push({ command, allowed });
   };
 
+  // What the main process asks an esbuild service to do, read on the way into its stdin.
+  const serviceReader = (): RequestReader => {
+    const reader = esbuildRequests(
+      (entries) => {
+        addBuild('esbuild', entries);
+      },
+      (path) => {
+        recordFile('read', path, nowHr());
+      },
+    );
+    serviceInputs.push(reader);
+    return reader;
+  };
+  const bytesOf = (chunk: unknown, encoding: unknown): Uint8Array | null => {
+    if (typeof chunk === 'string') {
+      return Buffer.from(chunk, typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf8');
+    }
+    return chunk instanceof Uint8Array ? chunk : null;
+  };
+  const tapInput = (stdin: ObjectMap, reader: RequestReader): void => {
+    for (const method of ['write', 'end']) {
+      const orig = stdin[method] as Fn;
+      stdin[method] = function (this: unknown, ...args: unknown[]): unknown {
+        const bytes = bytesOf(args[0], args[1]);
+        if (bytes !== null) {
+          reader.write(bytes);
+        }
+        return orig.apply(this, args as never[]);
+      };
+    }
+  };
+  const watchService = (args: readonly unknown[], result: unknown): void => {
+    const file = args[0] instanceof URL ? fileURLToPath(args[0]) : asString(args[0]);
+    if (options.role !== 'main' || !isEsbuildService(file, Array.isArray(args[1]) ? args[1].map(String) : [])) {
+      return;
+    }
+    if (isObjectRecord(result) && isObjectRecord(result['stdin'])) {
+      tapInput(result['stdin'], serviceReader());
+      return;
+    }
+    // A sync call takes all of stdin at once, as its `input` option.
+    const input = args.find((arg) => isObjectRecord(arg) && 'input' in arg) as ObjectMap | undefined;
+    const bytes = input === undefined ? null : bytesOf(input['input'], input['encoding']);
+    if (bytes === null) {
+      addBuild('esbuild', null);
+    } else {
+      serviceReader().write(bytes);
+    }
+  };
+
   const cpObj = childProcess as unknown as ObjectMap;
   for (const method of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'] as const) {
     const orig = cpObj[method];
@@ -1602,18 +1670,28 @@ export function installHooks(options: HookOptions): RecorderState {
     }
     const origFn = orig as Fn;
     const wrapped = function (this: unknown, ...args: unknown[]): unknown {
-      if (isActive()) {
+      const active = isActive();
+      if (active) {
         recordChildStart(method, args);
       }
+      let result: unknown;
       depth++;
       try {
-        return origFn.apply(this, args as never[]);
+        result = origFn.apply(this, args as never[]);
       } finally {
         depth--;
       }
+      if (active) {
+        watchService(args, result);
+      }
+      return result;
     };
     copyProps(origFn, wrapped, (args) => {
       recordChildStart(method, args);
+      // The promisified form gives no chance to read what a service is sent.
+      if (options.role === 'main' && isEsbuildService(asString(args[0]), Array.isArray(args[1]) ? args[1].map(String) : [])) {
+        addBuild('esbuild', null);
+      }
     }, true);
     try {
       cpObj[method] = wrapped;
@@ -1706,8 +1784,12 @@ export function installHooks(options: HookOptions): RecorderState {
         resolutions: resolutions.splice(0, resolutions.length),
         children: children.splice(0, children.length),
         natives: [...natives.values(), ...loadedBuiltins()],
+        builds: builds.splice(0, builds.length),
         envRead: [...envRead].sort(),
       };
+      if (serviceInputs.some((input) => input.pending())) {
+        out.builds.push({ tool: 'esbuild', entries: null });
+      }
       envRead.clear();
       return out;
     },

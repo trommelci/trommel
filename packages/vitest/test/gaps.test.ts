@@ -9,6 +9,7 @@ import { parseRecords, type RecordsFile } from '@trommel/core';
 
 import { cleanEnv } from './helpers/clean-env.ts';
 import { fixtureRepo } from './helpers/fixture-repo.ts';
+import { installedPackages } from './helpers/installed.ts';
 import { vitestBin, vitestVersion } from './helpers/vitest-bin.ts';
 
 const CLI_MAIN = resolve(import.meta.dirname, '..', '..', 'cli', 'src', 'main.ts');
@@ -302,6 +303,186 @@ describe('the caller rule: every way a test can get a module text stays in its r
     const file = recordShape({ name: 'nothing', setup: "() => { process.env.THEME = 'dark'; }" });
     expect(closureOfOther(file)).not.toContain('f:src/theme.js');
     expect(file.records.map((r) => r.flags)).toEqual([[], []]);
+  });
+});
+
+// Code that reads in native code leaves no event, so its scope is flagged (DECISIONS 66 item 17). The
+// lockfile lists the packages: without it each record is flagged for the package, which hides the result.
+describe('native readers: a file that native code opens is in the record or the record is flagged', () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0, dirs.length)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  interface Native {
+    readonly name: string;
+    /** Packages the shape imports; it is skipped where the Vitest under test has none. */
+    readonly packages?: readonly string[];
+    readonly files: Readonly<Record<string, string>>;
+  }
+
+  const vitePackage = createRequire(fs.realpathSync.native(vitestBin())).resolve('vite/package.json');
+  const viteMajor = Number((JSON.parse(fs.readFileSync(vitePackage, 'utf8')) as { version: string }).version.split('.')[0]);
+
+  const CONFIG = 'fixture.config.js';
+  const config = (test: string, rest = ''): string => `export default { test: { globals: true${test} }${rest} };\n`;
+  const PLAIN_OTHER = "export const other = process.env.THEME ?? 'dark';\n";
+
+  /** `setup.js` as the config's `globalSetup`, which puts `text` into the environment. */
+  const setup = (head: string, body: string): Record<string, string> => ({
+    'src/other.js': PLAIN_OTHER,
+    [CONFIG]: config(", globalSetup: ['./setup.js']"),
+    'setup.js': `import path from 'node:path';\n${head}\nconst theme = path.resolve('src/theme.js');\nexport default async () => { ${body} process.env.THEME = String(text).includes('dark') ? 'dark' : 'none'; };\n`,
+  });
+  /** A plugin whose transform of `src/other.js` puts `text` into it. */
+  const plugin = (head: string, body: string): Record<string, string> => ({
+    'src/other.js': "export const other = '__THEME__';\n",
+    [CONFIG]: `import path from 'node:path';\n${head}\nconst theme = path.resolve('src/theme.js');\n${config('', `, plugins: [{ name: 'p', async transform(code) { if (code.includes('__THEME__')) { ${body} return code.replace('__THEME__', String(text).includes('dark') ? 'dark' : 'none'); } } }]`)}`,
+  });
+  const inTest = (head: string, body: string): Record<string, string> => ({
+    'src/other.js': PLAIN_OTHER,
+    [CONFIG]: config(''),
+    'test/other.test.js': `import path from 'node:path';\nimport { other } from '../src/other.js';\n${head}\nconst theme = path.resolve('src/theme.js');\ntest('other', async () => { ${body} expect(String(text) + other).toContain('dark'); });\n`,
+  });
+
+  const esbuild = [
+    "import { build } from 'esbuild';",
+    'const r = await build({ entryPoints: [theme], bundle: true, write: false }); const text = r.outputFiles[0].text;',
+  ] as const;
+  const rolldown = [
+    "import { rolldown } from 'rolldown';",
+    "const b = await rolldown({ input: theme }); const text = (await b.generate({ format: 'esm' })).output[0].code; await b.close();",
+  ] as const;
+
+  function record(shape: Native): { readonly skipped: true } | { readonly skipped: false; readonly file: RecordsFile } {
+    const installed = installedPackages(shape.packages ?? []);
+    if (installed === null) {
+      return { skipped: true };
+    }
+    const repo = fixtureRepo('caller-rule', { extra: { ...installed.files, 'src/other.js': PLAIN_OTHER, ...shape.files } });
+    dirs.push(repo);
+    installed.copyInto(repo);
+    return { skipped: false, file: recordFixture(repo).file };
+  }
+
+  const other = (file: RecordsFile): RecordsFile['records'][number] => file.records.find((r) => r.test === 'test/other.test.js')!;
+
+  it.for<Native & { readonly flag: string | RegExp }>([
+    { name: 'an esbuild build in globalSetup', packages: ['esbuild'], files: setup(...esbuild), flag: 'esbuild' },
+    { name: 'an esbuild build in a plugin', packages: ['esbuild'], files: plugin(...esbuild), flag: 'esbuild' },
+    {
+      name: 'an esbuild build with stdin contents',
+      packages: ['esbuild'],
+      files: setup(
+        "import { build } from 'esbuild';",
+        "const r = await build({ stdin: { contents: \"export * from './src/theme.js'\", resolveDir: '.' }, bundle: true, write: false, format: 'esm' }); const text = r.outputFiles[0].text;",
+      ),
+      flag: 'esbuild',
+    },
+    {
+      name: 'an esbuild build of the config file that injects another file',
+      packages: ['esbuild'],
+      files: {
+        'src/side.js': "globalThis.side = 'dark';\n",
+        ...setup(
+          "import { build } from 'esbuild';",
+          "const r = await build({ entryPoints: [path.resolve('fixture.config.js')], inject: [path.resolve('src/side.js')], bundle: true, write: false, platform: 'node' }); const text = r.outputFiles[0].text;",
+        ),
+      },
+      flag: 'esbuild',
+    },
+    { name: 'a Rolldown build in globalSetup', packages: ['rolldown'], files: setup(...rolldown), flag: 'rolldown' },
+    { name: 'a Rolldown build in a plugin', packages: ['rolldown'], files: plugin(...rolldown), flag: 'rolldown' },
+    { name: 'a Rolldown build in a test', packages: ['rolldown'], files: inTest(...rolldown), flag: /^@rolldown\/binding-/ },
+    {
+      name: 'node:sqlite in a test',
+      files: inTest(
+        "import { createRequire } from 'node:module';\nconst { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');",
+        "const db = new DatabaseSync(':memory:'); db.close(); const text = 'dark';",
+      ),
+      flag: 'node:sqlite',
+    },
+  ])('flags $name', { timeout: 120_000 }, (shape, context) => {
+    const result = record(shape);
+    if (result.skipped) {
+      context.skip(`${shape.packages!.join(', ')} is not installed beside this Vite`);
+      return;
+    }
+    const details = other(result.file).flags.filter(([kind]) => kind === 'native-read').map(([, detail]) => detail);
+    expect(details).toContainEqual(typeof shape.flag === 'string' ? shape.flag : expect.stringMatching(shape.flag));
+  });
+
+  it('holds the file process.loadEnvFile reads in a test', { timeout: 120_000 }, () => {
+    const result = record({
+      name: 'loadEnvFile',
+      files: {
+        'conf/theme.env': 'THEME_X=dark\n',
+        ...inTest('', "process.loadEnvFile(path.resolve('conf/theme.env')); const text = process.env.THEME_X;"),
+      },
+    });
+    const rec = other((result as { readonly file: RecordsFile }).file);
+    expect(rec.closure.map(([k]) => k)).toContain('f:conf/theme.env');
+    expect(rec.flags).toEqual([]);
+  });
+
+  // The configuration bundle is the one build an ordinary run makes: Vite's own, through esbuild or Rolldown.
+  const HELPER = { 'conf/helper.js': "export const name = 'helper';\n" };
+  const useHelper = "import { name } from './conf/helper.js';\n";
+  it.for<Native>([
+    { name: 'nothing but a config file', files: { [CONFIG]: config('') } },
+    { name: 'a config file that imports another', files: { ...HELPER, [CONFIG]: `${useHelper}${config('', ', define: { NAME: JSON.stringify(name) }')}` } },
+    {
+      name: 'a config in TypeScript',
+      files: {
+        'conf/helper.ts': "export const name: string = 'helper';\n",
+        [CONFIG]: "export { default } from './fixture.config.ts';\n",
+        'fixture.config.ts': `import { name } from './conf/helper.ts';\nexport default { test: { globals: true }, define: { NAME: JSON.stringify(name) } };\n`,
+      },
+    },
+    {
+      name: 'two projects with config files of their own',
+      files: {
+        ...HELPER,
+        // Only the root's configuration imports this one, and no project reports it.
+        'conf/root.js': "export const name = 'root';\n",
+        [CONFIG]: `${useHelper.replace('helper', 'root')}export default { define: { NAME: JSON.stringify(name) }, test: { projects: ['./p/vite.a.config.js', './p/vite.b.config.js'] } };\n`,
+        'vitest.workspace.js': "export default ['./p/vite.a.config.js', './p/vite.b.config.js'];\n",
+        'p/vite.a.config.js': `import path from 'node:path';\n${useHelper.replace('./', '../')}export default { define: { NAME: JSON.stringify(name) }, test: { name: 'a', root: path.resolve(import.meta.dirname, '..'), globals: true, include: ['test/other.test.js'] } };\n`,
+        'p/vite.b.config.js': `import path from 'node:path';\nexport default { test: { name: 'b', root: path.resolve(import.meta.dirname, '..'), globals: true, include: ['test/theme.test.js'] } };\n`,
+      },
+    },
+    {
+      name: 'a project that extends another config file',
+      files: {
+        ...HELPER,
+        [CONFIG]: "export default { test: { projects: [{ extends: './p/vite.base.config.js', test: { name: 'a', include: ['test/*.test.js'] } }] } };\n",
+        'vitest.workspace.js': "export default [{ extends: './p/vite.base.config.js', test: { name: 'a', include: ['test/*.test.js'] } }];\n",
+        'p/vite.base.config.js': `${useHelper.replace('./', '../')}export default { define: { NAME: JSON.stringify(name) }, test: { globals: true } };\n`,
+      },
+    },
+    {
+      name: 'esbuild and Rolldown used on text alone',
+      packages: viteMajor === 6 ? ['esbuild'] : ['rolldown'],
+      files: plugin(
+        viteMajor === 6 ? "import { transform } from 'esbuild';" : "import { parseAst } from 'rolldown/parseAst';",
+        viteMajor === 6 ? "const text = (await transform(\"const a = 'dark'\")).code;" : "const text = JSON.stringify(parseAst(\"const a = 'dark'\"));",
+      ),
+    },
+  ])('leaves an ordinary project unflagged: $name', { timeout: 120_000 }, (shape, context) => {
+    const result = record(shape);
+    if (result.skipped) {
+      context.skip(`${shape.packages!.join(', ')} is not installed beside this Vite`);
+      return;
+    }
+    expect(result.file.records.flatMap((r) => r.flags)).toEqual([]);
+    expect(result.file.records.length).toBeGreaterThanOrEqual(2);
+    // What a configuration file imports is in the record of each test it configures.
+    for (const helper of Object.keys(shape.files).filter((name) => name.startsWith('conf/'))) {
+      expect(other(result.file).closure.map(([k]) => k)).toContain(`f:${helper}`);
+    }
   });
 });
 

@@ -23,7 +23,7 @@ import {
   viteVersionOf,
   vitestVersionOf,
 } from './adapters/vitest.ts';
-import { installHooks, recorderState } from './hooks.ts';
+import { installHooks, normalizePrefix, recorderState, unmarkedReadEvent } from './hooks.ts';
 import { ENV, EVIDENCE_FORMAT, RECORDER, WINDOW_FORMAT, type Captured, type WindowPayload } from './payload.ts';
 import { isGlobalSetupResolution, reportConfig, stripRuntimeOptions } from './report-config.ts';
 import { mainAllowedChild, startupFlag } from './role.ts';
@@ -231,7 +231,7 @@ class TrommelProvider {
     const state = recorderState();
     const mainCaptured: Captured = state
       ? state.drain()
-      : { files: [], resolutions: [], children: [], natives: [], envRead: [] };
+      : { files: [], resolutions: [], children: [], natives: [], builds: [], envRead: [] };
 
     const rootConfig = isRecord(this.ctx) && isRecord(this.ctx['config']) ? this.ctx['config'] : {};
     const providerSelf = realpathOrKeep(this.rawFs, fileURLToPath(import.meta.url));
@@ -250,6 +250,28 @@ class TrommelProvider {
       runtimeImports,
     );
     const requestedReads = this.adapter.collectRequestedReads(this.viteRequests, this.rawFs, runtimeImports);
+    // Vite bundles each configuration file natively, so the root's own, which no project reports when
+    // there are several, is read here with the files it imports (DECISIONS 66 item 17).
+    const rootVite = isRecord(this.ctx) && isRecord(this.ctx['vite']) ? this.ctx['vite']['config'] : undefined;
+    const rootConfigFile = isRecord(rootVite) && typeof rootVite['configFile'] === 'string' ? rootVite['configFile'] : null;
+    const rootImports =
+      rootConfigFile !== null && isRecord(rootVite) && Array.isArray(rootVite['configFileDependencies'])
+        ? rootVite['configFileDependencies'].filter((dep): dep is string => typeof dep === 'string')
+        : [];
+    const rootConfigReads = (rootConfigFile === null ? [] : [rootConfigFile, ...rootImports])
+      .map((file) => unmarkedReadEvent(resolve(this.root, file), 0, this.rawFs))
+      .filter((event) => event !== null);
+    const fileKey = (file: string): string => normalizePrefix(realpathOrKeep(this.rawFs, file));
+    const configFiles = new Set(
+      [rootConfigFile, ...this.projects.map((project) => project.reported.configFile)]
+        .filter((file): file is string => file !== null)
+        .map(fileKey),
+    );
+    // A build is Vite's own when every entry is a configuration file whose dependencies the run reports.
+    const builds = mainCaptured.builds.map(({ tool, entries }) => ({
+      reader: tool,
+      allowed: entries !== null && entries.length > 0 && entries.every((entry) => configFiles.has(fileKey(entry))),
+    }));
     const runEvidence: Omit<RunEvidence, 'windows'> & { readonly format: typeof EVIDENCE_FORMAT } = {
       format: EVIDENCE_FORMAT,
       root: this.root,
@@ -259,7 +281,7 @@ class TrommelProvider {
       clearing: this.clearing,
       rootOptions: normalizeConfigValue(stripRuntimeOptions(rootConfig), this.root),
       projects: this.projects,
-      files: [...mainCaptured.files, ...requestedReads, ...this.beforeBuffers.flatMap((b) => b.files)],
+      files: [...mainCaptured.files, ...rootConfigReads, ...requestedReads, ...this.beforeBuffers.flatMap((b) => b.files)],
       resolutions: [
         ...this.viteResolutions.filter(
           (r) =>
@@ -271,7 +293,7 @@ class TrommelProvider {
       ],
       transformed,
       children: [...mainCaptured.children, ...this.beforeBuffers.flatMap((b) => b.children)],
-      natives: [...mainCaptured.natives, ...this.beforeBuffers.flatMap((b) => b.natives)],
+      natives: [...mainCaptured.natives, ...builds, ...this.beforeBuffers.flatMap((b) => b.natives)],
       outcomes: collectOutcomes(this.ctx, this.rawFs),
       bookkeeping: collectBookkeeping(this.ctx, this.vitestVersion, mainCaptured.files, this.rawFs),
     };

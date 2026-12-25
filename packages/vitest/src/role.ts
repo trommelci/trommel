@@ -1,6 +1,5 @@
 import fs from 'node:fs';
-import { basename } from 'node:path';
-
+import { isEsbuildService } from './bundlers.ts';
 import { recorderState } from './hooks.ts';
 
 const ROLLUP_REPORT_SCRIPT =
@@ -109,8 +108,7 @@ export function mainAllowedChild(file: string, args: readonly string[]): boolean
   ) {
     return true;
   }
-  const base = basename(file.replaceAll('\\', '/'));
-  if ((base === 'esbuild' || base.toLowerCase() === 'esbuild.exe') && args.some((a) => a.startsWith('--service'))) {
+  if (isEsbuildService(file, args)) {
     return true;
   }
   const real = tryRealpath(file).replaceAll('\\', '/');
