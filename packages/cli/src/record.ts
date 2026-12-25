@@ -29,6 +29,7 @@ import { CONFIG_FILE, discoverTests, parseConfig, rulesOf, type TrommelConfig } 
 const EVIDENCE_FORMAT = 'trommel-evidence-1';
 const WINDOW_FORMAT = 'trommel-window-1';
 const REFUSED_SUBCOMMANDS: ReadonlySet<string> = new Set(['watch', 'dev', 'bench', 'init', 'list']);
+const SUBCOMMANDS: ReadonlySet<string> = new Set([...REFUSED_SUBCOMMANDS, 'run', 'related']);
 
 /** Flags injected after `vitest [run|related]` so Vitest uses Trommel's coverage provider. */
 export function coverageFlags(provider: string): readonly string[] {
@@ -60,6 +61,12 @@ export function prepareCommand(argv: readonly string[], provider: string): reado
   const after = argv[idx + 1];
   if (after !== undefined && REFUSED_SUBCOMMANDS.has(after)) {
     throw new UsageError(`trommel record cannot run "vitest ${after}"; use "vitest run" or "vitest related"`);
+  }
+  // Vitest takes its subcommand after options too, but only Vitest knows which options take a value.
+  const end = argv.indexOf('--', idx + 1);
+  const late = after?.startsWith('-') === true ? argv.slice(idx + 2, end === -1 ? undefined : end).find((arg) => SUBCOMMANDS.has(arg)) : undefined;
+  if (late !== undefined) {
+    throw new UsageError(`trommel record needs "${late}" right after "vitest", before the options: vitest ${late} ${after!} ...`);
   }
   const flags = coverageFlags(provider);
   if (after === 'run' || after === 'related') {
@@ -366,7 +373,7 @@ function readGitlinks(root: string): ReadonlySet<string> {
   const res = spawnSync('git', ['ls-files', '-z', '-s'], {
     cwd: root,
     encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
+    maxBuffer: Infinity,
   });
   if (res.error !== undefined) {
     throw res.error;
@@ -474,6 +481,7 @@ export function worktreeLookups(
       cwd: root,
       input: `${regularFiles.join('\n')}\n`,
       encoding: 'utf8',
+      maxBuffer: Infinity,
     });
     if (res.error !== undefined) {
       throw res.error;
@@ -508,6 +516,7 @@ export function worktreeLookups(
         cwd: realRoot,
         input: `${queries.join('\0')}\0`,
         encoding: 'utf8',
+        maxBuffer: Infinity,
       });
       if (res.error !== undefined) {
         throw res.error;

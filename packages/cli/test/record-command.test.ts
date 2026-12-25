@@ -43,6 +43,14 @@ describe('prepareCommand', () => {
       expected: ['node', 'node_modules/vitest/vitest.mjs', 'run', ...FLAGS],
     },
     {
+      argv: ['npx', 'vitest', '--config', 'x.config.js', 'src/run', '--', 'run'],
+      expected: ['npx', 'vitest', 'run', ...FLAGS, '--config', 'x.config.js', 'src/run', '--', 'run'],
+    },
+    {
+      argv: ['npx', 'vitest', 'src', 'run'],
+      expected: ['npx', 'vitest', 'run', ...FLAGS, 'src', 'run'],
+    },
+    {
       argv: ['C:\\r\\node_modules\\.bin\\vitest.cmd'],
       expected: ['C:\\r\\node_modules\\.bin\\vitest.cmd', 'run', ...FLAGS],
     },
@@ -59,6 +67,9 @@ describe('prepareCommand', () => {
     ['npx', 'vitest', 'list'],
     ['npx', 'vitest', 'run', '--coverage.enabled=false'],
     ['npx', 'vitest', 'run', '--coverage'],
+    ['npx', 'vitest', '--config', 'x.config.js', 'run'],
+    ['npx', 'vitest', '--config', 'x.config.js', 'related', 'a.ts'],
+    ['npx', 'vitest', '--root', 'app', 'watch'],
   ])('rejects %j', (...argv) => {
     expect(() => prepareCommand(argv, PROVIDER)).toThrow(UsageError);
   });
@@ -217,6 +228,22 @@ describe('worktreeLookups with symlinks', () => {
     expect(uncached.ignored('node_modules/foo/index.js')).toBe(true);
     expect(uncached.ignored('link-in/ignored.log')).toBe(true);
     expect(uncached.ignored('link-out/ext.js')).toBe(false);
+  });
+});
+
+describe('worktreeLookups with many paths', () => {
+  it('reads more of an answer than a process may write by default', () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'trommel-lk-many-')));
+    try {
+      execFileSync('git', ['init', '-q', '.'], { cwd: root });
+      writeFileSync(join(root, '.gitignore'), 'node_modules\n');
+      const long = 'a-name-of-an-ordinary-length-for-a-file-of-a-package-'.repeat(2);
+      const paths = Array.from({ length: 12_000 }, (_, i) => `node_modules/big/${long}${i}.js`);
+      const lookups = worktreeLookups(root, 'sha1', paths);
+      expect(paths.every((path) => lookups.ignored(path))).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
