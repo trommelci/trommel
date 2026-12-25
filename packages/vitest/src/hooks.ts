@@ -1520,6 +1520,16 @@ export function installHooks(options: HookOptions): RecorderState {
   wrapGlob(fsObj, 'glob', 'cb');
   wrapGlob(fspObj, 'glob', 'promise');
 
+  // Node reads an env file in native code, `.env` in the working directory when it is given none.
+  installSyncWrapper(process as unknown as ObjectMap, 'loadEnvFile', {
+    before: (args) => {
+      const abs = resolvePathInput(args[0] ?? '.env');
+      if (abs !== null) {
+        recordFile('read', abs, nowHr());
+      }
+    },
+  });
+
   // Patch child_process functions.
   const recordChildStart = (
     method: 'spawn' | 'spawnSync' | 'exec' | 'execSync' | 'execFile' | 'execFileSync' | 'fork',
