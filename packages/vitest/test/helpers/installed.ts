@@ -16,6 +16,16 @@ export function packageDir(name: string, from: string = fs.realpathSync.native(v
   return null;
 }
 
+/** Whether this Node can load the addon: npm may install one built for another toolchain beside it. */
+function loads(addon: string): boolean {
+  try {
+    createRequire(addon)(addon);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** A native addon that is installed beside the Vitest under test, the smaller ones first. */
 export function installedAddon(): string {
   const vite = packageDir('vite')!;
@@ -30,7 +40,7 @@ export function installedAddon(): string {
           continue;
         }
         const addon = fs.readdirSync(join(parent, name)).find((file) => file.endsWith('.node'));
-        if (addon !== undefined) {
+        if (addon !== undefined && loads(join(parent, name, addon))) {
           return join(parent, name, addon);
         }
       }
