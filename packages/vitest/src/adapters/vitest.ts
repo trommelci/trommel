@@ -6,6 +6,10 @@ import type { FileEvent, Outcome } from '@trommel/core';
 
 import type { PoolSettings } from '../versions.ts';
 
+// Based on this file's own URL, so the static map can place what it names: a `u:` cause here would be in
+// every record of a repository that holds the recorder.
+const require = createRequire(import.meta.url);
+
 type ObjectRecord = Record<string, unknown>;
 
 function isRecord(value: unknown): value is ObjectRecord {
@@ -112,8 +116,8 @@ export function viteVersionOf(ctx: unknown, projects: readonly unknown[], rawFs:
   if (process.argv[1]) {
     try {
       const vitestDir = dirname(tryRealpath(rawFs, process.argv[1]));
-      const req = createRequire(join(vitestDir, 'package.json'));
-      const pkg = req('vite/package.json') as { version?: unknown };
+      const pkgPath = require.resolve('vite/package.json', { paths: [vitestDir] });
+      const pkg = JSON.parse(rawFs.readFileSync(pkgPath, 'utf8')) as { version?: unknown };
       if (typeof pkg.version === 'string') {
         return pkg.version;
       }
