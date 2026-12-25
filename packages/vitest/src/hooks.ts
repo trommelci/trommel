@@ -6,7 +6,7 @@ import { setImmediate } from 'node:timers';
 import { fileURLToPath } from 'node:url';
 import util from 'node:util';
 
-import type { ChildStart, FileEvent, FileOp, ObservedResolution } from '@trommel/core';
+import type { ChildStart, FileEvent, FileOp, NativeReader, ObservedResolution } from '@trommel/core';
 
 import { ENV, RECORDER_STATE, type Captured, type RecorderState } from './payload.ts';
 
@@ -246,6 +246,10 @@ function packageOfRealPath(realFile: string): string | null {
   return first;
 }
 
+// The addons the main process may load: Rollup's parses the text it is given, `fsevents` reports changes and
+// reads nothing, and Rolldown's reads files only where its builds are seen (DECISIONS 66 item 17).
+const MAIN_ADDONS = /^(?:@rollup\/rollup-[^/]*|fsevents|@rolldown\/binding-[^/]*)$/;
+
 function captureCallSites(): readonly NodeJS.CallSite[] {
   const prevPrepare: unknown = Reflect.get(Error, 'prepareStackTrace');
   const prevLimit = Error.stackTraceLimit;
@@ -466,6 +470,11 @@ export function installHooks(options: HookOptions): RecorderState {
   const resolutions: ObservedResolution[] = [];
   const children: ChildStart[] = [];
   const envRead = new Set<string>();
+  // Never emptied: what a process or thread loaded stays, so each later window holds it too.
+  const natives = new Map<string, NativeReader>();
+  const addNative = (reader: string, allowed: boolean): void => {
+    natives.set(`${allowed ? '+' : '-'}${reader}`, { reader, allowed });
+  };
 
   let depth = 0;
   const suppressed = new AsyncLocalStorage<boolean>();
@@ -1530,6 +1539,23 @@ export function installHooks(options: HookOptions): RecorderState {
     },
   });
 
+  // A native addon opens files itself. Every load counts, whatever code is running.
+  const processObj = process as unknown as ObjectMap;
+  const origDlopen = processObj['dlopen'] as Fn;
+  const dlopen = function (this: unknown, ...args: unknown[]): unknown {
+    if (typeof args[1] !== 'string') {
+      // Node turns any other value into a path itself; asking again could give another one.
+      addNative('process.dlopen', false);
+    } else {
+      const real = realPathOf(resolve(args[1])).replace(/^\\\\\?\\(?=[a-zA-Z]:)/, '');
+      const name = packageOfRealPath(real);
+      addNative(name ?? real, options.role === 'main' && name !== null && MAIN_ADDONS.test(name));
+    }
+    return origDlopen.apply(this, args as never[]);
+  };
+  copyProps(origDlopen, dlopen);
+  processObj['dlopen'] = dlopen;
+
   // Patch child_process functions.
   const recordChildStart = (
     method: 'spawn' | 'spawnSync' | 'exec' | 'execSync' | 'execFile' | 'execFileSync' | 'fork',
@@ -1664,7 +1690,7 @@ export function installHooks(options: HookOptions): RecorderState {
         files: fileEvents.splice(0, fileEvents.length),
         resolutions: resolutions.splice(0, resolutions.length),
         children: children.splice(0, children.length),
-        natives: [],
+        natives: [...natives.values()],
         envRead: [...envRead].sort(),
       };
       envRead.clear();

@@ -2,11 +2,12 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Captured } from '../src/payload.ts';
 import { cleanEnv } from './helpers/clean-env.ts';
+import { installedAddon } from './helpers/installed.ts';
 
 const CHILD = join(import.meta.dirname, 'helpers', 'native-child.ts');
 
@@ -54,5 +55,52 @@ describe('process.loadEnvFile', () => {
       ['read', join(tmp, 'c.env'), 'file'],
       ['read', join(tmp, 'missing.env'), null],
     ]);
+  });
+});
+
+describe('native addons', () => {
+  const addons = (tmp: string): void => {
+    const addon = installedAddon();
+    for (const path of [
+      'node_modules/sharp/a.node',
+      'node_modules/@rolldown/binding-x/b.node',
+      'node_modules/@rollup/rollup-x/c.node',
+      'node_modules/fsevents/d.node',
+      'node_modules/@rolldown/other/e.node',
+      'native/f.node',
+    ]) {
+      fs.mkdirSync(dirname(join(tmp, path)), { recursive: true });
+      fs.copyFileSync(addon, join(tmp, path));
+    }
+  };
+
+  interface Out {
+    readonly plain: unknown;
+    readonly wrapped: unknown;
+    readonly twice: readonly number[];
+    readonly failed: string | null;
+    readonly first: readonly { readonly reader: string; readonly allowed: boolean }[];
+    readonly second: readonly unknown[];
+  }
+
+  it.each([
+    { scenario: 'addons-main', exempt: ['@rolldown/binding-x', '@rollup/rollup-x', 'fsevents'] },
+    { scenario: 'addons-worker', exempt: [] },
+  ])('lists every addon a process loads, and allows only the three exemptions of the main one: $scenario', { timeout: 120_000 }, ({ scenario, exempt }) => {
+    const tmp = makeTmp();
+    addons(tmp);
+    const out = runChild(scenario, tmp) as Out;
+    expect(out.wrapped).toEqual(out.plain);
+    expect(out.twice[0]).toBeGreaterThan(0);
+    expect(out.twice[1]).toBe(out.twice[0]);
+    expect(out.failed).not.toBeNull();
+    const readers = new Map(out.first.map((n) => [n.reader.replaceAll('\\', '/'), n.allowed]));
+    const names = ['sharp', '@rolldown/binding-x', '@rollup/rollup-x', 'fsevents', '@rolldown/other'];
+    for (const name of names) {
+      expect(readers.get(name), name).toBe(exempt.includes(name));
+    }
+    expect(readers.get(join(tmp, 'native', 'f.node').replaceAll('\\', '/'))).toBe(false);
+    // A process or thread keeps what it loaded: each later window holds it too.
+    expect(out.second).toEqual(out.first);
   });
 });

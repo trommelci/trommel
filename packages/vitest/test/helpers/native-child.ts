@@ -1,4 +1,5 @@
 // Run one scenario under installed hooks, in a process of its own, and print what it saw.
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -36,6 +37,32 @@ if (scenario === 'load-env-file') {
   };
   const loaded = [process.env['FROM_DEFAULT'], process.env['FROM_A'], process.env['FROM_B'], process.env['FROM_C']];
   process.stdout.write(JSON.stringify({ plain, wrapped, loaded, captured: state.drain() }));
+} else if (scenario === 'addons-main' || scenario === 'addons-worker') {
+  const original = process.dlopen;
+  const plain = { name: original.name, length: original.length };
+  const state = installHooks({ role: scenario === 'addons-main' ? 'main' : 'worker', allowedChild: () => false });
+  const require = createRequire(import.meta.url);
+  const addons = [
+    'node_modules/sharp/a.node',
+    'node_modules/@rolldown/binding-x/b.node',
+    'node_modules/@rollup/rollup-x/c.node',
+    'node_modules/fsevents/d.node',
+    'node_modules/@rolldown/other/e.node',
+    'native/f.node',
+  ];
+  for (const addon of addons) {
+    require(join(tmp, addon));
+  }
+  // The same addon again, into a module of its own each time.
+  const twice = [0, 1].map(() => {
+    const module = { exports: {} as object };
+    process.dlopen(module, join(tmp, addons[0]!));
+    return Object.keys(module.exports).length;
+  });
+  const failed = errorOf(() => process.dlopen({ exports: {} }, join(tmp, 'none.node')));
+  const first = state.drain().natives;
+  const second = state.drain().natives;
+  process.stdout.write(JSON.stringify({ plain, wrapped: { name: process.dlopen.name, length: process.dlopen.length }, twice, failed: failed[0], first, second }));
 } else {
   throw new Error(`unknown scenario: ${scenario}`);
 }
