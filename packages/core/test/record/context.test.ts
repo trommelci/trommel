@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { envHash, normalizeConfigValue } from '../../src/index.ts';
+import { envHash, normalizeConfigValue, parseJsonc } from '../../src/index.ts';
 import { buildRecords } from '../../src/record/build.ts';
 import { encodeRecords } from '../../src/record/file.ts';
 import { recordContext } from '../../src/record/context.ts';
@@ -31,5 +31,6 @@ describe('recordContext', () => {
   it('the subpath exports are the index’s functions', async () => {
     expect((await import('@trommel/core/environment')).envHash).toBe(envHash);
     expect((await import('@trommel/core/record-config')).normalizeConfigValue).toBe(normalizeConfigValue);
+    expect((await import('@trommel/core/jsonc')).parseJsonc).toBe(parseJsonc);
   });
 });

@@ -10,6 +10,7 @@ import type { ChildStart, FileEvent, FileOp, NativeReader, ObservedResolution } 
 
 import { esbuildRequests, isEsbuildService, watchRolldown, type BundlerBuild, type RequestReader } from './bundlers.ts';
 import { ENV, RECORDER_STATE, type Captured, type RecorderState } from './payload.ts';
+import type { TsconfigLookup } from './tsconfigs.ts';
 
 export interface HookOptions {
   readonly role: 'main' | 'worker';
@@ -300,11 +301,12 @@ function recorderDirNorm(realpathNative: (path: string) => string): string {
 /**
  * Inspect V8 call sites to identify the nearest frame outside Node, V8 builtins, and the recorder.
  * Never skips evaluated code (`eval`, `new Function`, `vm`), stops at the first asynchronous frame,
- * and returns `null` when uncertain.
+ * and returns `null` when uncertain. The frames of the package `skip` are passed over.
  */
 export function directCaller(
   realpathNative: (path: string) => string = recorderState()?.raw.realpathSync.native ?? fs.realpathSync.native,
   realPathCache?: Map<string, string>,
+  skip?: string,
 ): DirectCaller | null {
   const sites = captureCallSites();
   const recDir = recorderDirNorm(realpathNative);
@@ -358,8 +360,12 @@ export function directCaller(
     if (isUnderPrefix(realFile, recDir)) {
       continue;
     }
+    const name = packageOfRealPath(realFile);
+    if (name !== null && name === skip) {
+      continue;
+    }
     return {
-      package: packageOfRealPath(realFile),
+      package: name,
       functionName: site.getFunctionName(),
       methodName: site.getMethodName(),
     };
@@ -503,6 +509,17 @@ export function installHooks(options: HookOptions): RecorderState {
     builds.push({ tool, entries });
   };
   const serviceInputs: RequestReader[] = [];
+  const tsconfigs = new Map<string, TsconfigLookup>();
+  const addTsconfig = (path: string, named: boolean): void => {
+    const t = nowHr();
+    tsconfigs.set(`${named ? '=' : '^'}${path}`, { path, named, t });
+    // A cache keeps the file it was made for, and any later lookup may use that cache.
+    for (const [key, lookup] of tsconfigs) {
+      if (lookup.named) {
+        tsconfigs.set(key, { ...lookup, t });
+      }
+    }
+  };
 
   let depth = 0;
   const suppressed = new AsyncLocalStorage<boolean>();
@@ -1585,8 +1602,12 @@ export function installHooks(options: HookOptions): RecorderState {
       const loaded = isObjectRecord(args[0]) ? args[0]['exports'] : undefined;
       const binding = packageOfRealPath(realPathOf(resolve(args[1])))?.startsWith('@rolldown/binding-') === true;
       if (binding || (isObjectRecord(loaded) && 'BindingBundler' in loaded)) {
-        watchRolldown(loaded, (entries) => {
-          addBuild('rolldown', entries);
+        watchRolldown(loaded, {
+          onBuild: (entries) => {
+            addBuild('rolldown', entries);
+          },
+          onTsconfig: addTsconfig,
+          byVite: () => directCaller(rawRealpathNative, undefined, 'rolldown')?.package === 'vite',
         });
       }
     }
@@ -1791,12 +1812,14 @@ export function installHooks(options: HookOptions): RecorderState {
         children: children.splice(0, children.length),
         natives: [...natives.values(), ...loadedBuiltins()],
         builds: builds.splice(0, builds.length),
+        tsconfigs: [...tsconfigs.values()],
         envRead: [...envRead].sort(),
       };
       if (serviceInputs.some((input) => input.pending())) {
         out.builds.push({ tool: 'esbuild', entries: null });
       }
       envRead.clear();
+      tsconfigs.clear();
       return out;
     },
     expectLoadRead,

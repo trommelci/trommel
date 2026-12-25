@@ -28,6 +28,7 @@ import { ENV, EVIDENCE_FORMAT, RECORDER, WINDOW_FORMAT, type Captured, type Wind
 import { isGlobalSetupResolution, reportConfig, stripRuntimeOptions } from './report-config.ts';
 import { mainAllowedChild, startupFlag } from './role.ts';
 import { supportFor } from './versions.ts';
+import { tsconfigReads } from './tsconfigs.ts';
 import { startCoverage, stopCoverage, takeCoverage } from './worker.ts';
 
 interface AfterSuiteMeta {
@@ -239,7 +240,7 @@ class TrommelProvider {
     const state = recorderState();
     const mainCaptured: Captured = state
       ? state.drain()
-      : { files: [], resolutions: [], children: [], natives: [], builds: [], envRead: [] };
+      : { files: [], resolutions: [], children: [], natives: [], builds: [], tsconfigs: [], envRead: [] };
 
     const rootConfig = isRecord(this.ctx) && isRecord(this.ctx['config']) ? this.ctx['config'] : {};
     const providerSelf = realpathOrKeep(this.rawFs, fileURLToPath(import.meta.url));
@@ -280,6 +281,11 @@ class TrommelProvider {
       reader: tool,
       allowed: entries !== null && entries.length > 0 && entries.every((entry) => configFiles.has(fileKey(entry))),
     }));
+    // Rolldown names only the last file of each search for a TypeScript configuration.
+    const tsconfigs = tsconfigReads(mainCaptured.tsconfigs, this.root, this.rawFs);
+    if (!tsconfigs.complete) {
+      builds.push({ reader: 'rolldown', allowed: false });
+    }
     const runEvidence: Omit<RunEvidence, 'windows'> & { readonly format: typeof EVIDENCE_FORMAT } = {
       format: EVIDENCE_FORMAT,
       root: this.root,
@@ -289,7 +295,7 @@ class TrommelProvider {
       clearing: this.clearing,
       rootOptions: normalizeConfigValue(stripRuntimeOptions(rootConfig), this.root),
       projects: this.projects,
-      files: [...mainCaptured.files, ...rootConfigReads, ...requestedReads, ...this.beforeBuffers.flatMap((b) => b.files)],
+      files: [...mainCaptured.files, ...rootConfigReads, ...tsconfigs.events, ...requestedReads, ...this.beforeBuffers.flatMap((b) => b.files)],
       resolutions: [
         ...this.viteResolutions.filter(
           (r) =>

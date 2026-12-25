@@ -415,6 +415,36 @@ describe('native readers: a file that native code opens is in the record or the 
     { name: 'a Rolldown build in a plugin', packages: ['rolldown'], files: plugin(...rolldown), flag: 'rolldown' },
     { name: 'a Rolldown build in a test', packages: ['rolldown'], files: inTest(...rolldown), flag: /^@rolldown\/binding-/ },
     {
+      name: "Rolldown's resolver in a plugin",
+      packages: ['rolldown'],
+      files: plugin(
+        "import { ResolverFactory } from 'rolldown/experimental';",
+        "const r = new ResolverFactory({ extensions: ['.local.js', '.js'] }).sync(path.resolve('src'), './theme'); const text = r.path.endsWith('theme.js') ? 'dark' : 'none';",
+      ),
+      flag: 'rolldown',
+    },
+    {
+      name: "a plugin's own copy of Vite's resolver",
+      packages: ['rolldown'],
+      files: plugin(
+        "import { viteResolvePlugin } from 'rolldown/experimental';",
+        "viteResolvePlugin({ resolveOptions: { isBuild: false, isBundled: false, isProduction: false, asSrc: true, preferRelative: false, root: path.resolve('.'), scan: false, mainFields: ['main'], conditions: [], externalConditions: [], extensions: ['.local.js', '.js'], tryIndex: true, preserveSymlinks: false, tsconfigPaths: false }, environmentConsumer: 'server', environmentName: 'ssr', convertExternalRequire: false, builtins: [], external: [], noExternal: [], dedupe: [], disableCache: true, legacyInconsistentCjsInterop: false, resolveSubpathImports: () => undefined }); const text = 'dark';",
+      ),
+      flag: 'rolldown',
+    },
+    {
+      name: 'an unreadable tsconfig.json',
+      packages: ['rolldown'],
+      files: {
+        'src/other.js': "export { other } from './typed.ts';\n",
+        'src/typed.ts': "export const other: string = 'dark';\n",
+        'src/tsconfig.json': '{}\n',
+        'tsconfig.json': '{ "extends": \n',
+        [CONFIG]: config(''),
+      },
+      flag: 'rolldown',
+    },
+    {
       name: 'node:sqlite in a test',
       files: inTest(
         "import { createRequire } from 'node:module';\nconst { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');",
@@ -442,6 +472,66 @@ describe('native readers: a file that native code opens is in the record or the 
     });
     const rec = other((result as { readonly file: RecordsFile }).file);
     expect(rec.closure.map(([k]) => k)).toContain('f:conf/theme.env');
+    expect(rec.flags).toEqual([]);
+  });
+
+  // Vite 8 has Rolldown look for a module's tsconfig.json; Vite 6 reads it through `fs`. Both hold every file.
+  const APP_OPTIONS = '"compilerOptions": { "composite": true, "useDefineForClassFields": false }';
+  const SOLUTION = {
+    'tsconfig.json': '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }] }\n',
+    'tsconfig.app.json': `{ "extends": "./conf/shared.json", ${APP_OPTIONS}, "include": ["src"] }\n`,
+    'tsconfig.node.json': '{ "compilerOptions": { "composite": true }, "include": ["vite.config.ts"] }\n',
+    'conf/shared.json': '{ "compilerOptions": { "target": "ES2020" } }\n',
+  };
+  const TS_OTHER = {
+    'src/other.js': "export { other } from './typed.ts';\n",
+    'src/typed.ts': "class Base {}\nexport class Typed extends Base { field?: string; }\nexport const other: string = 'dark';\n",
+  };
+  it.for<Native & { readonly holds: readonly string[] }>([
+    { name: "the solution that Vite's template makes", files: { ...TS_OTHER, ...SOLUTION, [CONFIG]: config('') }, holds: Object.keys(SOLUTION) },
+    {
+      name: 'a configuration above one that leaves the module out',
+      files: {
+        ...TS_OTHER,
+        'src/tsconfig.json': '{ "include": ["lib"] }\n',
+        'tsconfig.json': '{ "extends": "./conf/shared.json", "include": ["src"] }\n',
+        'conf/shared.json': SOLUTION['conf/shared.json'],
+        [CONFIG]: config(''),
+      },
+      holds: ['src/tsconfig.json', 'tsconfig.json', 'conf/shared.json'],
+    },
+    ...(viteMajor === 6
+      ? []
+      : [
+          {
+            name: 'the file that the tsconfig option names',
+            files: { ...TS_OTHER, 'conf/ts.json': '{ "extends": "./shared.json" }\n', 'conf/shared.json': SOLUTION['conf/shared.json'], [CONFIG]: config('', ", tsconfig: 'conf/ts.json'") },
+            holds: ['conf/ts.json', 'conf/shared.json'],
+          },
+          {
+            name: 'the one a plugin has Rolldown look for',
+            packages: ['rolldown'],
+            files: {
+              'conf/tsconfig.json': '{ "extends": "./shared.json" }\n',
+              'conf/shared.json': SOLUTION['conf/shared.json'],
+              ...plugin("import { transformSync } from 'rolldown/utils';", "const text = transformSync(path.resolve('conf/x.ts'), \"export const a = 'dark'\", {}).code;"),
+            },
+            holds: ['conf/tsconfig.json', 'conf/shared.json'],
+          },
+          {
+            name: 'the ones that tsconfigPaths searches for a JavaScript module',
+            files: { ...SOLUTION, [CONFIG]: config('', ', resolve: { tsconfigPaths: true }') },
+            holds: Object.keys(SOLUTION),
+          },
+        ]),
+  ])('holds a TypeScript configuration, with no flag: $name', { timeout: 120_000 }, (shape, context) => {
+    const result = record(shape);
+    if (result.skipped) {
+      context.skip(`${shape.packages!.join(', ')} is not installed beside this Vite`);
+      return;
+    }
+    const rec = other(result.file);
+    expect(rec.closure.map(([k]) => k)).toEqual(expect.arrayContaining(shape.holds.map((name) => `f:${name}`)));
     expect(rec.flags).toEqual([]);
   });
 

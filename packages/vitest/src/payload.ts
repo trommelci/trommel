@@ -1,6 +1,7 @@
 import type { ChildStart, FileEvent, NativeReader, ObservedResolution } from '@trommel/core';
 
 import type { BundlerBuild } from './bundlers.ts';
+import type { TsconfigLookup } from './tsconfigs.ts';
 
 export const RECORDER_STATE = Symbol.for('trommel.recorder');
 
@@ -23,6 +24,8 @@ export interface Captured {
   readonly natives: NativeReader[];
   /** The builds of esbuild and Rolldown that the main process started. */
   readonly builds: BundlerBuild[];
+  /** Where Rolldown looked for a TypeScript configuration in the main process. */
+  readonly tsconfigs: TsconfigLookup[];
   readonly envRead: string[];
 }
 

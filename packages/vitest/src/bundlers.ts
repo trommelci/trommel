@@ -1,6 +1,7 @@
 // esbuild and Rolldown read the entries of a build, and what those import, by themselves. The recorder says
-// which builds the main process started; the provider judges them when the run ends (DECISIONS 66 item 17).
-import { basename, resolve } from 'node:path';
+// which builds the main process started, and where Rolldown looked for a TypeScript configuration; the provider
+// judges them when the run ends (DECISIONS 66 item 17).
+import { basename, dirname, resolve } from 'node:path';
 
 export interface BundlerBuild {
   readonly tool: 'esbuild' | 'rolldown';
@@ -153,11 +154,30 @@ export function esbuildRequests(
   };
 }
 
-/** The classes of Rolldown's addon that read the files of a build. */
-const ROLLDOWN_CLASSES = ['BindingBundler', 'BindingWatcher', 'BindingWatcherBundler', 'BindingDevEngine'] as const;
+/** The classes of Rolldown's addon that read files for the code that makes one: a build's, or a path's. */
+const ROLLDOWN_CLASSES = ['BindingBundler', 'BindingWatcher', 'BindingWatcherBundler', 'BindingDevEngine', 'ResolverFactory'] as const;
 
 /** `BindingBundler`'s methods that read no file; every other one counts as a build. */
 const QUIET_METHODS: ReadonlySet<string> = new Set(['constructor', 'close', 'getClosed', 'getWatchFiles']);
+
+/** The functions that look up a file's TypeScript configuration, and where each takes its options. */
+const TSCONFIG_READERS = { enhancedTransform: 2, enhancedTransformSync: 2, resolveTsconfig: null } as const;
+
+/** Built-in plugins that read no file, whoever calls them. `builtin:vite-resolve` looks for files. */
+const QUIET_PLUGINS: ReadonlySet<unknown> = new Set([
+  'builtin:replace',
+  'builtin:vite-json',
+  'builtin:oxc-runtime',
+  'builtin:vite-react-refresh-wrapper',
+]);
+
+export interface RolldownSink {
+  onBuild(entries: readonly string[] | null): void;
+  /** A search for a `tsconfig.json` from a directory upward, or, when `named`, the use of that file. */
+  onTsconfig(path: string, named: boolean): void;
+  /** Is the code that called Rolldown's library Vite? */
+  byVite(): boolean;
+}
 
 function rolldownEntries(options: unknown): string[] | null {
   const input = isRecord(options) && isRecord(options['inputOptions']) ? options['inputOptions'] : null;
@@ -175,58 +195,147 @@ function rolldownEntries(options: unknown): string[] | null {
   return out;
 }
 
-function watchBundler(bundler: object, onBuild: (entries: readonly string[] | null) => void): void {
+/** Replace a method of a native instance by its own property, so it stays the object the addon knows. */
+function tapMethod(instance: object, name: string, method: Fn, before: (args: readonly unknown[]) => void): void {
+  Object.defineProperty(instance, name, {
+    configurable: true,
+    enumerable: true,
+    writable: true,
+    value: function (this: unknown, ...args: unknown[]): unknown {
+      before(args);
+      return method.apply(this, args);
+    },
+  });
+}
+
+function watchBundler(bundler: object, sink: RolldownSink): void {
   const prototype = Object.getPrototypeOf(bundler) as object;
   for (const name of Object.getOwnPropertyNames(prototype)) {
     const method = Object.getOwnPropertyDescriptor(prototype, name)?.value as unknown;
-    if (QUIET_METHODS.has(name) || typeof method !== 'function') {
-      continue;
+    if (!QUIET_METHODS.has(name) && typeof method === 'function') {
+      tapMethod(bundler, name, method as Fn, (args) => {
+        sink.onBuild(rolldownEntries(args[0]));
+      });
     }
-    // A property of the instance, so the instance stays the native object the addon knows.
-    Object.defineProperty(bundler, name, {
-      configurable: true,
-      writable: true,
-      value: function (this: unknown, ...args: unknown[]): unknown {
-        onBuild(rolldownEntries(args[0]));
-        return (method as Fn).apply(this, args);
-      },
-    });
+  }
+}
+
+/** The directory of a module id, without its query; `cwd` for an id that is no path. */
+function directoryOf(id: unknown, cwd: string): string {
+  return typeof id === 'string' && !id.includes('\0') ? dirname(resolve(cwd, id.replace(/\?.*$/s, ''))) : cwd;
+}
+
+/**
+ * A built-in plugin that is called outside a build. What Vite's own resolver finds is compared with the static
+ * resolver's, but with `tsconfigPaths` it also searches for the configuration that governs each importer.
+ */
+function watchPlugin(plugin: object, binding: unknown, sink: RolldownSink): void {
+  const name = isRecord(binding) ? binding['__name'] : undefined;
+  if (QUIET_PLUGINS.has(name)) {
+    return;
+  }
+  if (name !== 'builtin:vite-resolve' || !sink.byVite()) {
+    sink.onBuild(null);
+    return;
+  }
+  const options = isRecord(binding) && isRecord(binding['options']) ? binding['options'] : {};
+  const resolveOptions = isRecord(options['resolveOptions']) ? options['resolveOptions'] : {};
+  if (resolveOptions['tsconfigPaths'] !== true) {
+    return;
+  }
+  const root = typeof resolveOptions['root'] === 'string' ? resolveOptions['root'] : process.cwd();
+  if (typeof options['tsconfig'] === 'string') {
+    sink.onTsconfig(resolve(root, options['tsconfig']), true);
+  }
+  const resolveId = (plugin as ObjectRecord)['resolveId'];
+  if (typeof resolveId !== 'function') {
+    sink.onBuild(null);
+    return;
+  }
+  tapMethod(plugin, 'resolveId', resolveId as Fn, (args) => {
+    sink.onTsconfig(directoryOf(args[1], root), false);
+  });
+}
+
+function watchClass(exports: ObjectRecord, name: string, sink: RolldownSink, onNew: (instance: object, args: readonly unknown[]) => void): void {
+  const original = exports[name];
+  if (typeof original !== 'function') {
+    sink.onBuild(null);
+    return;
+  }
+  const watched = new Proxy(original, {
+    construct(target, args: unknown[], newTarget) {
+      const instance = Reflect.construct(target, args, newTarget) as object;
+      try {
+        onNew(instance, args);
+      } catch {
+        sink.onBuild(null);
+      }
+      return instance;
+    },
+    get(target, key, receiver): unknown {
+      const value = Reflect.get(target, key, receiver) as unknown;
+      // A static method, such as `ResolverFactory.default`, makes an instance that no `construct` shows.
+      if (typeof value === 'function' && Object.hasOwn(target, key)) {
+        sink.onBuild(null);
+      }
+      return value;
+    },
+  });
+  replaceExport(exports, name, watched, sink);
+}
+
+function replaceExport(exports: ObjectRecord, name: string, value: unknown, sink: RolldownSink): void {
+  if (!Reflect.set(exports, name, value) || exports[name] !== value) {
+    sink.onBuild(null);
   }
 }
 
 /**
- * Watch the classes in the exports of Rolldown's addon, before its library takes them. An export that is
- * missing or cannot be replaced counts as a build: what would be done with it goes unseen.
+ * Watch the exports of Rolldown's addon that read files, before its library takes them. One that is missing
+ * or cannot be replaced counts as a build: what would be done with it goes unseen.
  */
-export function watchRolldown(exports: unknown, onBuild: (entries: readonly string[] | null) => void): void {
+export function watchRolldown(exports: unknown, sink: RolldownSink): void {
   if (!isRecord(exports)) {
-    onBuild(null);
+    sink.onBuild(null);
     return;
   }
   for (const name of ROLLDOWN_CLASSES) {
+    watchClass(exports, name, sink, (instance) => {
+      if (name === 'BindingBundler') {
+        watchBundler(instance, sink);
+      } else {
+        // A watcher or a dev engine builds again whenever it likes, and a resolver looks for any path.
+        sink.onBuild(null);
+      }
+    });
+  }
+  watchClass(exports, 'BindingCallableBuiltinPlugin', sink, (instance, args) => {
+    watchPlugin(instance, args[0], sink);
+  });
+  // A cache made for one configuration file gives that file to every lookup it serves.
+  watchClass(exports, 'TsconfigCache', sink, (_instance, args) => {
+    if (typeof args[1] === 'string') {
+      sink.onTsconfig(resolve(args[1]), true);
+    }
+  });
+  for (const [name, optionsAt] of Object.entries(TSCONFIG_READERS)) {
     const original = exports[name];
     if (typeof original !== 'function') {
-      onBuild(null);
+      sink.onBuild(null);
       continue;
     }
-    const watched = new Proxy(original, {
-      construct(target, args: unknown[], newTarget) {
-        const instance = Reflect.construct(target, args, newTarget) as object;
-        try {
-          if (name === 'BindingBundler') {
-            watchBundler(instance, onBuild);
-          } else {
-            // A watcher or a dev engine builds again whenever it likes.
-            onBuild(null);
-          }
-        } catch {
-          onBuild(null);
-        }
-        return instance;
-      },
-    });
-    if (!Reflect.set(exports, name, watched) || exports[name] !== watched) {
-      onBuild(null);
-    }
+    const watched = function (this: unknown, ...args: unknown[]): unknown {
+      const options = optionsAt === null ? undefined : args[optionsAt];
+      const cwd = isRecord(options) && typeof options['cwd'] === 'string' ? options['cwd'] : process.cwd();
+      const tsconfig = isRecord(options) ? options['tsconfig'] : undefined;
+      if (typeof tsconfig === 'string') {
+        sink.onTsconfig(resolve(cwd, tsconfig), true);
+      } else if (tsconfig !== false && !isRecord(tsconfig)) {
+        sink.onTsconfig(directoryOf(args[0], cwd), false);
+      }
+      return (original as Fn).apply(this, args);
+    };
+    replaceExport(exports, name, watched, sink);
   }
 }
