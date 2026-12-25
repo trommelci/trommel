@@ -114,7 +114,8 @@ if (scenario === 'clock-worker') {
 } else if (scenario === 'main-caller-kinds' || scenario === 'worker-caller-kinds') {
   const role = scenario === 'main-caller-kinds' ? 'main' : 'worker';
   const repoRoot = join(tmp, 'repo');
-  const state = installHooks({ role, allowedChild: () => true, root: repoRoot });
+  const viteNodeStats = process.argv[4] === 'vite-node-stats';
+  const state = installHooks({ role, allowedChild: () => true, root: repoRoot, viteNodeStats });
   const target = join(repoRoot, 'src', 'mod.js');
   const outsideTarget = join(tmp, 'outside.js');
 

@@ -16,6 +16,8 @@ export interface HookOptions {
   readonly allowedChild: (file: string, args: readonly string[]) => boolean;
   readonly first?: boolean;
   readonly root?: string;
+  /** Vitest 3 runs on `vite-node`, so a `stat` of its counts as the runner's. */
+  readonly viteNodeStats?: boolean;
 }
 
 export interface DirectCaller {
@@ -373,13 +375,17 @@ export function isViteLoadAndTransform(caller: DirectCaller | null): boolean {
   );
 }
 
-function isRunnerCaller(op: 'read' | 'stat', caller: DirectCaller | null): boolean {
+function isRunnerCaller(op: 'read' | 'stat', caller: DirectCaller | null, viteNodeStats: boolean): boolean {
   const pkg = caller?.package ?? null;
   if (pkg === null) {
     return false;
   }
-  if (pkg === 'vitest' || pkg === 'vite-node') {
+  if (pkg === 'vitest') {
     return true;
+  }
+  // A plugin can run a `vite-node` server of its own, so no read of `vite-node` is the runner's.
+  if (pkg === 'vite-node') {
+    return op === 'stat' && viteNodeStats;
   }
   if (pkg === 'vite') {
     return op === 'stat' || isViteLoadAndTransform(caller);
@@ -612,7 +618,7 @@ export function installHooks(options: HookOptions): RecorderState {
     if (op === 'read' && isViteLoadAndTransform(caller)) {
       return takeLoadRead(absPath);
     }
-    return isRunnerCaller(op, caller);
+    return isRunnerCaller(op, caller, options.viteNodeStats === true);
   };
 
   const recordFile = (op: FileOp, absPath: string, t: number, entryOnly = false): void => {

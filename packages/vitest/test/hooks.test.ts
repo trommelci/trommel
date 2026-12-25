@@ -9,8 +9,8 @@ import { cleanEnv } from './helpers/clean-env.ts';
 
 const CHILD = join(import.meta.dirname, 'helpers', 'hook-child.ts');
 
-function runChild(scenario: string, tmp: string): string {
-  const res = spawnSync(process.execPath, [CHILD, scenario, tmp], {
+function runChild(scenario: string, tmp: string, ...args: string[]): string {
+  const res = spawnSync(process.execPath, [CHILD, scenario, tmp, ...args], {
     env: cleanEnv(),
     encoding: 'utf8',
   });
@@ -20,8 +20,8 @@ function runChild(scenario: string, tmp: string): string {
   return res.stdout;
 }
 
-function runScenario(scenario: string, tmp: string): Captured {
-  return JSON.parse(runChild(scenario, tmp)) as Captured;
+function runScenario(scenario: string, tmp: string, ...args: string[]): Captured {
+  return JSON.parse(runChild(scenario, tmp, ...args)) as Captured;
 }
 
 describe('hooks', () => {
@@ -728,7 +728,7 @@ describe('hooks', () => {
   it('marks main-process runner reads and stats with by: "runner" according to the direct caller', { timeout: 120_000 }, () => {
     const tmp = makeTmp();
     const { targetReal, outsideReal, writtenReal } = setupCallerFixture(tmp);
-    const out = runScenario('main-caller-kinds', tmp);
+    const out = runScenario('main-caller-kinds', tmp, 'vite-node-stats');
 
     // Exact expected event sequence on targetReal, outsideReal, and writtenReal.
     expect(out.files.map((e) => [e.op, e.real, e.by ?? null])).toEqual([
@@ -748,8 +748,8 @@ describe('hooks', () => {
       ['stat', targetReal, 'runner'],     // vitest stat
       ['stat', targetReal, 'runner'],     // vitest [p].map(fs.existsSync)
       ['read', outsideReal, null],        // vitest read outside root -> skipped caller lookup
-      ['read', targetReal, 'runner'],     // vite-node read
-      ['stat', targetReal, 'runner'],     // vite-node stat
+      ['read', targetReal, null],         // vite-node read: a plugin can run a server of its own
+      ['stat', targetReal, 'runner'],     // vite-node stat, on Vitest 3
       ['read', targetReal, 'runner'],     // pnpm vitest read (last node_modules/)
       ['read', targetReal, null],         // node_modules/.vite-temp/ read -> user code
       ['stat', targetReal, null],         // node_modules/.vite-temp/ stat -> user code
@@ -757,6 +757,16 @@ describe('hooks', () => {
       ['read', targetReal, null],         // user direct read
       ['stat', targetReal, null],         // user [p].map(stat)
     ]);
+  });
+
+  it('gives no vite-node call the mark on Vitest 4 and later', { timeout: 120_000 }, () => {
+    const tmp = makeTmp();
+    setupCallerFixture(tmp);
+    const marks = (args: string[]): (string | null)[] => runScenario('main-caller-kinds', tmp, ...args).files.map((e) => e.by ?? null);
+    const stats = marks(['vite-node-stats']);
+    const without = marks([]);
+    // Only the one vite-node stat differs.
+    expect(without.filter((by, i) => by !== stats[i])).toEqual([null]);
   });
 
   it('never sets by: "runner" in worker role even for runner callers', { timeout: 120_000 }, () => {

@@ -9,7 +9,7 @@ import { parseRecords, type RecordsFile } from '@trommel/core';
 
 import { cleanEnv } from './helpers/clean-env.ts';
 import { fixtureRepo } from './helpers/fixture-repo.ts';
-import { installedPackages } from './helpers/installed.ts';
+import { installedPackages, packageDir } from './helpers/installed.ts';
 import { vitestBin, vitestVersion } from './helpers/vitest-bin.ts';
 
 const CLI_MAIN = resolve(import.meta.dirname, '..', '..', 'cli', 'src', 'main.ts');
@@ -297,6 +297,23 @@ describe('the caller rule: every way a test can get a module text stays in its r
     },
   ])('$name', { timeout: 120_000 }, (shape) => {
     expect(closureOfOther(recordShape(shape))).toContain('f:src/theme.js');
+  });
+
+  // `vite-node` is Vitest's only on Vitest 3, and only as Vitest's own server (DECISIONS 66 item 17).
+  it('the Vite server as other code takes it from project.vitenode', { timeout: 120_000 }, () => {
+    const setup = 'async (project) => { const server = project.vitenode ? project.vitenode.server : project.vite; put((await server.transformRequest(theme, { ssr: true })).code); }';
+    expect(closureOfOther(recordShape({ name: 'held', setup }))).toContain('f:src/theme.js');
+  });
+
+  it("a vite-node server that a plugin runs over Vitest's Vite server", { timeout: 120_000 }, (context) => {
+    const viteNode = packageDir('vite-node');
+    if (viteNode === null) {
+      context.skip('vite-node is not installed beside this Vitest');
+      return;
+    }
+    const server = JSON.stringify(pathToFileURL(join(viteNode, 'dist', 'server.mjs')).href);
+    const plugin = `{ name: 'p', configureServer(s) { globalThis.server = s; }, async transform(code) { if (code.includes('__THEME__')) { const { ViteNodeServer } = await import(${server}); const r = await new ViteNodeServer(globalThis.server).transformRequest(theme); return code.replace('__THEME__', r.code.includes('dark') ? 'dark' : 'none'); } } }`;
+    expect(closureOfOther(recordShape({ name: 'vite-node', plugin }))).toContain('f:src/theme.js');
   });
 
   it('leaves src/theme.js out, with no flag, when nothing reads it for that test', { timeout: 120_000 }, () => {

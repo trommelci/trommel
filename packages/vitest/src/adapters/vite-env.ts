@@ -54,9 +54,19 @@ function isSyntheticViteEnvResolution(
 // A graph's maps are read all through a run, so the real paths of the callers are kept.
 const callerPaths = new Map<string, string>();
 
+function callerPackage(): string | null {
+  return directCaller(undefined, callerPaths)?.package ?? null;
+}
+
+// `vite-node` is not trusted here: a plugin can run a server of its own over Vitest's Vite server.
 function isExternalCaller(): boolean {
-  const pkg = directCaller(undefined, callerPaths)?.package ?? null;
-  return pkg !== 'vite' && pkg !== 'vitest' && pkg !== 'vite-node';
+  const pkg = callerPackage();
+  return pkg !== 'vite' && pkg !== 'vitest';
+}
+
+/** On Vitest 3, its `vite-node` runner calls itself for each module it loads. */
+function isOutsideViteNode(): boolean {
+  return isExternalCaller() && callerPackage() !== 'vite-node';
 }
 
 // The recorder reads the graphs too. Its own reads are no one's request.
@@ -116,8 +126,46 @@ function watchGraphMaps(mg: ObjectRecord, onRead: (t: number) => void): void {
  * recorder cannot wrap, so only a call by Vitest itself is no request.
  */
 function isOutsideVitest(): boolean {
-  const pkg = directCaller(undefined, callerPaths)?.package ?? null;
-  return pkg !== 'vitest' && pkg !== 'vite-node';
+  return callerPackage() !== 'vitest';
+}
+
+// The function behind each wrapper, for the calls of Vitest's own `vite-node` server.
+const unwrapped = new WeakMap<object, GenericFn>();
+
+/** Replace a method of `obj` with a wrapper that the server Vitest's `vite-node` gets can see past. */
+function replaceMethod(obj: ObjectRecord, method: string, orig: GenericFn, wrapper: GenericFn): void {
+  unwrapped.set(wrapper, orig);
+  obj[method] = wrapper;
+}
+
+// Where a Vite server holds the methods that are wrapped.
+const SERVER_PARTS: ReadonlySet<string | symbol> = new Set(['moduleGraph', 'environments', 'client', 'ssr']);
+
+// The servers already given to a `vite-node`.
+const vitestServers = new WeakSet<object>();
+
+/**
+ * The same Vite server, but a call that `vite-node` or Vitest makes on it is Vitest's (DECISIONS 66 item
+ * 17). Any other code that takes this object from `project.vitenode` is asking, as ever. An
+ * `AsyncLocalStorage` marker would not do: a plugin's transform runs inside Vitest's own call.
+ */
+function asVitests<T extends object>(target: T): T {
+  return new Proxy(target, {
+    get(obj, prop): unknown {
+      const value = Reflect.get(obj, prop, obj) as unknown;
+      if (typeof value === 'function') {
+        const raw = unwrapped.get(value);
+        if (raw === undefined) {
+          return (value as GenericFn).bind(obj);
+        }
+        return (...args: unknown[]): unknown => {
+          const pkg = callerPackage();
+          return (pkg === 'vite-node' || pkg === 'vitest' ? raw : (value as GenericFn)).apply(obj, args);
+        };
+      }
+      return SERVER_PARTS.has(prop) && isRecord(value) ? asVitests(value) : value;
+    },
+  });
 }
 
 function envNamed(vite: ObjectRecord, name: string): ObjectRecord | null {
@@ -263,7 +311,7 @@ function requestWrappers(
       return;
     }
     const orig = obj[method] as GenericFn;
-    obj[method] = function (this: unknown, ...args: unknown[]): unknown {
+    replaceMethod(obj, method, orig, function (this: unknown, ...args: unknown[]): unknown {
       if (onRequest === undefined || !isRequest()) {
         return orig.apply(this, args);
       }
@@ -280,7 +328,7 @@ function requestWrappers(
         });
       }
       return res;
-    };
+    });
   };
 
   return { recordRequest, wrapAsyncRequest };
@@ -302,26 +350,35 @@ export function wrapVitestImports(
     return;
   }
   const { wrapAsyncRequest } = requestWrappers(vite, root, onRequest);
-  const wrap = (obj: unknown, methods: readonly string[]): void => {
-    if (!isRecord(obj) || wrapped.has(obj)) {
+  const wrap = (obj: unknown, methods: readonly string[], isRequest = isExternalCaller): void => {
+    if (!isRecord(obj)) {
       return;
     }
-    wrapped.add(obj);
     for (const method of methods) {
-      // No result is asked for an `id`: an imported module may export anything under that name.
-      wrapAsyncRequest(obj, method, () => null, false);
+      const key = obj[method];
+      if (typeof key === 'function' && !wrapped.has(key)) {
+        // No result is asked for an `id`: an imported module may export anything under that name.
+        wrapAsyncRequest(obj, method, () => null, false, isRequest);
+        wrapped.add(obj[method] as object);
+      }
     }
   };
+  const viteNode = owner['vitenode'];
+  // Only Vitest 3 has `vitenode`, and there its runner is `vite-node`'s.
+  const runnerCalls = isRecord(viteNode) ? isOutsideViteNode : isExternalCaller;
   wrap(owner, ['import']);
-  wrap(owner['runner'], [
-    'import',
-    'executeId',
-    'executeFile',
-    'cachedRequest',
-    'directRequest',
-    'dependencyRequest',
-  ]);
-  wrap(owner['vitenode'], ['transformRequest', 'fetchModule', 'fetchResult', 'transformModule']);
+  wrap(
+    owner['runner'],
+    ['import', 'executeId', 'executeFile', 'cachedRequest', 'directRequest', 'dependencyRequest'],
+    runnerCalls,
+  );
+  // Its own methods call each other: `fetchModule` calls `transformRequest`, then `fetchResult`.
+  wrap(viteNode, ['transformRequest', 'fetchModule', 'fetchResult', 'transformModule'], isOutsideViteNode);
+  // `wrapped` holds the server itself, which is Vite's.
+  if (isRecord(viteNode) && isRecord(viteNode['server']) && !vitestServers.has(viteNode['server'])) {
+    viteNode['server'] = asVitests(viteNode['server']);
+    vitestServers.add(viteNode['server'] as object);
+  }
 }
 
 /** A file's imports, as the module runners that ran it saw them. */
@@ -463,7 +520,7 @@ export function wrapEnvironmentContainers(
         continue;
       }
       const orig = mg[method] as GenericFn;
-      mg[method] = function (this: unknown, ...args: unknown[]): unknown {
+      replaceMethod(mg, method, orig, function (this: unknown, ...args: unknown[]): unknown {
         const external = onRequest !== undefined && isExternalCaller();
         const t = external ? nowHr() : 0;
         const mod = orig.apply(this, args);
@@ -471,11 +528,11 @@ export function wrapEnvironmentContainers(
           recordRequest(typeof args[0] === 'string' ? args[0] : null, mod, env, t);
         }
         return mod;
-      };
+      });
     }
     if (typeof mg['getModulesByFile'] === 'function') {
       const orig = mg['getModulesByFile'] as GenericFn;
-      mg['getModulesByFile'] = function (this: unknown, ...args: unknown[]): unknown {
+      replaceMethod(mg, 'getModulesByFile', orig, function (this: unknown, ...args: unknown[]): unknown {
         const external = onRequest !== undefined && isExternalCaller();
         const t = external ? nowHr() : 0;
         const mods = orig.apply(this, args);
@@ -487,11 +544,11 @@ export function wrapEnvironmentContainers(
           }
         }
         return mods;
-      };
+      });
     }
     if (typeof mg['getModuleByUrl'] === 'function') {
       const orig = mg['getModuleByUrl'] as GenericFn;
-      mg['getModuleByUrl'] = async function (this: unknown, ...args: unknown[]): Promise<unknown> {
+      replaceMethod(mg, 'getModuleByUrl', orig, async function (this: unknown, ...args: unknown[]): Promise<unknown> {
         const external = onRequest !== undefined && isExternalCaller();
         const t = external ? nowHr() : 0;
         const mod: unknown = await orig.apply(this, args);
@@ -499,7 +556,7 @@ export function wrapEnvironmentContainers(
           recordRequest(typeof args[0] === 'string' ? args[0] : null, mod, env, t);
         }
         return mod;
-      };
+      });
     }
   };
 
