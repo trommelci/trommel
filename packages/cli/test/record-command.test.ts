@@ -237,8 +237,10 @@ describe('worktreeLookups with many paths', () => {
     try {
       execFileSync('git', ['init', '-q', '.'], { cwd: root });
       writeFileSync(join(root, '.gitignore'), 'node_modules\n');
-      const long = 'a-name-of-an-ordinary-length-for-a-file-of-a-package-'.repeat(2);
-      const paths = Array.from({ length: 12_000 }, (_, i) => `node_modules/big/${long}${i}.js`);
+      // Few paths, and long ones, because a recorder logs each lookup.
+      const folder = `${'a-long-name-'.repeat(20)}/`.repeat(5);
+      const paths = Array.from({ length: 1000 }, (_, i) => `node_modules/${folder}${i}.js`);
+      expect(paths.join('').length).toBeGreaterThan(1024 * 1024);
       const lookups = worktreeLookups(root, 'sha1', paths);
       expect(paths.every((path) => lookups.ignored(path))).toBe(true);
     } finally {

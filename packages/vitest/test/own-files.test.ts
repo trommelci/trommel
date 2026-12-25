@@ -1,12 +1,13 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { lexImports } from '@trommel/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { viteVersionOf } from '../src/adapters/vitest.ts';
+import { cleanEnv } from './helpers/clean-env.ts';
 
 const src = join(import.meta.dirname, '..', 'src');
 const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts'));
@@ -27,11 +28,9 @@ describe("the recorder's own files are certain", () => {
 });
 
 describe('viteVersionOf', () => {
-  const argv1 = process.argv[1];
   let dir: string | null = null;
 
   afterEach(() => {
-    process.argv[1] = argv1!;
     if (dir !== null) {
       rmSync(dir, { recursive: true, force: true });
       dir = null;
@@ -45,30 +44,39 @@ describe('viteVersionOf', () => {
     return folder;
   }
 
-  /** A Vitest in a folder of its own, running. Returns the project's folder and Vitest's. */
-  function runVitest(): { root: string; vitest: string } {
+  /** A Vitest in a folder of its own. Returns the project's folder and Vitest's. */
+  function installVitest(): { root: string; vitest: string } {
     dir = mkdtempSync(join(tmpdir(), 'trommel-vite-version-'));
     const vitest = install(dir, 'vitest', '9.9.9');
     writeFileSync(join(vitest, 'vitest.mjs'), '');
-    process.argv[1] = join(vitest, 'vitest.mjs');
     return { root: dir, vitest };
   }
 
+  /**
+   * The version it finds in a process that runs this Vitest. Not in this one: every record of this repository
+   * holds the adapter, so a recording would flag them all for a lookup that found another Vite here.
+   */
+  function versionFor(vitest: string): string {
+    const adapter = pathToFileURL(join(src, 'adapters', 'vitest.ts')).href;
+    const code = `import fs from 'node:fs'; import { viteVersionOf } from '${adapter}'; console.log(viteVersionOf(null, [], fs));`;
+    const args = ['--no-warnings', '--input-type=module', '-e', code, join(vitest, 'vitest.mjs')];
+    return execFileSync(process.execPath, args, { env: cleanEnv(), encoding: 'utf8' }).trim();
+  }
+
   it("takes the Vite beside the running Vitest, not the recorder's", () => {
-    const { root } = runVitest();
+    const { root, vitest } = installVitest();
     install(root, 'vite', '91.0.0');
-    expect(viteVersionOf(null, [], fs)).toBe('91.0.0');
+    expect(versionFor(vitest)).toBe('91.0.0');
   });
 
   it("takes Vitest's own copy over the project's", () => {
-    const { root, vitest } = runVitest();
+    const { root, vitest } = installVitest();
     install(root, 'vite', '91.0.0');
     install(vitest, 'vite', '92.0.0');
-    expect(viteVersionOf(null, [], fs)).toBe('92.0.0');
+    expect(versionFor(vitest)).toBe('92.0.0');
   });
 
   it('is null when Vitest has no Vite', () => {
-    runVitest();
-    expect(viteVersionOf(null, [], fs)).toBeNull();
+    expect(versionFor(installVitest().vitest)).toBe('null');
   });
 });
