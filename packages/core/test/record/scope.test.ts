@@ -70,6 +70,7 @@ function makeRun(overrides: Partial<RunEvidence> = {}): RunEvidence {
     transformed: [],
     children: [],
     natives: [],
+    recorderEntries: [],
     windows: [],
     outcomes: [],
     bookkeeping: [],

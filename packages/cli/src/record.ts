@@ -279,6 +279,7 @@ export function readEvidence(dir: string): RunEvidence {
     transformed: runObj['transformed'] as RunEvidence['transformed'],
     children: runObj['children'] as RunEvidence['children'],
     natives: runObj['natives'] as RunEvidence['natives'],
+    recorderEntries: runObj['recorderEntries'] as RunEvidence['recorderEntries'],
     windows,
     outcomes: runObj['outcomes'] as RunEvidence['outcomes'],
     bookkeeping: runObj['bookkeeping'] as RunEvidence['bookkeeping'],

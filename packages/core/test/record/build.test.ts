@@ -184,6 +184,51 @@ describe('buildRecords', () => {
     expect(recordOf(file.records, 'test/a.test.ts').flags).toEqual([]);
   });
 
+  describe("the recorder's own files, which Node loads natively (DECISIONS 66 item 18)", () => {
+    const files = {
+      ...REPO_FILES,
+      'rec/preload.ts': "import { h } from './hooks';\nvoid h;\n",
+      'rec/hooks.ts': 'export const h = 1;\n',
+      'rec/provider.ts': "import { u } from './util';\nvoid u;\n",
+      'rec/util.ts': "import { d } from './deeper';\nexport const u = (n: string) => [d, import(n)];\n",
+      'rec/deeper.ts': 'export const d = 1;\n',
+    };
+    const loaded = Object.keys(files).filter((file) => file.startsWith('rec/'));
+    const flagsWith = (recorderEntries: readonly string[]) => {
+      const base = runEvidence({ recorderEntries });
+      const windows = base.windows.map((w) =>
+        w.testFiles[0] === '/repo/test/b.test.ts' ? { ...w, scripts: [...w.scripts, ...loaded.map((file) => `/repo/${file}`)] } : w,
+      );
+      const record = recordOf(buildRecords({ ...base, windows }, makeBuildContext({ files })).file.records, 'test/b.test.ts');
+      const closure = record.closure.map(([key]) => key);
+      for (const file of loaded) {
+        expect(closure).toContain(`f:${file}`);
+      }
+      return record.flags.map(([kind, path]) => `${kind} ${path}`);
+    };
+
+    it('explains the entries and what they import, up to a file with an uncertainty cause', () => {
+      // `util.ts` holds a dynamic import, so what it alone imports is not explained by it.
+      expect(flagsWith(['/repo/rec/preload.ts', '/repo/rec/provider.ts'])).toEqual(['unexplained-load rec/deeper.ts']);
+    });
+
+    it('explains nothing from an entry outside the repository, or without one', () => {
+      const all = loaded.map((file) => `unexplained-load ${file}`).sort();
+      expect(flagsWith([])).toEqual(all);
+      expect(flagsWith(['/elsewhere/rec/preload.ts'])).toEqual(all);
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['no list', 'rec/preload.ts'],
+      ['an empty string', ['']],
+      ['not a string', [1]],
+    ])('refuses evidence whose recorder entries are wrong: %s', (_name, recorderEntries) => {
+      const run = runEvidence({ recorderEntries: recorderEntries as never });
+      expect(() => buildRecords(run, makeBuildContext())).toThrow(EvidenceError);
+    });
+  });
+
   it('does not count the main process’s reads as a window’s fs reads', () => {
     const base = runEvidence();
     const windows = base.windows.map((w) =>

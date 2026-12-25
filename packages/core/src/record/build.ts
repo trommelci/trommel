@@ -1,7 +1,8 @@
 // Turn a run's recorder evidence into a `trommel-records-1` file and a run report (DECISIONS 64, design §4).
 import { canonicalJson } from '../canonical-json.ts';
 import { envHash } from '../environment.ts';
-import { ENGINE, PairResolver, type PairResolution, type StaticAnalysis } from '../graph/static.ts';
+import { STATIC } from '../graph/graph.ts';
+import { ENGINE, PairResolver, type PairResolution, type StaticAnalysis, type TrommelMap } from '../graph/static.ts';
 import type { Vfs } from '../resolve/resolver.ts';
 import type { RunnerAlias } from '../graph/alias.ts';
 import { runnerConfigDigest } from './config.ts';
@@ -108,6 +109,41 @@ function nativeReaders(value: unknown, where: string): readonly NativeReader[] {
   return value as readonly NativeReader[];
 }
 
+/**
+ * The recorder's own files (DECISIONS 66 item 18): its entries, and what the static map reaches from them
+ * through files that hold no uncertainty cause. Only files of the repository count.
+ */
+function recorderFiles(root: string, entries: unknown, map: TrommelMap): ReadonlySet<string> {
+  if (!Array.isArray(entries) || !entries.every((entry) => typeof entry === 'string' && entry !== '')) {
+    throw new EvidenceError('the run has no list of recorder entries');
+  }
+  const found = new Set<string>();
+  for (const entry of entries as readonly string[]) {
+    const rel = toRepoPath(root, entry);
+    if (rel !== null) {
+      found.add(rel);
+    }
+  }
+  // An import points at its resolution's node, which points at the file, so every node is walked.
+  // A set is walked in insertion order, what is added during the walk included.
+  const nodes = new Set<string>([...found].map((path) => `f:${path}`));
+  for (const node of nodes) {
+    if (node.startsWith('f:')) {
+      const path = node.slice(2);
+      found.add(path);
+      if (map.uncertain[`u:${path}`] !== undefined) {
+        continue;
+      }
+    }
+    for (const [to, provenance] of Object.entries(map.edges[node] ?? {})) {
+      if ((provenance & STATIC) !== 0) {
+        nodes.add(to);
+      }
+    }
+  }
+  return found;
+}
+
 /** A `native-read` detail: a name as it is, an addon's path as the repository's, or its file name outside it. */
 function nativeDetail(root: string, reader: string): string {
   if (!isAbsolutePathForRoot(root, reader)) {
@@ -200,6 +236,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
   const mapCtx: ObserveContext = { ...ctx, root: run.root, bookkeeping: unique([...ctx.bookkeeping, ...run.bookkeeping]) };
   const { map, causeKinds } = ctx.analysis;
   const closureCtx: ClosureContext = { map, index: ctx.index, lockfile: ctx.lockfile };
+  const ownFiles = recorderFiles(run.root, run.recorderEntries, map);
 
   // 1. Scopes.
   const { held, unrecorded } = scopeEvidence(run);
@@ -500,7 +537,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     const dynamicEdges = new Map<string, Set<string>>();
     const dynamicHashes = new Map<string, string | null>(pairHashes);
     const testKey = `f:${item.test}`;
-    const explained = new Set<string>([item.test]);
+    const explained = new Set<string>([item.test, ...ownFiles]);
     for (const window of windows) {
       for (const file of window.testFiles) {
         const rel = toRepoPath(run.root, file);

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { ObservedResolution, ProjectEvidence, RunEvidence, Window } from '@trommel/core';
@@ -196,6 +196,7 @@ describe('provider', () => {
     expect(run.root).toBe(fixture);
     expect(run.runner).toBe(`vitest ${vitestVersion()}`);
     expect(run.preload).toBe(true);
+    expect(run.recorderEntries).toEqual([PROVIDER_PATH, fileURLToPath(PRELOAD_URL)].map((file) => fs.realpathSync.native(file)));
     expect(run.projects).toHaveLength(1);
     expect(run.projects[0]!.isolated).toBe(true);
     expect(run.projects[0]!.reported.configFile).toMatch(/fixture\.config\.ts$/);

@@ -40,6 +40,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+/** The files the command line names for Node to load natively: this module, and the preload. */
+function recorderEntries(rawFs: typeof fs): readonly string[] {
+  const preload = process.env[ENV.preload];
+  return [import.meta.url, ...(preload === undefined ? [] : [preload])].map((url) =>
+    realpathOrKeep(rawFs, fileURLToPath(url)),
+  );
+}
+
 function rootProjectOf(ctx: unknown): unknown {
   if (!isRecord(ctx) || typeof ctx['getRootProject'] !== 'function') {
     return null;
@@ -294,6 +302,7 @@ class TrommelProvider {
       transformed,
       children: [...mainCaptured.children, ...this.beforeBuffers.flatMap((b) => b.children)],
       natives: [...mainCaptured.natives, ...builds, ...this.beforeBuffers.flatMap((b) => b.natives)],
+      recorderEntries: recorderEntries(this.rawFs),
       outcomes: collectOutcomes(this.ctx, this.rawFs),
       bookkeeping: collectBookkeeping(this.ctx, this.vitestVersion, mainCaptured.files, this.rawFs),
     };

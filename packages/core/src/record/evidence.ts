@@ -121,6 +121,8 @@ export interface RunEvidence {
   readonly children: readonly ChildStart[];
   /** The main process's native readers, and those a worker had before its first window. */
   readonly natives: readonly NativeReader[];
+  /** The recorder's two entry files, the preload and the provider, which Node loads natively (DECISIONS 66 item 18). */
+  readonly recorderEntries: readonly string[];
   readonly windows: readonly Window[];
   readonly outcomes: readonly Outcome[];
   /**

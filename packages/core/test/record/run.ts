@@ -157,6 +157,7 @@ export function runEvidence(overrides: Partial<RunEvidence> = {}): RunEvidence {
     transformed,
     children: [],
     natives: [],
+    recorderEntries: [],
     windows: [windowA, windowB],
     outcomes: TESTS.map((test) => ({ project: '', test: `/repo/${test}`, state: 'pass' as const })),
     bookkeeping: [],
