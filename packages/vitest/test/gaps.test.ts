@@ -120,6 +120,7 @@ describe('the three gaps of DECISIONS 59', () => {
     },
   ])('plugin reads of another transformed module stay in run scope: $name', { timeout: 120_000 }, ({ plugin }) => {
     const repo = fixtureRepo('plugin-reads', {
+      installed: true,
       extra: {
         'test/app.test.js': "import { app } from '../src/app.js';\ntest('app', () => { expect(app).toBe('dark'); });\n",
         'test/other.test.js': "import { other } from '../src/other.js';\ntest('other', () => { expect(other).toBe('dark'); });\n",
@@ -151,7 +152,7 @@ describe('the three gaps of DECISIONS 59', () => {
   });
 
   it('precision check: no plugin leaves another transformed module out of unrelated records', { timeout: 120_000 }, () => {
-    const repo = fixtureRepo('plugin-reads');
+    const repo = fixtureRepo('plugin-reads', { installed: true });
     dirs.push(repo);
 
     const { status, file } = recordFixture(repo);
@@ -216,7 +217,7 @@ describe('the caller rule: every way a test can get a module text stays in its r
               '',
             ].join('\n'),
           };
-    const repo = fixtureRepo('caller-rule', { extra: { ...extra, ...shape.files } });
+    const repo = fixtureRepo('caller-rule', { installed: true, extra: { ...extra, ...shape.files } });
     dirs.push(repo);
     return recordFixture(repo).file;
   }
@@ -390,7 +391,7 @@ describe('native readers: a file that native code opens is in the record or the 
     if (installed === null) {
       return { skipped: true };
     }
-    const repo = fixtureRepo('caller-rule', { extra: { ...installed.files, 'src/other.js': PLAIN_OTHER, ...shape.files } });
+    const repo = fixtureRepo('caller-rule', { installed: true, extra: { ...installed.files, 'src/other.js': PLAIN_OTHER, ...shape.files } });
     dirs.push(repo);
     installed.copyInto(repo);
     return { skipped: false, file: recordFixture(repo).file };
@@ -625,6 +626,7 @@ describe("Vitest's module cache is off from the start of a recorded run", () => 
     { name: "a warm cache and the user's own flag", args: ownFlag },
   ])('keeps a read behind a reporter that puts a module value into the environment: $name', { timeout: 120_000 }, ({ args }) => {
     const repo = fixtureRepo('caller-rule', {
+      installed: true,
       extra: {
         'data/theme.txt': 'dark\n',
         'src/other.js': "export const other = '__THEME__';\n",

@@ -734,6 +734,7 @@ These are honest limits, not bugs. Most err towards running more tests; the lock
     - `typecheck.build`, whose checker cannot be told from another child: `subprocess`, on every record (item 20);
     - a run whose start-up preloads other code, with `--require`, a loader or `--env-file`: `preload-missing`, on every record;
     - under `--project`, a project left out that has a configuration file of its own: `native-read`, on every record.
+  - **What puts every module in every record:** no `node_modules` at the configuration file or above it, as in a Yarn Plug'n'Play project. Vite then writes its bundled configuration beside the file, and after a write under the root no read of a module counts as the runner's own (DECISIONS 64 item 3).
   - **What makes a record change often:** Vitest's search for test files lists every folder its patterns reach, and those listings are in every record. Adding or removing a file in one changes them all (item 20; M4).
   - **What makes records large:** a plugin that reads many modules itself, `?raw` and inlined assets, and every `tsconfig.json` a run looked up, which is in all its records.
   - **Versions.** Tested on 3.0.6, 4.1.11 and 5.1.0, with Vite 6.2.0 and 8.3.8. Records made on Vitest 4 and 5 clear no cause (item 1). A Vitest major above 5 is treated as 5, and a Vite major with no adapter neither wraps resolutions nor clears causes. A prerelease Vitest, and 4.0 before 4.0.11, get Vitest's module cache turned off only once the provider has started; neither was run.

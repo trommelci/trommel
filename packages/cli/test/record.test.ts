@@ -65,6 +65,8 @@ function stripTimes(file: RecordsFile): RecordsFile {
   };
 }
 
+const PACKAGE = { 'package.json': '{ "private": true }\n' };
+
 describe('trommel record', () => {
   it('records the passing files', { timeout: 120_000 }, () => {
     const repo = fixtureRepo('basic', { parent: parentWithSpaces() });
@@ -169,7 +171,8 @@ describe('trommel record', () => {
   });
 
   it('two recordings differ only in time', { timeout: 120_000 }, () => {
-    const repo = fixtureRepo('basic', { parent: parentWithSpaces() });
+    // Without a `package.json` here or above, Vite 6 keeps its cache in `.vite`, which the second run then lists.
+    const repo = fixtureRepo('basic', { parent: parentWithSpaces(), extra: PACKAGE });
     const out1 = join(tempRoot, 'r1.json');
     const out2 = join(tempRoot, 'r2.json');
     expect(runRecord(repo, ['--out', out1]).status).toBe(0);
@@ -190,7 +193,7 @@ describe('trommel record', () => {
   });
 
   it.skipIf(process.platform !== 'win32')('works when the working directory has a lowercase drive letter', { timeout: 120_000 }, () => {
-    const repo = fixtureRepo('basic', { parent: parentWithSpaces() });
+    const repo = fixtureRepo('basic', { parent: parentWithSpaces(), extra: PACKAGE });
     const upperOut = join(tempRoot, 'upper.json');
     const lowerOut = join(tempRoot, 'lower.json');
     expect(runRecord(repo, ['--out', upperOut]).status).toBe(0);

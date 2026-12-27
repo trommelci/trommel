@@ -13,15 +13,32 @@ function git(cwd: string, ...args: string[]): void {
   );
 }
 
-/** Copy a named fixture repository into a fresh git repository, applying extra files and directory links first. */
+/** Not `fs.cpSync`: on Windows, Node 22's writes to another folder when the path has a letter outside ASCII. */
+function copyTree(from: string, to: string): void {
+  fs.mkdirSync(to, { recursive: true });
+  for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+    const [source, target] = [join(from, entry.name), join(to, entry.name)];
+    if (entry.isDirectory()) {
+      copyTree(source, target);
+    } else {
+      fs.copyFileSync(source, target);
+    }
+  }
+}
+
+/**
+ * Copy a named fixture repository into a fresh git repository, applying extra files and directory links first.
+ * `installed` gives it an empty `node_modules`. Vite writes its bundled configuration into the nearest one, and
+ * into the repository where there is none, which keeps every transformed module in every record.
+ */
 export function fixtureRepo(
   name: string,
-  options?: { parent?: string; extra?: Record<string, string>; links?: Record<string, string> },
+  options?: { parent?: string; extra?: Record<string, string>; links?: Record<string, string>; installed?: boolean },
 ): string {
   const baseParent = options?.parent ?? tmpdir();
   fs.mkdirSync(baseParent, { recursive: true });
   const dir = fs.mkdtempSync(join(baseParent, `trommel-${name}-`));
-  fs.cpSync(join(FIXTURES_DIR, name), dir, { recursive: true });
+  copyTree(join(FIXTURES_DIR, name), dir);
 
   if (options?.extra !== undefined) {
     for (const [relPath, content] of Object.entries(options.extra)) {
@@ -42,6 +59,10 @@ export function fixtureRepo(
         fs.symlinkSync(relative(dirname(linkAbs), targetAbs), linkAbs, 'dir');
       }
     }
+  }
+
+  if (options?.installed === true) {
+    fs.mkdirSync(join(dir, 'node_modules'), { recursive: true });
   }
 
   git(dir, 'init', '-q');
