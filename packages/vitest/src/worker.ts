@@ -13,7 +13,7 @@ import { ENV, WINDOW_FORMAT, type Captured, type WindowPayload } from './payload
 const WORKER_STATE = Symbol.for('trommel.recorder.worker');
 const DEVICE_PREFIX = /^(?:\\\\[?.]\\|\/\/[?.]\/)/;
 const FS_PREFIX = '/@fs/';
-const DRIVE_OR_FILE = /^[a-zA-Z]:[/\\]|^file:/i;
+const ABSOLUTE_OR_FILE = /^\/|^[a-zA-Z]:[/\\]|^file:/i;
 
 interface WorkerCoverageState {
   started: boolean;
@@ -116,7 +116,7 @@ export function scriptLocation(url: string, root: string): string {
   }
   if (loc.startsWith(FS_PREFIX)) {
     const rest = loc.slice(FS_PREFIX.length);
-    loc = DRIVE_OR_FILE.test(rest) ? rest : `/${rest}`;
+    loc = ABSOLUTE_OR_FILE.test(rest) ? rest : `/${rest}`;
   }
   if (loc.startsWith('/') && !loc.startsWith('//')) {
     const [noQuery] = splitQuery(loc);

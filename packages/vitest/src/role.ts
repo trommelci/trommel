@@ -29,6 +29,13 @@ const TYPECHECKER_ARGS = [
   /(?:^| )(?:--noEmit --pretty false|--pretty false --noEmit) --incremental --tsBuildInfoFile .*\/vitest\/dist\/tsconfig\.tmp\.tsbuildinfo(?: |$)/,
 ];
 
+// How Tinypool, Vitest 3's pool, counts the processor's cores when it loads on Linux and on macOS.
+const CORE_COUNTS = new Set([
+  'cat /proc/cpuinfo | grep "physical id" | sort |uniq | wc -l',
+  'cat /proc/cpuinfo | grep "core id" | sort | uniq | wc -l',
+  'sysctl -n hw.physicalcpu_max',
+]);
+
 /** Vitest's type checker, whose output only decides type-checked files, and those get no record. */
 function isTypechecker(args: readonly string[]): boolean {
   // `cmd.exe` gets one quoted string, with `^` before what it would read itself.
@@ -111,7 +118,7 @@ export function processRole(argv1: string | undefined, isMainThread: boolean): '
 
 /** Children the Vitest main process starts internally that do not read repository inputs untracked (DECISIONS 66 items 7 and 20). */
 export function mainAllowedChild(file: string, args: readonly string[]): boolean {
-  if (file === 'net use' && args.length === 0) {
+  if ((file === 'net use' || CORE_COUNTS.has(file)) && args.length === 0) {
     return true;
   }
   if (

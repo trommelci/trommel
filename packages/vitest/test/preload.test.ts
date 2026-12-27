@@ -49,7 +49,7 @@ describe('role', () => {
     expect(processRole(join(linkDir, 'node_modules', 'vitest', 'vitest.mjs'), true)).toBe('main');
   });
 
-  it('mainAllowedChild allows Vitest, tinypool, esbuild --service, Rollup report probe, and net use only', () => {
+  it('mainAllowedChild allows Vitest, tinypool, esbuild --service, Rollup report probe, net use and core counts only', () => {
     const tmp = makeTmp();
     const vitestFile = join(tmp, 'node_modules', 'vitest', 'dist', 'workers', 'forks.js');
     const tinypoolFile = join(tmp, 'node_modules', 'tinypool', 'dist', 'entry', 'process.js');
@@ -66,6 +66,11 @@ describe('role', () => {
     expect(mainAllowedChild(process.execPath, ['-p', '1'])).toBe(false);
     expect(mainAllowedChild('net use', [])).toBe(true);
     expect(mainAllowedChild('net view', [])).toBe(false);
+    expect(mainAllowedChild('cat /proc/cpuinfo | grep "physical id" | sort |uniq | wc -l', [])).toBe(true);
+    expect(mainAllowedChild('cat /proc/cpuinfo | grep "core id" | sort | uniq | wc -l', [])).toBe(true);
+    expect(mainAllowedChild('sysctl -n hw.physicalcpu_max', [])).toBe(true);
+    expect(mainAllowedChild('cat src/a.js', [])).toBe(false);
+    expect(mainAllowedChild('cat /proc/cpuinfo | grep "core id" | sort | uniq | wc -l; cat src/a.js', [])).toBe(false);
   });
 
   it("mainAllowedChild allows Vitest's own type checker, however it is started, and no other", () => {

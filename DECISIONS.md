@@ -1900,7 +1900,8 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
      - a `fork` or a `Worker` whose file's realpath lies in the `vitest` or the `tinypool` package;
      - esbuild's service: basename `esbuild` or `esbuild.exe`, with an argument that starts with `--service`;
      - Rollup's report probe on Windows: `process.execPath` with exactly `-p` and Rollup 4's report-header script;
-     - the command string `net use`, exactly, which Vite runs on Windows to map network drives.
+     - the command string `net use`, exactly, which Vite runs on Windows to map network drives;
+     - the three commands that Tinypool, Vitest 3's pool, runs when it loads to count the processor's cores: two pipes that start with `cat /proc/cpuinfo` on Linux, and `sysctl -n hw.physicalcpu_max` on macOS, each by its exact text *(2026-12-27)*.
 
      None of them reads a repository file: Vite 6 bundles the config through an esbuild `onLoad` that reads each file with the main process's `fs`. Any other child flags every record `subprocess`. *(2026-12-25: this holds for Vite's own builds only. A build that other code starts through esbuild's service is item 17's.)*
   8. **The command:**

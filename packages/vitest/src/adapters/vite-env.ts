@@ -254,7 +254,7 @@ function toCandidatePaths(raw: string, root: string): string[] {
   add(raw);
   if (raw.startsWith('/@fs/')) {
     const rest = raw.slice('/@fs/'.length);
-    add(/^[a-zA-Z]:[/\\]|^file:/i.test(rest) ? rest : `/${rest}`);
+    add(/^\/|^[a-zA-Z]:[/\\]|^file:/i.test(rest) ? rest : `/${rest}`);
   } else if (raw.startsWith('file:')) {
     try {
       add(fileURLToPath(raw));
