@@ -1,12 +1,13 @@
 // Turn a run's recorder evidence into a `trommel-records-1` file and a run report (DECISIONS 64, design §4).
 import { canonicalJson } from '../canonical-json.ts';
 import { envHash } from '../environment.ts';
-import { ENGINE, PairResolver, type PairResolution, type StaticAnalysis } from '../graph/static.ts';
+import { STATIC } from '../graph/graph.ts';
+import { ENGINE, PairResolver, type PairResolution, type StaticAnalysis, type TrommelMap } from '../graph/static.ts';
 import type { Vfs } from '../resolve/resolver.ts';
 import type { RunnerAlias } from '../graph/alias.ts';
 import { runnerConfigDigest } from './config.ts';
 import { closureOf, type ClosureContext, type DynamicGraph } from './closure.ts';
-import type { ProjectEvidence, RunEvidence, Window } from './evidence.ts';
+import type { NativeReader, ProjectEvidence, RunEvidence, Window } from './evidence.ts';
 import { closureDigest, compareRecordsCanonical, compareStrings } from './file.ts';
 import { mapLocation } from './map-path.ts';
 import { externalPath, observe, type ObserveContext, type Observed } from './observe.ts';
@@ -94,6 +95,63 @@ function setHash(hashes: Map<string, string | null>, key: string, hash: string |
   hashes.set(key, hash);
 }
 
+/** The evidence's native readers, checked: a list that cannot be read must not pass for an empty one. */
+function nativeReaders(value: unknown, where: string): readonly NativeReader[] {
+  if (!Array.isArray(value)) {
+    throw new EvidenceError(`${where} has no list of native readers`);
+  }
+  for (const item of value as unknown[]) {
+    const entry = typeof item === 'object' && item !== null ? (item as Partial<Record<keyof NativeReader, unknown>>) : null;
+    if (typeof entry?.reader !== 'string' || entry.reader === '' || typeof entry.allowed !== 'boolean') {
+      throw new EvidenceError(`${where} has a native reader that is no { reader, allowed }`);
+    }
+  }
+  return value as readonly NativeReader[];
+}
+
+/**
+ * The recorder's own files (DECISIONS 66 item 18): its entries, and what the static map reaches from them
+ * through files that hold no uncertainty cause. Only files of the repository count.
+ */
+function recorderFiles(root: string, entries: unknown, map: TrommelMap): ReadonlySet<string> {
+  if (!Array.isArray(entries) || !entries.every((entry) => typeof entry === 'string' && entry !== '')) {
+    throw new EvidenceError('the run has no list of recorder entries');
+  }
+  const found = new Set<string>();
+  for (const entry of entries as readonly string[]) {
+    const rel = toRepoPath(root, entry);
+    if (rel !== null) {
+      found.add(rel);
+    }
+  }
+  // An import points at its resolution's node, which points at the file, so every node is walked.
+  // A set is walked in insertion order, what is added during the walk included.
+  const nodes = new Set<string>([...found].map((path) => `f:${path}`));
+  for (const node of nodes) {
+    if (node.startsWith('f:')) {
+      const path = node.slice(2);
+      found.add(path);
+      if (map.uncertain[`u:${path}`] !== undefined) {
+        continue;
+      }
+    }
+    for (const [to, provenance] of Object.entries(map.edges[node] ?? {})) {
+      if ((provenance & STATIC) !== 0) {
+        nodes.add(to);
+      }
+    }
+  }
+  return found;
+}
+
+/** A `native-read` detail: a name as it is, an addon's path as the repository's, or its file name outside it. */
+function nativeDetail(root: string, reader: string): string {
+  if (!isAbsolutePathForRoot(root, reader)) {
+    return reader;
+  }
+  return toRepoPath(root, reader) ?? reader.slice(Math.max(reader.lastIndexOf('/'), reader.lastIndexOf('\\')) + 1);
+}
+
 /** A reported path made repository-relative: `null` when it lies outside the repository. */
 function relativeOf(root: string, location: string): string | null {
   const rel = toRepoPath(root, location);
@@ -178,9 +236,14 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
   const mapCtx: ObserveContext = { ...ctx, root: run.root, bookkeeping: unique([...ctx.bookkeeping, ...run.bookkeeping]) };
   const { map, causeKinds } = ctx.analysis;
   const closureCtx: ClosureContext = { map, index: ctx.index, lockfile: ctx.lockfile };
+  const ownFiles = recorderFiles(run.root, run.recorderEntries, map);
 
   // 1. Scopes.
   const { held, unrecorded } = scopeEvidence(run);
+  const runNatives = nativeReaders(run.natives, 'the run');
+  for (const window of run.windows) {
+    nativeReaders(window.natives, `a window of worker ${JSON.stringify(window.worker)}`);
+  }
 
   // 2. Resolutions: one pass over the run's pairs and every window's.
   const pairs = new PairResolver({ index: ctx.index, vfs: ctx.vfs, aliases: ctx.aliases });
@@ -301,14 +364,59 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     return result;
   };
 
-  // The main process reads the source of every module Vite transforms, and a read of module M's own
-  // source is M itself (design §4.4), which reaches a record through its scripts and the map's edges.
+  // The main process reads (and stats) the source of every module Vite transforms, and such a read of module M's
+  // own source is M itself (design §4.4), which reaches a record through its scripts and the map's edges. Only
+  // Vite's and Vitest's own calls are: the recorder marks them `by: 'runner'`, and every other call, a plugin's
+  // among them, stays run scope, because its caller can put what it read into any module (DECISIONS 66 item 15).
   // While the main process has written under the root outside bookkeeping, those reads stay run scope:
   // a file a transform wrote could carry M into a test that reads it (DECISIONS 64 items 3 and 6).
+  // A directory write strictly above a bookkeeping path (`mkdir(..., { recursive: true })` creating
+  // `node_modules` for `node_modules/.vite`) does not taint transformed sources, but only while no event of
+  // the run, in any process, found an entry strictly below that directory outside bookkeeping, other than
+  // another directory the exception covers: `rename` and `cp` log one directory write and can bring files
+  // with them, and an allowed child's writes are invisible to the hooks (DECISIONS 66 item 12).
+  const bookkeepingDirs = unique([...ctx.bookkeeping, ...run.bookkeeping])
+    .map((prefix) => toRepoPath(run.root, prefix))
+    .filter((rel): rel is string => rel !== null && rel !== '');
+  const isAncestorDirWrite = (event: RunEvidence['files'][number], location: string): boolean => {
+    if (event.op !== 'write' || event.found !== 'dir') {
+      return false;
+    }
+    const rel = toRepoPath(run.root, location);
+    if (rel === null || rel === '' || ctx.index.entry(rel) !== undefined || ctx.index.children(rel).size > 0) {
+      return false;
+    }
+    return bookkeepingDirs.some((bk) => bk.startsWith(`${rel}/`));
+  };
+  const allEvents = [...run.files, ...run.windows.flatMap((window) => window.files)];
+  const isBookkeepingPath = (rel: string): boolean => bookkeepingDirs.some((bk) => rel === bk || rel.startsWith(`${bk}/`));
+  const foundBelow = (event: RunEvidence['files'][number], dirRel: string): boolean =>
+    event.found !== null &&
+    [event.path, event.real].some((location) => {
+      if (location === null) {
+        return false;
+      }
+      const rel = toRepoPath(run.root, location);
+      return (
+        rel !== null &&
+        rel.toLowerCase().startsWith(`${dirRel.toLowerCase()}/`) &&
+        !isBookkeepingPath(rel) &&
+        !(isAncestorDirWrite(event, location) && event.path === location)
+      );
+    });
+  const isBookkeepingAncestorDir = (event: RunEvidence['files'][number], location: string): boolean => {
+    if (!isAncestorDirWrite(event, location)) {
+      return false;
+    }
+    const rel = toRepoPath(run.root, location)!;
+    return !allEvents.some((other) => foundBelow(other, rel));
+  };
   const mainWroteUnderRoot = run.files.some(
     (event) =>
       (event.op === 'write' || event.op === 'remove') &&
-      [event.path, event.real].some((location) => location !== null && mapLocation(location, 'read', mapCtx).kind !== 'none'),
+      [event.path, event.real].some(
+        (location) => location !== null && !isBookkeepingAncestorDir(event, location) && mapLocation(location, 'read', mapCtx).kind !== 'none',
+      ),
   );
   const isTransformedSource = (location: string | null): boolean => {
     if (location === null) {
@@ -359,12 +467,21 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     const mapped = mapLocation(location, 'read', mapCtx);
     return mapped.kind === 'nodes' && mapped.nodes.length === 1 && windowRan.has(mapped.nodes[0]!.slice(2));
   };
+  // Vitest makes `node_modules` for its own files where there is none, and no test depends on that.
+  const runFiles = run.files.map((event) => {
+    if (event.created !== true || !isBookkeepingAncestorDir(event, event.path)) {
+      return event;
+    }
+    const { op, path, real, found, t } = event;
+    return { op, path, real, found, t };
+  });
   const mainFiles = mainWroteUnderRoot
-    ? run.files
-    : run.files.filter(
+    ? runFiles
+    : runFiles.filter(
         (event) =>
           !(
-            event.op === 'read' &&
+            (event.op === 'read' || event.op === 'stat') &&
+            event.by === 'runner' &&
             event.found === 'file' &&
             isTransformedSource(event.path) &&
             isTransformedSource(event.real) &&
@@ -428,7 +545,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     const dynamicEdges = new Map<string, Set<string>>();
     const dynamicHashes = new Map<string, string | null>(pairHashes);
     const testKey = `f:${item.test}`;
-    const explained = new Set<string>([item.test]);
+    const explained = new Set<string>([item.test, ...ownFiles]);
     for (const window of windows) {
       for (const file of window.testFiles) {
         const rel = toRepoPath(run.root, file);
@@ -488,6 +605,11 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     for (const child of [...run.children, ...windows.flatMap((window) => window.children)]) {
       if (!child.allowed) {
         flags.push(['subprocess', child.command]);
+      }
+    }
+    for (const native of [...runNatives, ...windows.flatMap((window) => window.natives)]) {
+      if (!native.allowed) {
+        flags.push(['native-read', nativeDetail(run.root, native.reader)]);
       }
     }
 

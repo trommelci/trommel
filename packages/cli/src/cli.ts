@@ -42,6 +42,7 @@ import {
 import { MAP_DIR, parseCommand, planMode, USAGE, UsageError, type Command } from './args.ts';
 import { CONFIG_FILE, ConfigError, discoverTests, parseConfig, rulesOf, type TrommelConfig } from './config.ts';
 import { explanationText, repoPath, targetNode } from './explain.ts';
+import { record } from './record.ts';
 import { buildReport, githubOutputs, summaryOf } from './report.ts';
 
 export interface Io {
@@ -74,6 +75,8 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         return await explain(command, io);
       case 'plan':
         return await plan(command, io);
+      case 'record':
+        return await record(command, io);
       case 'record-merge':
         return recordMerge(command, io);
     }
@@ -96,7 +99,7 @@ function version(): string {
   return manifest.version;
 }
 
-interface Snapshot {
+export interface Snapshot {
   readonly root: string;
   readonly rev: string;
   readonly objectFormat: ObjectFormat;
@@ -106,7 +109,7 @@ interface Snapshot {
   readonly config: { readonly oid: string; readonly text: string } | null;
 }
 
-async function snapshotAt(root: string, rev: string): Promise<Snapshot> {
+export async function snapshotAt(root: string, rev: string): Promise<Snapshot> {
   const [objectFormat, listing] = await Promise.all([readObjectFormat(root), lsTree(root, rev)]);
   const index = TreeIndex.build(listing);
   const vfs = await GitVfs.load(root, index);
@@ -114,7 +117,7 @@ async function snapshotAt(root: string, rev: string): Promise<Snapshot> {
   return { root, rev, objectFormat, index, vfs, config: oid === null ? null : { oid, text: vfs.read(CONFIG_FILE) ?? '' } };
 }
 
-function configOf(snapshot: Snapshot): TrommelConfig {
+export function configOf(snapshot: Snapshot): TrommelConfig {
   return snapshot.config === null ? { version: 1 } : parseConfig(snapshot.config.text);
 }
 
@@ -162,7 +165,7 @@ async function graph(command: Extract<Command, { name: 'graph' }>, io: Io): Prom
  * Write `bytes` to `out` through a temporary file in the same directory, renamed over it, so a reader
  * never sees half a file and an input that is also the output stays whole until the new bytes are ready.
  */
-function writeAtomically(out: string, bytes: string | Uint8Array): void {
+export function writeAtomically(out: string, bytes: string | Uint8Array): void {
   const directory = dirname(out);
   mkdirSync(directory, { recursive: true });
   const temporary = join(directory, `.${basename(out)}.${process.pid}.tmp`);

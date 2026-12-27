@@ -78,6 +78,7 @@ describe('mapLocation', () => {
     expect(mapLocation('/repo/src/a.ts', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
     expect(mapLocation('file:///repo/src/a.ts?v=123', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
     expect(mapLocation('/@fs/repo/src/a.ts?import', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
+    expect(mapLocation('/@fs//repo/src/a.ts?import', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
     expect(mapLocation('/@id//repo/src/a.ts?v=1', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
   });
 

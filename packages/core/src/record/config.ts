@@ -27,7 +27,17 @@ export const DIGEST_EXCLUDED: readonly string[] = [
   'coverage',
   'cache',
   'cacheDir',
+  // Vitest 3 and 4 copy `--reporter` into the resolved options under its own name.
+  'reporter',
+  // Vitest 5's positional filters.
+  '_cliFilters',
 ];
+
+/**
+ * Vitest 5's resolved options that repeat others by name: `cliOptions`, the raw command line, and
+ * `providedOptions`, which says which options the run gave. The exclusions hold inside them too.
+ */
+const REPEATING_KEYS: ReadonlySet<string> = new Set(['cliOptions', 'providedOptions']);
 
 const EXCLUDED_KEYS: ReadonlySet<string> = new Set(DIGEST_EXCLUDED);
 
@@ -135,10 +145,13 @@ function stripExcluded(options: JsonValue): JsonValue {
     }
     if (key === 'sequence' && isPlainJsonObject(value) && !isShuffleOn(value['shuffle'])) {
       const { seed: _seed, ...rest } = value;
-      out[key] = rest;
+      // `--sequence.seed` alone, in `cliOptions`, leaves nothing to say.
+      if (Object.keys(rest).length > 0) {
+        out[key] = rest;
+      }
       continue;
     }
-    out[key] = value;
+    out[key] = REPEATING_KEYS.has(key) ? stripExcluded(value) : value;
   }
   return out;
 }

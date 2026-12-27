@@ -9,6 +9,9 @@
     "node": ">=22"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./environment": "./src/environment.ts",
+    "./jsonc": "./src/resolve/jsonc.ts",
+    "./record-config": "./src/record/config.ts"
   }
 }

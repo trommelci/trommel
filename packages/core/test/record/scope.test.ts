@@ -46,6 +46,7 @@ function makeWindow(overrides: Partial<Window> = {}): Window {
     files: [],
     resolutions: [],
     children: [],
+    natives: [],
     envRead: [],
     environment: { runtime: envHash('node 22.18.0') },
     pid,
@@ -68,6 +69,8 @@ function makeRun(overrides: Partial<RunEvidence> = {}): RunEvidence {
     resolutions: [],
     transformed: [],
     children: [],
+    natives: [],
+    recorderEntries: [],
     windows: [],
     outcomes: [],
     bookkeeping: [],
@@ -190,6 +193,32 @@ describe('scopeEvidence', () => {
       { project: 'types', test: 'test/types.test-d.ts', reason: 'typecheck' },
       { project: 'web', test: 'test/ui.test.ts', reason: 'browser' },
     ]);
+  });
+
+  it('lists a file its project only type-checked, and one it did both with, as typecheck', () => {
+    const window = (file: string) => makeWindow({ project: 'unit', testFiles: [`/repo/test/${file}`], worker: file });
+    const both = { project: 'unit', test: '/repo/test/both.test.ts', state: 'pass' } as const;
+    for (const outcomes of [
+      [both, { ...both, typecheck: true }],
+      [{ ...both, typecheck: true }, both],
+    ] as const) {
+      const scoped = scopeEvidence(
+        makeRun({
+          projects: [makeProject({ name: 'unit', isolated: true })],
+          windows: [window('a.test.ts'), window('both.test.ts')],
+          outcomes: [
+            { project: 'unit', test: '/repo/test/a.test.ts', state: 'pass' },
+            { project: 'unit', test: '/repo/test/types.test-d.ts', state: 'fail', typecheck: true },
+            ...outcomes,
+          ],
+        }),
+      );
+      expect(scoped.held.map((held) => held.test)).toEqual(['test/a.test.ts']);
+      expect(scoped.unrecorded).toEqual([
+        { project: 'unit', test: 'test/both.test.ts', reason: 'typecheck' },
+        { project: 'unit', test: 'test/types.test-d.ts', reason: 'typecheck' },
+      ]);
+    }
   });
 
   it('refuses two windows from one worker in an isolated project', () => {

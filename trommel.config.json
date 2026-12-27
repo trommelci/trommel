@@ -1,5 +1,12 @@
 {
   "version": 1,
+  "projects": [
+    {
+      "name": "default",
+      "runner": "vitest",
+      "include": ["packages/*/test/**/*.test.ts", "tools/*/test/**/*.test.ts", "scripts/test/**/*.test.ts"]
+    }
+  ],
   "inputs": {
     "declared": [
       { "match": "packages/cli/src/**", "affects": "packages/cli/test/cli.test.ts" }

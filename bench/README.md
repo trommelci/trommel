@@ -153,3 +153,32 @@ On Windows 11, Ryzen AI 7 350, Node 26.4 and git 2.55, with engine `trommel-stat
 - **None of the six has 10,000 files.** prettier, at 9,806, is the nearest. The synthetic 10,000-file repository above, 1.8 s cold on 2026-11-15, stands beside it.
 - **Every test reaches the edited file,** in all six. The file is one that the global inputs lead to: a Vite config that the default `inputs.global` names, or a file behind the setup files that a golden config names. So the plan selects every test, its worst case. The plan's time is at most 511 ms (typescript-eslint), against M3's target of 1 s at 10,000 files.
 - **The first full run is not the recorded one.** It reported its own results file as uncommitted work, because the shell creates that file before the script starts. The dirty flag now ignores untracked files, and the run was repeated. The first run's raw output is kept in [results/2026-12-11-golden-graph-first-run-win32.json](results/2026-12-11-golden-graph-first-run-win32.json). Its medians are all under both targets as well.
+
+## Records of Trommel's suite: `trommel record -- npx vitest run`
+
+What the Vitest recorder makes of this repository's own tests. Run from the root on a clean tree; records and reports go under `.trommel/`, which git ignores.
+
+```sh
+node packages/cli/src/main.ts record --out .trommel/records/full.json -- npx vitest run
+node bench/records-summary.ts .trommel/records/full.json .trommel/records/full.report.json
+# three shards (--shard=1/3, 2/3, 3/3 into s1, s2, s3), merged in all six orders
+node packages/cli/src/main.ts record merge --out .trommel/records/m1.json .trommel/records/s1.json .trommel/records/s2.json .trommel/records/s3.json
+# the cross-check: delete the store first, so that it holds one run
+npx vitest run --experimental.recordDependencies
+node bench/record-crosscheck.ts .trommel/records/full.json node_modules/.vite/vitest/<hash>/dependencies.json
+```
+
+| Date | Platform | Test files | Records | Unflagged | `subprocess` | `unexplained-load` | Closure, median (max) | Dynamic only, median | Cross-check misses |
+|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-25 | Windows 11, Node 26.4, Vitest 5.1.0 | 91 | 91 | 71 | 20 | 0 | 479 (669) | 257 | 0 of 2,192 |
+
+The raw output is in [results/2026-12-25-records-trommel-win32.json](results/2026-12-25-records-trommel-win32.json). The computer slept during the first shard, and three tests ran into their time limit. That shard was recorded again on 2026-12-27, on the same commit.
+
+- **Recording observes.** The recorded run and a plain one pass the same 91 files, with 2,156 tests passed and 7 skipped in both.
+- **Cross-check.** Vitest's dependency store holds all 91 test files and 200 repository modules. No closure lacks one of them.
+- **71 records are unflagged.** The recorder's own files are in every record, because they run in every test process, and they raise no flag (`DECISIONS 66` item 18).
+- **`subprocess`** is on 20 records: tests that start `git` (14), Node (13) or `cmd` (1). `packages/vitest/test/native.test.ts` also loads a native addon, `native-read`, and lists `node_modules`, `untracked-read`.
+- **`u:` nodes.** 8 records hold one, 5 of them unflagged. Such a node counts as changed in every plan, so 66 of the 91 records could support a skip. Nothing is cleared on Vitest 5.
+- **Closures are large.** Every record holds each `tsconfig.json` lookup of the run and each folder that Vitest's search for test files lists, and a path that was looked for and missing counts twice, as a file and as a folder (`DECISIONS 66` items 17, 19 and 20).
+- **Merge.** The six orders give one SHA-256, `6287c25f…9123c8`. The shards share one `runner-config` digest with the unsharded run. Their flags are the same, and the closures differ only by up to 16 absent paths: `tsconfig.json` lookups for test files that another shard ran.
+- **Determinism.** Recordings that start with Vitest's module cache empty and filled are equal in every field but `time`.

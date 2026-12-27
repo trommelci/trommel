@@ -98,6 +98,10 @@ export function read(path: string, t: number, overrides: Partial<FileEvent> = {}
   return { op: 'read', path, real: path, found: 'file', t, ...overrides };
 }
 
+export function stat(path: string, t: number, found: 'file' | 'dir' | null = 'file'): FileEvent {
+  return { op: 'stat', path, real: path, found, t };
+}
+
 export function windowFor(test: string, overrides: Partial<Window> = {}): Window {
   const n = TESTS.indexOf(test) + 1;
   return {
@@ -107,6 +111,7 @@ export function windowFor(test: string, overrides: Partial<Window> = {}): Window
     files: [],
     resolutions: [],
     children: [],
+    natives: [],
     envRead: [],
     environment: HASHED_ENV,
     pid: 100 + n,
@@ -151,6 +156,8 @@ export function runEvidence(overrides: Partial<RunEvidence> = {}): RunEvidence {
     resolutions: STATIC_PAIRS,
     transformed,
     children: [],
+    natives: [],
+    recorderEntries: [],
     windows: [windowA, windowB],
     outcomes: TESTS.map((test) => ({ project: '', test: `/repo/${test}`, state: 'pass' as const })),
     bookkeeping: [],

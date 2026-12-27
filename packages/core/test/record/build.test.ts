@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { envHash } from '../../src/environment.ts';
 import { ENGINE, fileHash } from '../../src/graph/static.ts';
 import { buildRecords } from '../../src/record/build.ts';
-import type { Window } from '../../src/record/evidence.ts';
+import type { FileEvent, Window } from '../../src/record/evidence.ts';
 import { closureDigest, encodeRecords } from '../../src/record/file.ts';
 import { EvidenceError } from '../../src/record/scope.ts';
 import { RECORDER, type TestRecord } from '../../src/record/types.ts';
@@ -16,6 +16,7 @@ import {
   REPO_FILES,
   reportedConfig,
   runEvidence,
+  stat,
   toWindows,
   windowFor,
 } from './run.ts';
@@ -27,6 +28,9 @@ function recordOf(records: readonly TestRecord[], test: string): TestRecord {
   }
   return found;
 }
+
+// Marks a main-process event as Vite's or Vitest's own (DECISIONS 66 item 15).
+const BY_RUNNER = { by: 'runner' } as const;
 
 describe('buildRecords', () => {
   it('records a passing test with its dynamic read', () => {
@@ -100,6 +104,52 @@ describe('buildRecords', () => {
     expect(recordOf(windowChild.records, 'test/a.test.ts').flags).toEqual([]);
   });
 
+  it('flags every record for a native reader of the main process, and one record for a window\u2019s', () => {
+    const ctx = makeBuildContext();
+    const main = buildRecords(runEvidence({ natives: [{ reader: 'sharp', allowed: false }] }), ctx).file;
+    for (const record of main.records) {
+      expect(record.flags).toEqual([['native-read', 'sharp']]);
+    }
+    const allowed = buildRecords(runEvidence({ natives: [{ reader: '@rollup/rollup-linux-x64-gnu', allowed: true }] }), ctx).file;
+    for (const record of allowed.records) {
+      expect(record.flags).toEqual([]);
+    }
+    const base = runEvidence();
+    const windows = base.windows.map((w) =>
+      w.testFiles[0] === '/repo/test/b.test.ts' ? { ...w, natives: [{ reader: 'node:sqlite', allowed: false }] } : w,
+    );
+    const windowNative = buildRecords({ ...base, windows }, ctx).file;
+    expect(recordOf(windowNative.records, 'test/b.test.ts').flags).toEqual([['native-read', 'node:sqlite']]);
+    expect(recordOf(windowNative.records, 'test/a.test.ts').flags).toEqual([]);
+  });
+
+  it('gives an addon that is no package its repository path, and one outside the repository its name', () => {
+    const natives = [
+      { reader: '/repo/native/addon.node', allowed: false },
+      { reader: '/elsewhere/build/other.node', allowed: false },
+    ];
+    const { file } = buildRecords(runEvidence({ natives }), makeBuildContext());
+    expect(file.records[0]!.flags).toEqual([
+      ['native-read', 'native/addon.node'],
+      ['native-read', 'other.node'],
+    ]);
+    expect(encodeRecords(file)).toContain('native-read');
+  });
+
+  it.each([
+    ['no list', undefined],
+    ['a reader that is no string', [{ reader: 1, allowed: false }]],
+    ['an empty reader', [{ reader: '', allowed: false }]],
+    ['no allowed', [{ reader: 'sharp' }]],
+    ['an entry that is no object', ['sharp']],
+  ])('refuses evidence whose native readers are wrong: %s', (_name, natives) => {
+    const ctx = makeBuildContext();
+    expect(() => buildRecords(runEvidence({ natives: natives as never }), ctx)).toThrow(EvidenceError);
+    const base = runEvidence();
+    const windows = base.windows.map((w) => ({ ...w, natives: natives as never }));
+    expect(() => buildRecords({ ...base, windows }, ctx)).toThrow(EvidenceError);
+  });
+
   it('flags a resolution mismatch on the tests that ran the importer', () => {
     const base = runEvidence();
     const windows = base.windows.map((w) =>
@@ -134,13 +184,58 @@ describe('buildRecords', () => {
     expect(recordOf(file.records, 'test/a.test.ts').flags).toEqual([]);
   });
 
+  describe("the recorder's own files, which Node loads natively (DECISIONS 66 item 18)", () => {
+    const files = {
+      ...REPO_FILES,
+      'rec/preload.ts': "import { h } from './hooks';\nvoid h;\n",
+      'rec/hooks.ts': 'export const h = 1;\n',
+      'rec/provider.ts': "import { u } from './util';\nvoid u;\n",
+      'rec/util.ts': "import { d } from './deeper';\nexport const u = (n: string) => [d, import(n)];\n",
+      'rec/deeper.ts': 'export const d = 1;\n',
+    };
+    const loaded = Object.keys(files).filter((file) => file.startsWith('rec/'));
+    const flagsWith = (recorderEntries: readonly string[]) => {
+      const base = runEvidence({ recorderEntries });
+      const windows = base.windows.map((w) =>
+        w.testFiles[0] === '/repo/test/b.test.ts' ? { ...w, scripts: [...w.scripts, ...loaded.map((file) => `/repo/${file}`)] } : w,
+      );
+      const record = recordOf(buildRecords({ ...base, windows }, makeBuildContext({ files })).file.records, 'test/b.test.ts');
+      const closure = record.closure.map(([key]) => key);
+      for (const file of loaded) {
+        expect(closure).toContain(`f:${file}`);
+      }
+      return record.flags.map(([kind, path]) => `${kind} ${path}`);
+    };
+
+    it('explains the entries and what they import, up to a file with an uncertainty cause', () => {
+      // `util.ts` holds a dynamic import, so what it alone imports is not explained by it.
+      expect(flagsWith(['/repo/rec/preload.ts', '/repo/rec/provider.ts'])).toEqual(['unexplained-load rec/deeper.ts']);
+    });
+
+    it('explains nothing from an entry outside the repository, or without one', () => {
+      const all = loaded.map((file) => `unexplained-load ${file}`).sort();
+      expect(flagsWith([])).toEqual(all);
+      expect(flagsWith(['/elsewhere/rec/preload.ts'])).toEqual(all);
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['no list', 'rec/preload.ts'],
+      ['an empty string', ['']],
+      ['not a string', [1]],
+    ])('refuses evidence whose recorder entries are wrong: %s', (_name, recorderEntries) => {
+      const run = runEvidence({ recorderEntries: recorderEntries as never });
+      expect(() => buildRecords(run, makeBuildContext())).toThrow(EvidenceError);
+    });
+  });
+
   it('does not count the main process’s reads as a window’s fs reads', () => {
     const base = runEvidence();
     const windows = base.windows.map((w) =>
       w.testFiles[0] === '/repo/test/b.test.ts' ? { ...w, scripts: [...w.scripts, '/repo/src/x.ts'] } : w,
     );
     const { file } = buildRecords(
-      { ...base, windows, files: [read('/repo/src/x.ts', 1)] },
+      { ...base, windows, files: [read('/repo/src/x.ts', 1, BY_RUNNER)] },
       makeBuildContext(),
     );
     expect(recordOf(file.records, 'test/b.test.ts').flags).toEqual([['unexplained-load', 'src/x.ts']]);
@@ -150,7 +245,7 @@ describe('buildRecords', () => {
     const base = runEvidence();
     const windows = base.windows.map((w) =>
       w.testFiles[0] === '/repo/test/b.test.ts'
-        ? { ...w, scripts: [...w.scripts, '/repo/src/x.ts'], files: [read('/repo/src/x.ts', 5)] }
+        ? { ...w, scripts: [...w.scripts, '/repo/src/x.ts'], files: [read('/repo/src/x.ts', 5, BY_RUNNER)] }
         : w,
     );
     const { file } = buildRecords({ ...base, windows }, makeBuildContext());
@@ -256,7 +351,7 @@ describe('buildRecords', () => {
         window.testFiles[0] === '/repo/test/a.test.ts' ? { ...window, scripts: [...window.scripts, '/repo/src/x.ts'] } : window,
       ),
     };
-    const reads = base.transformed.map((module, i) => read(module.file, i + 1));
+    const reads = base.transformed.map((module, i) => read(module.file, i + 1, BY_RUNNER));
     const bookkeeping = '/repo/node_modules/.vite';
     const write = { op: 'write' as const, path: `${bookkeeping}/deps.json`, real: `${bookkeeping}/deps.json`, found: 'file' as const, t: 50 };
     const ctx = makeBuildContext({ bookkeeping: [bookkeeping] });
@@ -273,12 +368,117 @@ describe('buildRecords', () => {
 
   it('keeps transformed modules’ reads in run scope while the main process wrote under the root', () => {
     const base = runEvidence();
-    const reads = base.transformed.map((module, i) => read(module.file, i + 1));
+    const reads = base.transformed.map((module, i) => read(module.file, i + 1, BY_RUNNER));
     const write = { op: 'write' as const, path: '/repo/gen/out.txt', real: '/repo/gen/out.txt', found: 'file' as const, t: 50 };
     const { file } = buildRecords({ ...base, files: [...reads, write] }, makeBuildContext());
     const b = recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key);
     expect(b).toContain('f:src/a.ts');
     expect(b).toContain('f:src/x.ts');
+  });
+
+  it('does not count creating a parent directory of bookkeeping as writing under root', () => {
+    const plain = runEvidence();
+    const base = {
+      ...plain,
+      windows: plain.windows.map((window) =>
+        window.testFiles[0] === '/repo/test/a.test.ts' ? { ...window, scripts: [...window.scripts, '/repo/src/x.ts'] } : window,
+      ),
+    };
+    const reads = base.transformed.map((module, i) => read(module.file, i + 1, BY_RUNNER));
+    const bookkeeping = '/repo/node_modules/.vite';
+    const mkdirParent = { op: 'write' as const, path: '/repo/node_modules', real: '/repo/node_modules', found: 'dir' as const, t: 40 };
+    const cacheFile = { op: 'write' as const, path: `${bookkeeping}/CACHEDIR.TAG`, real: `${bookkeeping}/CACHEDIR.TAG`, found: 'file' as const, t: 50 };
+    const ctx = makeBuildContext({ bookkeeping: [bookkeeping] });
+    const { file } = buildRecords({ ...base, files: [...reads, mkdirParent, cacheFile], bookkeeping: [bookkeeping] }, ctx);
+    const b = recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key);
+    expect(b).toContain('f:src/b.ts');
+    expect(b).not.toContain('f:src/a.ts');
+    expect(b).not.toContain('f:src/x.ts');
+  });
+
+  describe('a directory above bookkeeping that the run found things below (DECISIONS 66 item 12)', () => {
+    const bookkeeping = '/repo/node_modules/.vite';
+    const scenario = (below: Parameters<typeof read>[2], extra: readonly ReturnType<typeof read>[] = []) => {
+      const plain = runEvidence();
+      const files = [
+        ...plain.transformed.map((module, i) => read(module.file, i + 1, BY_RUNNER)),
+        ...extra,
+        { op: 'write' as const, path: '/repo/node_modules', real: '/repo/node_modules', found: 'dir' as const, t: 40 },
+      ];
+      const windows = plain.windows.map((window) =>
+        window.testFiles[0] === '/repo/test/b.test.ts' ? { ...window, files: [read('/repo/node_modules/gen/a.js', 60, below)] } : window,
+      );
+      const { file } = buildRecords({ ...plain, files, windows, bookkeeping: [bookkeeping] }, makeBuildContext({ bookkeeping: [bookkeeping] }));
+      return recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key);
+    };
+
+    it('counts the write when a test found a file below it (rename and cp bring files with a directory)', () => {
+      const staged = [
+        { op: 'read' as const, path: '/stage', real: '/stage', found: 'dir' as const, t: 39 },
+        { op: 'remove' as const, path: '/stage', real: '/stage', found: null, t: 40 },
+      ];
+      expect(scenario({ found: 'file' }, staged)).toContain('f:src/a.ts');
+    });
+
+    it('keeps the exception when the read below it found nothing', () => {
+      const keys = scenario({ found: null });
+      expect(keys).toContain('f:src/b.ts');
+      expect(keys).not.toContain('f:src/a.ts');
+    });
+  });
+
+  describe('only a read or stat the recorder marked as the runner’s is the module itself (DECISIONS 66 item 15)', () => {
+    // Test a ran src/x.ts and test b did not, so nothing but run scope puts it in test b's record.
+    const keys = (event: FileEvent) => {
+      const plain = runEvidence();
+      const windows = plain.windows.map((window) =>
+        window.testFiles[0] === '/repo/test/a.test.ts' ? { ...window, scripts: [...window.scripts, '/repo/src/x.ts'] } : window,
+      );
+      const { file } = buildRecords({ ...plain, windows, files: [event] }, makeBuildContext());
+      return recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key);
+    };
+
+    it.each([
+      ['read', read('/repo/src/x.ts', 5)],
+      ['stat', stat('/repo/src/x.ts', 5)],
+    ])('a %s by any other caller stays run scope', (_op, event) => {
+      expect(keys(event)).toContain('f:src/x.ts');
+      expect(keys({ ...event, by: 'runner' })).not.toContain('f:src/x.ts');
+    });
+  });
+
+  describe('main-process stats', () => {
+    const ranX = (ran: boolean) => {
+      const plain = runEvidence();
+      return {
+        ...plain,
+        windows: plain.windows.map((window) =>
+          ran && window.testFiles[0] === '/repo/test/a.test.ts' ? { ...window, scripts: [...window.scripts, '/repo/src/x.ts'] } : window,
+        ),
+      };
+    };
+    const keys = (file: { records: readonly TestRecord[] }, test: string) => recordOf(file.records, test).closure.map(([key]) => key);
+
+    it('a main-process stat of a transformed module that a window ran is that module', () => {
+      const base = ranX(true);
+      const { file } = buildRecords({ ...base, files: [{ ...stat('/repo/src/x.ts', 5), ...BY_RUNNER }] }, makeBuildContext());
+      expect(keys(file, 'test/b.test.ts')).not.toContain('f:src/x.ts');
+    });
+
+    it('a main-process stat of a module no window ran stays run scope', () => {
+      const base = ranX(false);
+      const { file } = buildRecords({ ...base, files: [{ ...stat('/repo/src/x.ts', 5), ...BY_RUNNER }] }, makeBuildContext());
+      expect(keys(file, 'test/a.test.ts')).toContain('f:src/x.ts');
+      expect(keys(file, 'test/b.test.ts')).toContain('f:src/x.ts');
+    });
+
+    it('a main-process write under the root keeps stats in run scope', () => {
+      const base = ranX(true);
+      const write = { op: 'write' as const, path: '/repo/out.txt', real: '/repo/out.txt', found: 'file' as const, t: 50 };
+      const { file } = buildRecords({ ...base, files: [{ ...stat('/repo/src/x.ts', 5), ...BY_RUNNER }, write] }, makeBuildContext());
+      expect(keys(file, 'test/a.test.ts')).toContain('f:src/x.ts');
+      expect(keys(file, 'test/b.test.ts')).toContain('f:src/x.ts');
+    });
   });
 
   it('a main-process read of a module that another test rewrote first stays run scope', () => {
@@ -289,13 +489,13 @@ describe('buildRecords', () => {
     const windows = base.windows.map((window) =>
       window.testFiles[0] === '/repo/test/a.test.ts' ? { ...window, files: [...window.files, write, restore] } : window,
     );
-    const reads = base.transformed.map((module, i) => read(module.file, module.file.endsWith('/src/b.ts') ? 6 : i + 1));
+    const reads = base.transformed.map((module, i) => read(module.file, module.file.endsWith('/src/b.ts') ? 6 : i + 1, BY_RUNNER));
     const { file } = buildRecords({ ...base, windows, files: reads }, makeBuildContext());
     const b = recordOf(file.records, 'test/b.test.ts');
     expect(b.flags).toEqual([['modified-read', 'src/b.ts']]);
     expect(b.closure.map(([key]) => key)).toContain('f:src/b.ts');
     // A read before the write is still dropped.
-    const early = base.transformed.map((module, i) => read(module.file, i + 1));
+    const early = base.transformed.map((module, i) => read(module.file, i + 1, BY_RUNNER));
     const same = buildRecords({ ...base, windows, files: early }, makeBuildContext()).file;
     expect(recordOf(same.records, 'test/b.test.ts').flags).toEqual([]);
   });
@@ -311,7 +511,7 @@ describe('buildRecords', () => {
     // A plugin sends './srv' to src/x.ts; the static resolver says test/srv.ts. No window runs the importer.
     const pair = { importer: '/repo/test/global.ts', specifier: './srv', target: '/repo/src/x.ts', via: 'vite' as const };
     const transformed = [...base.transformed, { file: '/repo/test/global.ts', deps: [] }];
-    const reads = transformed.map((module, i) => read(module.file, i + 1));
+    const reads = transformed.map((module, i) => read(module.file, i + 1, BY_RUNNER));
     const run = { ...base, projects: [project], resolutions: [...base.resolutions, pair], transformed, files: reads };
     const { file } = buildRecords(run, makeBuildContext({ files }));
     for (const record of file.records) {
@@ -449,7 +649,7 @@ describe('buildRecords', () => {
     const evidence = {
       ...base,
       windows: extra,
-      files: [read('/repo/vitest.config.ts', 1), read('/repo/fixtures/data.json', 2), read('/repo/src/x.ts', 3)],
+      files: [read('/repo/vitest.config.ts', 1), read('/repo/fixtures/data.json', 2), read('/repo/src/x.ts', 3, BY_RUNNER)],
       children: [
         { command: 'esbuild', allowed: true },
         { command: 'tsc', allowed: false },

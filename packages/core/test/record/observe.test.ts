@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { readLockfile } from '../../src/graph/static.ts';
+import { fileHash, listingHash, readLockfile } from '../../src/graph/static.ts';
 import { nestedProjects } from '../../src/lockfile/nested.ts';
 import type { FileEvent } from '../../src/record/evidence.ts';
 import { observe, type ObserveContext } from '../../src/record/observe.ts';
@@ -101,6 +101,66 @@ describe('observe', () => {
     expect(res.fsRead).toEqual(new Set());
   });
 
+  it('a read through a symlink the test made keeps the target\'s dependency', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/tmp/t1', real: '/tmp/t1', found: 'dir', t: 1 },
+        { op: 'write', path: '/tmp/t1/link', real: '/tmp/t1/link', found: 'dir', t: 2 },
+        { op: 'read', path: '/tmp/t1/link/one.txt', real: '/repo/fixtures/one.txt', found: 'file', t: 3 },
+      ],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toContain('f:fixtures/one.txt');
+    expect(res.flags).toEqual([]);
+  });
+
+  it("a symlink write whose real is the link's target still counts the read as an output: the hooks must give the entry's own location", () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/tmp/t1', real: '/tmp/t1', found: 'dir', t: 1 },
+        { op: 'write', path: '/tmp/t1/link', real: '/repo/fixtures', found: 'dir', t: 2 },
+        { op: 'read', path: '/tmp/t1/link/one.txt', real: '/repo/fixtures/one.txt', found: 'file', t: 3 },
+      ],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set());
+    expect(res.flags).toEqual([]);
+  });
+
+  it('a write then a read through the same link is still an output', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/tmp/t1/link/new.txt', real: '/repo/fixtures/new.txt', found: 'file', t: 1 },
+        { op: 'read', path: '/tmp/t1/link/new.txt', real: '/repo/fixtures/new.txt', found: 'file', t: 2 },
+      ],
+      [],
+      ctx,
+    );
+    // The write needed its folder, and that is all.
+    expect(res.nodes).toEqual(new Set(['d:fixtures']));
+    expect(res.flags).toEqual([]);
+  });
+
+  it('a read under a directory the test made, with no link, is still an output', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [
+        { op: 'write', path: '/tmp/t2', real: '/tmp/t2', found: 'dir', t: 1 },
+        { op: 'write', path: '/tmp/t2/a.txt', real: '/tmp/t2/a.txt', found: 'file', t: 2 },
+        readEvent('/tmp/t2/a.txt', { t: 3 }),
+      ],
+      [],
+      ctx,
+    );
+    expect(res.nodes).toEqual(new Set());
+    expect(res.flags).toEqual([]);
+  });
+
   it('a read before the write is not', () => {
     const ctx = makeObserveContext();
     const res = observe(
@@ -148,7 +208,7 @@ describe('observe', () => {
       ctx,
       [{ op: 'remove', path: '/repo/src/a.json', real: '/repo/src/a.json', found: null, t: 2 }],
     );
-    expect(trackedRes.nodes).toEqual(new Set(['f:src/a.json']));
+    expect(trackedRes.nodes).toEqual(new Set(['d:src', 'f:src/a.json']));
     expect(trackedRes.flags).toEqual([['modified-read', 'src/a.json']]);
     expect(trackedRes.fsRead).toEqual(new Set(['src/a.json']));
   });
@@ -229,7 +289,7 @@ describe('observe', () => {
       [],
       ctx,
     );
-    expect(res.nodes).toEqual(new Set(['f:src', 'f:src/a.json']));
+    expect(res.nodes).toEqual(new Set(['f:src', 'f:src/a.json', 'd:src/a.json']));
     expect(res.flags).toEqual([['modified-read', 'src/a.json']]);
     expect(res.fsRead).toEqual(new Set());
   });
@@ -241,7 +301,7 @@ describe('observe', () => {
       [],
       ctx,
     );
-    expect(res.nodes).toEqual(new Set(['f:src', 'f:src/nope.ts']));
+    expect(res.nodes).toEqual(new Set(['f:src', 'f:src/nope.ts', 'd:src/nope.ts']));
     expect(res.flags).toEqual([]);
     expect(res.fsRead).toEqual(new Set());
   });
@@ -253,7 +313,7 @@ describe('observe', () => {
       [],
       ctx,
     );
-    expect(miss.nodes).toEqual(new Set(['f:x', 'f:x/y.json']));
+    expect(miss.nodes).toEqual(new Set(['f:x', 'f:x/y.json', 'd:x/y.json']));
     expect(miss.flags).toEqual([]);
 
     const deep = observe(
@@ -261,8 +321,56 @@ describe('observe', () => {
       [],
       ctx,
     );
-    expect(deep.nodes).toEqual(new Set(['f:a', 'f:a/b', 'f:a/b/c.json']));
+    expect(deep.nodes).toEqual(new Set(['f:a', 'f:a/b', 'f:a/b/c.json', 'd:a/b/c.json']));
     expect(deep.flags).toEqual([]);
+  });
+
+  it('a missing folder that comes to be there changes a node of the record', () => {
+    const before = fakeRepo({ 'src/a.ts': '' });
+    const after = fakeRepo({ 'src/a.ts': '', 'src/plugins/x.js': '' });
+    for (const op of ['stat', 'list', 'read'] as const) {
+      const { nodes, flags } = observe(
+        [{ op, path: '/repo/src/plugins', real: '/repo/src/plugins', found: null, t: 1 }],
+        [],
+        { ...makeObserveContext(), index: before.index },
+      );
+      expect(flags).toEqual([]);
+      const changed = [...nodes].filter((node) =>
+        node.startsWith('d:')
+          ? listingHash(before.index, node.slice(2)) !== listingHash(after.index, node.slice(2))
+          : fileHash(before.index, node.slice(2)) !== fileHash(after.index, node.slice(2)),
+      );
+      expect(changed).toEqual(['d:src/plugins']);
+    }
+  });
+
+  it('a write that needed its path to be absent depends on that, and is still the output of the test', () => {
+    const ctx = makeObserveContext();
+    const made = { op: 'write', path: '/repo/out', real: '/repo/out', found: 'dir', t: 1 } as const;
+    const list = { op: 'list', path: '/repo/out', real: '/repo/out', found: 'dir', names: ['x'], t: 2 } as const;
+    expect(observe([{ ...made, created: true }, list], [], ctx).nodes).toEqual(new Set(['f:out', 'd:out']));
+    expect(observe([{ ...made, created: true }, list], [], ctx).flags).toEqual([]);
+    expect(observe([made, list], [], ctx).nodes).toEqual(new Set());
+  });
+
+  it('a write depends on its folder, where S has one', () => {
+    const ctx = makeObserveContext();
+    const write = (path: string) => observe([{ op: 'write', path: `/repo/${path}`, real: `/repo/${path}`, found: 'file', t: 1 }], [], ctx);
+    expect(write('fixtures/x.txt').nodes).toEqual(new Set(['d:fixtures']));
+    expect(write('fixtures/one.txt').nodes).toEqual(new Set(['d:fixtures']));
+    // The run made the folder, or it is the root, which is always there.
+    expect(write('out/x.txt').nodes).toEqual(new Set());
+    expect(write('x.txt').nodes).toEqual(new Set());
+    expect(write('fixtures/x.txt').flags).toEqual([]);
+  });
+
+  it("a removal depends on S's entry, and on nothing else", () => {
+    const ctx = makeObserveContext();
+    const remove = (path: string) => observe([{ op: 'remove', path: `/repo/${path}`, real: `/repo/${path}`, found: null, t: 1 }], [], ctx);
+    expect(remove('src/a.json').nodes).toEqual(new Set(['f:src/a.json']));
+    expect(remove('fixtures').nodes).toEqual(new Set(['d:fixtures']));
+    expect(remove('out/x.json').nodes).toEqual(new Set());
+    expect(remove('src/a.json').flags).toEqual([]);
   });
 
   it('maps a stat of a directory S holds as a tree to d:<path>', () => {
@@ -272,7 +380,7 @@ describe('observe', () => {
     expect(hit.flags).toEqual([]);
 
     const miss = observe([{ op: 'stat', path: '/repo/fixtures', real: null, found: null, t: 1 }], [], ctx);
-    expect(miss.nodes).toEqual(new Set(['d:fixtures']));
+    expect(miss.nodes).toEqual(new Set(['d:fixtures', 'f:fixtures']));
     expect(miss.flags).toEqual([['modified-read', 'd:fixtures']]);
   });
 
@@ -290,6 +398,23 @@ describe('observe', () => {
     expect(res.flags).toEqual([['modified-read', 'src/a.json']]);
   });
 
+  it("what Vitest's search for test files lists in an ignored folder is left out, and nothing else is", () => {
+    const ctx = makeObserveContext();
+    const list = (path: string, search = true) => {
+      const event: FileEvent = { op: 'list', path: `/repo/${path}`, real: `/repo/${path}`, found: 'dir', names: ['x.js'], t: 1 };
+      return observe([search ? { ...event, by: 'runner' } : event], [], ctx);
+    };
+    expect(list('dist').nodes).toEqual(new Set());
+    expect(list('dist').flags).toEqual([]);
+    expect(list('dist', false).flags).toEqual([['untracked-read', 'd:dist']]);
+    expect(list('made').flags).toEqual([['untracked-read', 'd:made']]);
+    expect(list('fixtures').nodes).toEqual(new Set(['d:fixtures']));
+    expect(list('fixtures').flags).toEqual([
+      ['modified-read', 'd:fixtures'],
+      ['untracked-read', 'd:fixtures'],
+    ]);
+  });
+
   it('a listing with an ignored extra name', () => {
     const ctx = makeObserveContext();
     const rootNames = [...ctx.index.children('').keys(), 'dist'];
@@ -300,6 +425,31 @@ describe('observe', () => {
     );
     expect(res.nodes).toEqual(new Set(['d:']));
     expect(res.flags).toEqual([]);
+  });
+
+  it('a root listing that also holds .git adds no flag (DECISIONS 66 item 13)', () => {
+    const ctx = makeObserveContext();
+    const rootNames = [...ctx.index.children('').keys(), '.git'];
+    const res = observe([{ op: 'list', path: '/repo', real: '/repo', found: 'dir', names: rootNames, t: 1 }], [], ctx);
+    expect(res.nodes).toEqual(new Set(['d:']));
+    expect(res.flags).toEqual([]);
+  });
+
+  it('a root listing with .git and an untracked name is still flagged', () => {
+    const ctx = makeObserveContext();
+    const rootNames = [...ctx.index.children('').keys(), '.git', 'extra'];
+    const res = observe([{ op: 'list', path: '/repo', real: '/repo', found: 'dir', names: rootNames, t: 1 }], [], ctx);
+    expect(res.flags).toEqual([['untracked-read', 'd:']]);
+  });
+
+  it('a .git in the listing of another directory is still flagged', () => {
+    const ctx = makeObserveContext();
+    const res = observe(
+      [{ op: 'list', path: '/repo/fixtures', real: '/repo/fixtures', found: 'dir', names: ['one.txt', '.git'], t: 1 }],
+      [],
+      ctx,
+    );
+    expect(res.flags).toEqual([['untracked-read', 'd:fixtures']]);
   });
 
   it('a listing with an untracked extra name', () => {
@@ -396,7 +546,7 @@ describe('observe', () => {
       ctx,
     );
     expect(readMiss.flags).toEqual([['untracked-read', 'link/x.json']]);
-    expect(readMiss.nodes).toEqual(new Set(['f:link', 'f:link/x.json', 'f:data', 'f:data/x.json']));
+    expect(readMiss.nodes).toEqual(new Set(['f:link', 'f:link/x.json', 'd:link/x.json', 'f:data', 'f:data/x.json', 'd:data/x.json']));
 
     const statMiss = observe(
       [{ op: 'stat', path: '/repo/link/x.json', real: '/repo/data/x.json', found: null, t: 1 }],
@@ -404,7 +554,7 @@ describe('observe', () => {
       ctx,
     );
     expect(statMiss.flags).toEqual([['untracked-read', 'link/x.json']]);
-    expect(statMiss.nodes).toEqual(new Set(['f:link', 'f:link/x.json', 'f:data', 'f:data/x.json']));
+    expect(statMiss.nodes).toEqual(new Set(['f:link', 'f:link/x.json', 'd:link/x.json', 'f:data', 'f:data/x.json', 'd:data/x.json']));
 
     const listMiss = observe(
       [{ op: 'list', path: '/repo/link/sub', real: '/repo/data/sub', found: null, t: 1 }],
@@ -412,7 +562,7 @@ describe('observe', () => {
       ctx,
     );
     expect(listMiss.flags).toEqual([['untracked-read', 'link/sub']]);
-    expect(listMiss.nodes).toEqual(new Set(['d:link/sub', 'f:link', 'd:data/sub', 'f:data']));
+    expect(listMiss.nodes).toEqual(new Set(['d:link/sub', 'f:link/sub', 'f:link', 'd:data/sub', 'f:data/sub', 'f:data']));
   });
 
   it('a read through a symlinked root maps through real', () => {
@@ -535,6 +685,7 @@ describe('observe', () => {
     expect(miss.nodes).toEqual(
       new Set([
         'f:link-miss.json',
+        'd:link-miss.json',
         'f:tools',
         'f:tools/x',
         'f:tools/x/node_modules',
@@ -618,6 +769,119 @@ describe('observe', () => {
     expect(res.fsRead).toEqual(new Set(['src/a.json']));
     expect(res.ran).toEqual(new Set(['src/a.json']));
     expect(res.external).toEqual(['D:/hosts']);
+  });
+
+  describe('what the package manager writes about its own install (DECISIONS 66 item 16)', () => {
+    const contextOf = (files: Record<string, string>): ObserveContext => {
+      const repo = fakeRepo(files);
+      return {
+        root: '/repo',
+        index: repo.index,
+        lockfile: readLockfile(repo.vfs),
+        nested: nestedProjects(repo.vfs.files(), []),
+        bookkeeping: [],
+        worktreeOid: (path) => repo.index.entry(path)?.oid ?? null,
+        ignored: () => false,
+      };
+    };
+    const dirStat = (path: string, overrides: Partial<FileEvent> = {}): FileEvent =>
+      readEvent(path, { op: 'stat', found: 'dir', ...overrides });
+    const STATE_FILES = ['.package-lock.json', '.modules.yaml', '.pnpm/lock.yaml', '.yarn-integrity', '.yarn-state.yml'];
+
+    it('a stat that finds a node_modules folder depends on the lockfile', () => {
+      const res = observe([dirStat('/repo/node_modules')], [], makeObserveContext());
+      expect(res.nodes).toEqual(new Set(['f:node_modules', 'p:npm:#lockfile']));
+      expect(res.flags).toEqual([]);
+      const member = observe([dirStat('/repo/packages/a/node_modules')], [], makeObserveContext());
+      expect(member.nodes).toEqual(new Set(['f:packages', 'f:packages/a', 'f:packages/a/node_modules', 'p:npm:#lockfile']));
+      expect(member.flags).toEqual([]);
+    });
+
+    it.each(STATE_FILES)('a read and a stat of node_modules/%s depend on the lockfile', (name) => {
+      for (const op of ['read', 'stat'] as const) {
+        const res = observe([readEvent(`/repo/node_modules/${name}`, { op })], [], makeObserveContext());
+        expect(res.nodes).toContain(`f:node_modules/${name}`);
+        expect(res.nodes).toContain('p:npm:#lockfile');
+        expect(res.flags).toEqual([]);
+        expect(res.fsRead).toEqual(new Set());
+      }
+    });
+
+    it('in a nested project depends on that project’s lockfile', () => {
+      const ctx = contextOf({ 'package-lock.json': NPM_LOCK, 'tools/x/package-lock.json': NPM_LOCK });
+      const res = observe(
+        [dirStat('/repo/tools/x/node_modules'), readEvent('/repo/tools/x/node_modules/.package-lock.json')],
+        [],
+        ctx,
+      );
+      expect(res.nodes).toContain('f:tools/x/package-lock.json');
+      expect(res.nodes).not.toContain('p:npm:#lockfile');
+      expect(res.flags).toEqual([]);
+    });
+
+    it('stays flagged with no parsed lockfile', () => {
+      const ctx = contextOf({ 'src/a.json': '{"a":1}' });
+      const res = observe([dirStat('/repo/node_modules'), readEvent('/repo/node_modules/.package-lock.json')], [], ctx);
+      expect(res.flags).toEqual([
+        ['untracked-read', 'node_modules'],
+        ['untracked-read', 'node_modules/.package-lock.json'],
+      ]);
+    });
+
+    it('leaves a listing of node_modules as it is', () => {
+      const res = observe([dirStat('/repo/node_modules', { op: 'list', names: [] })], [], makeObserveContext());
+      expect(res.nodes).toEqual(new Set(['d:node_modules']));
+      expect(res.flags).toEqual([['untracked-read', 'd:node_modules']]);
+    });
+
+    it('leaves any other file, and a folder no package owns, flagged', () => {
+      const res = observe(
+        [readEvent('/repo/node_modules/.other'), dirStat('/repo/node_modules/foo')],
+        [],
+        makeObserveContext(),
+      );
+      expect(res.nodes).toEqual(new Set());
+      expect(res.flags).toEqual([
+        ['untracked-read', 'node_modules/.other'],
+        ['untracked-read', 'node_modules/foo'],
+      ]);
+    });
+
+    it('still flags a file another test wrote', () => {
+      const path = '/repo/node_modules/.package-lock.json';
+      const write: FileEvent = { op: 'write', path, real: path, found: 'file', t: 1 };
+      const res = observe([readEvent(path, { t: 2 })], [], makeObserveContext(), [write]);
+      expect(res.flags).toEqual([['untracked-read', 'node_modules/.package-lock.json']]);
+    });
+
+    it('still flags a path S holds', () => {
+      const ctx = contextOf({ 'package-lock.json': NPM_LOCK, 'node_modules/.package-lock.json': '{}' });
+      const res = observe([readEvent('/repo/node_modules/.package-lock.json')], [], ctx);
+      expect(res.flags).toEqual([['modified-read', 'node_modules/.package-lock.json']]);
+    });
+
+    it('keeps the listing node of a node_modules folder S holds', () => {
+      const ctx = contextOf({ 'package-lock.json': NPM_LOCK, 'vendor/node_modules/a.js': 'a' });
+      const res = observe([dirStat('/repo/vendor/node_modules')], [], ctx);
+      expect(res.nodes).toContain('d:vendor/node_modules');
+      expect(res.flags).toEqual([]);
+    });
+
+    it('does not apply when the real path is outside the root', () => {
+      const res = observe(
+        [
+          dirStat('/repo/node_modules', { real: '/elsewhere/node_modules' }),
+          readEvent('/repo/node_modules/.modules.yaml', { real: '/elsewhere/.modules.yaml' }),
+        ],
+        [],
+        makeObserveContext(),
+      );
+      expect(res.nodes).not.toContain('p:npm:#lockfile');
+      expect(res.flags).toEqual([
+        ['untracked-read', 'node_modules'],
+        ['untracked-read', 'node_modules/.modules.yaml'],
+      ]);
+    });
   });
 
   it('does not depend on the order of events or scripts', () => {

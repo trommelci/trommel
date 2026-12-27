@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DIGEST_EXCLUDED, normalizeConfigValue, runnerConfigDigest } from '../../src/record/config.ts';
+import type { JsonValue } from '../../src/record/types.ts';
 
 describe('normalizeConfigValue', () => {
   it('normalizes what JSON cannot hold', () => {
@@ -50,8 +51,8 @@ describe('normalizeConfigValue', () => {
 });
 
 describe('runnerConfigDigest', () => {
-  it('lists the 18 excluded keys', () => {
-    expect(DIGEST_EXCLUDED).toHaveLength(18);
+  it('lists the 20 excluded keys', () => {
+    expect(DIGEST_EXCLUDED).toHaveLength(20);
   });
 
   it.each(DIGEST_EXCLUDED)('ignores %s', (key) => {
@@ -76,6 +77,20 @@ describe('runnerConfigDigest', () => {
     const filesA = runnerConfigDigest({ sequence: { shuffle: { files: true }, seed: 1 } }, {});
     const filesB = runnerConfigDigest({ sequence: { shuffle: { files: true }, seed: 2 } }, {});
     expect(filesA).not.toBe(filesB);
+  });
+
+  // Vitest 5's resolved options repeat the raw command line in `cliOptions`, and which options the
+  // run gave in `providedOptions`.
+  it.each(['cliOptions', 'providedOptions'])('applies the same exclusions inside %s', (key) => {
+    const digest = (value: Record<string, JsonValue>): string => runnerConfigDigest({ [key]: value }, { [key]: value });
+    const base = digest({ config: 'c.js' });
+    expect(digest({ config: 'c.js', shard: '1/3', maxWorkers: 2, coverage: { provider: 'p' }, reporter: ['dot'] })).toBe(base);
+    expect(digest({ config: 'c.js', sequence: { seed: 5 } })).toBe(base);
+    expect(digest({ config: 'c.js', testTimeout: 1234 })).not.toBe(base);
+    expect(digest({ config: 'c.js', environment: 'jsdom' })).not.toBe(base);
+    expect(digest({ config: 'c.js', sequence: { shuffle: true, seed: 5 } })).not.toBe(
+      digest({ config: 'c.js', sequence: { shuffle: true, seed: 6 } }),
+    );
   });
 
   it('does not depend on key order', () => {

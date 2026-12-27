@@ -1,0 +1,88 @@
+{
+  "benchmark": "records",
+  "repo": "trommel @ 1174bcf",
+  "environment": {
+    "node": "v26.4.0",
+    "os": "Windows 11",
+    "vitest": "5.1.0"
+  },
+  "passingTestFiles": {
+    "plain": 91,
+    "recorded": 91,
+    "sameSet": true,
+    "tests": "2156 passed, 7 skipped, in both"
+  },
+  "summary": {
+    "cleared": {},
+    "closure": {
+      "max": 669,
+      "median": 479
+    },
+    "dynamicOnly": {
+      "median": 257,
+      "total": 23611
+    },
+    "flagged": {
+      "native-read": 1,
+      "subprocess": 20,
+      "untracked-read": 1
+    },
+    "reachUncertain": {
+      "recorded": 8,
+      "static": 6
+    },
+    "records": 91,
+    "testFiles": 91,
+    "unflagged": 71,
+    "unrecorded": {}
+  },
+  "unflaggedAndCertain": 66,
+  "flagExamples": {
+    "subprocess": {
+      "test": "packages/cli/test/cli.test.ts",
+      "detail": "git"
+    },
+    "native-read": {
+      "test": "packages/vitest/test/native.test.ts",
+      "detail": "lightningcss-win32-x64-msvc"
+    },
+    "untracked-read": {
+      "test": "packages/vitest/test/native.test.ts",
+      "detail": "d:node_modules"
+    }
+  },
+  "recordsByFlagDetail": {
+    "subprocess": {
+      "git": 14,
+      "node": 13,
+      "cmd": 1
+    },
+    "native-read": {
+      "lightningcss-win32-x64-msvc": 1
+    },
+    "untracked-read": {
+      "d:node_modules": 1
+    }
+  },
+  "merge": {
+    "shards": 3,
+    "orders": 6,
+    "sha256": "6287c25f7991c703387f4b7e32bfff4143b3cf157f859650e2e8ecc00a9123c8",
+    "runnerConfigs": 1,
+    "sameConfigAsUnsharded": true
+  },
+  "determinism": {
+    "moduleCacheEmptyAgainstFilled": "every field but time equal"
+  },
+  "crossCheck": {
+    "checked": 2192,
+    "flaggedMisses": [],
+    "misses": [],
+    "modules": 200,
+    "outsideRepository": [],
+    "records": 91,
+    "recordsWithoutStore": [],
+    "storeTestFiles": 91,
+    "storeWithoutRecord": []
+  }
+}

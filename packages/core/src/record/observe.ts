@@ -34,6 +34,8 @@ export interface Observed {
 const WINDOWS_PATH = /^(?:[a-zA-Z]:[/\\]|\\\\|\/\/)/;
 const WINDOWS_DRIVE = /^([a-zA-Z]):(\/.*)?$/;
 const FILE_SCHEME = /^file:/i;
+// What a package manager writes about its own install, directly below a `node_modules` (DECISIONS 66 item 16).
+const INSTALL_STATE = /(?:^|\/)node_modules\/(?:\.package-lock\.json|\.modules\.yaml|\.pnpm\/lock\.yaml|\.yarn-integrity|\.yarn-state\.yml)$/;
 
 function normalizeExternal(location: string, windows: boolean): string {
   let raw = location;
@@ -257,6 +259,10 @@ export function observe(
     const sNames = new Set(sListing.map(([name]) => name));
     const seen = new Set(event.names ?? []);
     for (const name of seen) {
+      // Every checkout holds `.git` at its root, so no test can depend on its being listed (DECISIONS 66 item 13).
+      if (dir === '' && name === '.git') {
+        continue;
+      }
       const childPath = dir === '' ? name : `${dir}/${name}`;
       if (!sNames.has(name) && !ctx.ignored(childPath)) {
         addFlag('untracked-read', `d:${dir}`);
@@ -303,6 +309,11 @@ export function observe(
       addFlag('untracked-read', detail);
       return;
     }
+    dependOnInstall(detail, op);
+  };
+
+  /** A path below `node_modules` that the lockfile decides: flagged only if S holds it or no lockfile is parsed. */
+  const dependOnInstall = (detail: string, op: FileEvent['op']): void => {
     nodes.add(`${op === 'list' ? 'd:' : 'f:'}${detail}`);
     if (ctx.index.entry(detail) !== undefined) {
       addFlag('modified-read', op === 'list' ? `d:${detail}` : detail);
@@ -321,6 +332,12 @@ export function observe(
     addFlag('untracked-read', detail);
   };
 
+  /** Nothing is at the path: a file, a link or a folder that comes to be there changes one of the two. */
+  const dependOnAbsence = (path: string): void => {
+    nodes.add(`f:${path}`);
+    nodes.add(`d:${path}`);
+  };
+
   const addMissAncestors = (rawLoc: string | null, loc: Mapped | null): void => {
     if (rawLoc === null || loc === null || loc.kind === 'none') {
       return;
@@ -336,13 +353,56 @@ export function observe(
     }
   };
 
+  // The repository path of a location that shows only that an install is there, or null (DECISIONS 66 item 16):
+  // a `node_modules` folder S does not list, found by a `stat`, or one of the package manager's state files.
+  const installState = (location: string, event: FileEvent): string | null => {
+    const rel = toRepoPath(ctx.root, location);
+    if (rel === null) {
+      return null;
+    }
+    if (event.op === 'stat' && event.found === 'dir') {
+      return rel.split('/').at(-1) === 'node_modules' && ctx.index.listing(rel) === null ? rel : null;
+    }
+    const isFile = (event.op === 'read' || event.op === 'stat') && event.found === 'file';
+    return isFile && INSTALL_STATE.test(rel) ? rel : null;
+  };
+
+  /**
+   * What a write or a removal needed (DECISIONS 66 item 19): that nothing was at the path, or that S's entry
+   * was, and that a write's folder was there.
+   */
+  const dependOnTarget = (event: FileEvent): void => {
+    for (const location of [event.path, event.real]) {
+      const mapped = location === null ? null : mapLocation(location, 'read', ctx);
+      const path = mapped?.kind === 'nodes' && mapped.nodes[0]?.startsWith('f:') === true ? mapped.nodes[0].slice(2) : null;
+      if (path === null) {
+        continue;
+      }
+      const folder = path.slice(0, Math.max(0, path.lastIndexOf('/')));
+      if (event.op === 'write' && folder !== '' && ctx.index.entry(folder)?.type === 'tree') {
+        nodes.add(`d:${folder}`);
+      }
+      if (event.created === true) {
+        dependOnAbsence(path);
+      } else if (event.op === 'remove') {
+        const entry = ctx.index.entry(path);
+        if (entry !== undefined) {
+          nodes.add(entry.type === 'tree' ? `d:${path}` : `f:${path}`);
+        }
+      }
+    }
+  };
+
   for (const event of events) {
     if (event.op === 'write' || event.op === 'remove') {
+      dependOnTarget(event);
       continue;
     }
-    const ownPathT = latestBefore(ownWrites, event.path, event.t, false);
-    const ownRealT = latestBefore(ownWrites, event.real, event.t, false);
-    const ownT = maxDefined(ownPathT, ownRealT);
+    // A read is the record's own output only where it lands (DECISIONS 66): an own write covers its `real`,
+    // or its `path` when `real` is null. Matching `path` too would let a symlink the test made hide every
+    // read through it from the fixture it points at. A write through a link still covers its target,
+    // because own writes are indexed under both keys.
+    const ownT = latestBefore(ownWrites, event.real ?? event.path, event.t, false);
     const otherPathT = latestBefore(otherWrites, event.path, event.t, true);
     const otherRealT = latestBefore(otherWrites, event.real, event.t, true);
     const otherT = maxDefined(otherPathT, otherRealT);
@@ -352,8 +412,8 @@ export function observe(
     const pathLoc = mapLocation(event.path, 'read', ctx);
     const realLoc = event.real === null ? null : mapLocation(event.real, 'read', ctx);
     const realInside = realLoc !== null && realLoc.kind !== 'none';
-    const pathMapped = endpointFromMapped(event.path, pathLoc, !realInside);
-    const realMapped = realLoc === null ? { repoPath: null, nodes: [] } : endpointFromMapped(event.real!, realLoc, true);
+    let pathMapped = endpointFromMapped(event.path, pathLoc, !realInside);
+    let realMapped = realLoc === null ? { repoPath: null, nodes: [] } : endpointFromMapped(event.real!, realLoc, true);
 
     if (otherPathT !== undefined && (ownT === undefined || otherPathT >= ownT)) {
       if (pathLoc.kind === 'none' && realInside && event.real !== null) {
@@ -364,6 +424,23 @@ export function observe(
     }
     if (otherRealT !== undefined && event.real !== null && (ownT === undefined || otherRealT >= ownT)) {
       flagOtherWrite(event.real, realMapped, event.op);
+    }
+
+    // This comes after the output rule, so another test's write of the path is still flagged. A location the
+    // lockfile decides is then left out of the checks below. A real path outside the root is judged as before.
+    if (realInside) {
+      const pathState = installState(event.path, event);
+      if (pathState !== null) {
+        dependOnInstall(pathState, event.op);
+        addMissAncestors(event.path, pathLoc);
+        pathMapped = { repoPath: null, nodes: [] };
+      }
+      const realState = installState(event.real!, event);
+      if (realState !== null) {
+        dependOnInstall(realState, event.op);
+        addMissAncestors(event.real, realLoc);
+        realMapped = { repoPath: null, nodes: [] };
+      }
     }
 
     if (pathMapped.unmapped !== undefined) {
@@ -382,6 +459,14 @@ export function observe(
     const realRepo = realMapped.repoPath;
     const realRel = event.real === null ? null : toRepoPath(ctx.root, event.real);
     const isSymlink = repoPath !== null && event.real !== null && realRel !== repoPath;
+
+    if (event.found === null) {
+      for (const path of [repoPath, realRepo]) {
+        if (path !== null) {
+          dependOnAbsence(path);
+        }
+      }
+    }
 
     if (event.op === 'read') {
       for (const node of pathMapped.nodes) {
@@ -421,6 +506,18 @@ export function observe(
     }
 
     // event.op === 'list'
+    // What Vitest's search finds in a folder git ignores only decides which test files run, and a test file
+    // found there is flagged itself (DECISIONS 66 item 20).
+    if (
+      event.by === 'runner' &&
+      event.found === 'dir' &&
+      repoPath !== null &&
+      !isSymlink &&
+      ctx.index.listing(repoPath) === null &&
+      ctx.ignored(repoPath)
+    ) {
+      continue;
+    }
     for (const node of [...pathMapped.nodes, ...realMapped.nodes]) {
       if (!node.startsWith('f:')) {
         nodes.add(node);

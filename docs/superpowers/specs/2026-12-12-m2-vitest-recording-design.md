@@ -135,7 +135,7 @@ So a record made under `-t smoke` never matches a run under another command (rev
 
 ### 4.4 Main-process evidence and resolution evidence
 
-**Transform-time reads.** In the main process, a read of module M's own source is M itself. Any other read becomes an edge from M only when Vite's module graph ties the file to M as a dependency M's transform declared, such as a Sass, Less or PostCSS dependency, which Vite's CSS plugin registers. Every other main-process read is run scope. A read of a module's own source stays run scope too when the main process has written anything under the root outside bookkeeping (a file a transform wrote could carry the module into a test that reads it), when no worker ran the module (globalSetup and its imports run only in the main process and act for every test), or when any process wrote that path before the read (the source it saw is then not the snapshot's). Anything finer is unsound because of caches: a PostCSS config read while the first stylesheet is transformed is not read again for the second.
+**Transform-time reads.** In the main process, a read of module M's own source by Vite's transform or by Vitest is M itself, and so is a `stat` of it by Vite or Vitest; the recorder marks these calls, and the same call by any other code, a plugin's included, is run scope (DECISIONS 66 items 6 and 15). `vite-node` is Vitest's only on Vitest 3, and only as Vitest's own server: no `read` it makes carries the mark, since a plugin can run a `vite-node` server of its own over Vitest's Vite server, and on Vitest 4 and later no call of its counts as the runner's (DECISIONS 66 item 17). Any other read becomes an edge from M only when Vite's module graph ties the file to M as a dependency M's transform declared, such as a Sass, Less or PostCSS dependency, which Vite's CSS plugin registers. Every other main-process read is run scope. A read of a module's own source stays run scope too when the main process has written anything under the root outside bookkeeping (a file a transform wrote could carry the module into a test that reads it), when no worker ran the module (globalSetup and its imports run only in the main process and act for every test), or when any process wrote that path before the read (the source it saw is then not the snapshot's). Anything finer is unsound because of caches: a PostCSS config read while the first stylesheet is transformed is not read again for the second.
 
 **Resolutions.** The recorder logs each resolution it can observe as (importer, specifier, target). Vite's are logged by wrapping the `resolveId` of each project's plugin container in the main process; native `require`, by wrapping `Module._resolveFilename` in the worker. `trommel record` resolves each pair again with the static resolver, probes included, and compares the two targets as nodes, so two files of one package agree.
 - **They agree.** The pair's probes become closure nodes of every test whose scope ran the importer. A pair agrees only when the static resolution of it is certain, raising no uncertainty cause of its own (DECISIONS 64).
@@ -159,7 +159,8 @@ To tell the kinds apart, the static map's builder tags each cause with its kind 
 **Unexplained loads.** A repository file that V8 saw run raises `unexplained-load` unless it is one of these:
 - a test, setup or config file;
 - the target of an observed resolution;
-- a file the worker read through `fs`.
+- a file the worker read through `fs`;
+- one of the recorder's own files (DECISIONS 66 item 18). The run reports the recorder's two entry files, the preload and the provider. When they lie in the repository, they and every file the static map reaches from them, through files that hold no uncertainty cause, count as explained; they stay in every record's closure. Node loads them natively, the command names the two entries, and certain imports name the rest.
 
 Whatever chose such a file left no probes the record can hold. Native ESM imports made from inside `node_modules` land here unless the builder hooks them (§11).
 
@@ -167,8 +168,8 @@ Whatever chose such a file left no probes the record can hold. Native ESM import
 
 **Mapping** turns a script URL or a path into nodes:
 - **A repository file.** A `file:` URL or an absolute path inside the repository and in the snapshot, after `realpath`, is `f:<path>`. Through a symlink it maps to both paths (architecture §3.1).
-- **Listings and misses.** A directory listing is `d:<dir>`. A miss (`ENOENT` from `stat`, `access`, `exists` or `open`) is the absent path, `[f:<path>, null]`.
-- **Packages.** A path under any `node_modules` is the `p:` node that owns it, found through the lockfile model's install locations or pnpm's virtual-store path. If no node owns it, it is flagged.
+- **Listings and misses.** A directory listing is `d:<dir>`. A miss (`ENOENT` from `stat`, `access`, `exists` or `open`) is the absent path, as a file and as a folder: `[f:<path>, null]` and `[d:<path>, null]`. A write that needs its path to be absent, such as `mkdir`, is a miss there as well, and any write needs its folder, `d:<folder>` (DECISIONS 66 item 19).
+- **Packages.** A path under any `node_modules` is the `p:` node that owns it, found through the lockfile model's install locations or pnpm's virtual-store path. If no node owns it, it is flagged. What the package manager writes about its own install is the exception: a `node_modules` folder that a `stat` found, and its state files, such as `node_modules/.package-lock.json`, map to the lockfile's node (DECISIONS 66 item 16).
 - **Vite ids.** The `/@fs/` and `/@id/` prefixes and queries (`?raw`, `?url`, `?import`, `?v=`) are stripped to the file. `virtual:` and `\0` ids are flagged.
 - **Node's own scripts.** `node:` modules and Node's internal scripts map to nothing; the runtime is an environment component.
 - **Outside the repository.** These map to nothing in the record. The run report lists such reads, with paths normalised, for diagnosis. They are external state, which ADR-0005 places outside A1.
@@ -189,15 +190,26 @@ A record with a flag is kept, because it shows what ran, but it is never evidenc
 
 | Flag | Raised on a record when… |
 |---|---|
-| `subprocess` | a scope it holds started a child process or a worker thread (detail: the command's name). Vitest's own pool workers and esbuild's service are allowed (§5.2) |
-| `unmapped-script` | a scope it holds ran a script that maps to no node: a virtual module, a `data:` URL, a `node_modules` path no `p:` node owns |
-| `untracked-read` | a scope it holds read or loaded a file inside the repository that is not in S and that the run did not write |
+| `subprocess` | a scope it holds started a child process or a worker thread (detail: the command's name). Vitest's own pool workers, its type checker and esbuild's service are allowed (§5.2; DECISIONS 66 item 20) |
+| `unmapped-script` | a scope it holds ran a script that maps to no node: a virtual module, a `data:` URL, a `node_modules` path no `p:` node owns, or a script without a URL that is not a snapshot file's text (DECISIONS 66 item 20) |
+| `untracked-read` | a scope it holds read or loaded a file inside the repository that is not in S and that the run did not write. What the lockfile decides about an install is left out (§4.5), and so are the ignored folders that Vitest's search for test files lists (DECISIONS 66 item 20) |
 | `modified-read` | a scope it holds read or loaded a tracked file whose bytes differ from its blob in S |
 | `resolution-mismatch` | a scope it holds ran an importer whose observed resolution differs from the static resolver's |
 | `unexplained-load` | a scope it holds ran a repository file that §4.4 cannot explain |
 | `preload-missing` | its run's main process started without the recorder's preload, so the run's start-up went unseen (§5.2) |
+| `native-read` | a scope it holds ran code that opens files natively, where no hook sees them (detail: the reader, or a native addon's path, as the repository's or its file name outside it), took Node's own file functions (`process.binding`), registered a loader (`module.register`), or ran before the hooks did (`worker-start`) |
 
 `subprocess` is the coarse rule the safety bar asks for. 10 of Trommel's 64 test files start `git` or the CLI, so they will be recorded but will always run until M4 follows subprocesses or allows known tools.
+
+`native-read` comes from six places, and two more reads are logged instead (DECISIONS 66 item 17):
+- **A native addon**, loaded through `process.dlopen`. In a worker it flags the window that loaded it and every later window of that process or thread; before the first window, or in the main process, every record that holds that scope. In the main process three are exempt, by the package of the addon's real path: Rollup's (`@rollup/rollup-*`), which parses text it is given; `fsevents`, which reports changes but reads nothing; and Rolldown's (`@rolldown/binding-*`), whose builds are seen as below.
+- **A bundler build in the main process**, since esbuild and Rolldown read a build's entries and imports themselves. A build flags every record, unless each of its entries is a configuration file whose dependencies the run reports, which is Vite bundling the config. Rolldown's builds are seen where its bundler, watcher and dev-engine classes are used, and esbuild's in the requests on its service's input. A request the recorder cannot decode, or a command it does not know, counts as a build, and so does a build with `--inject`, which names files that are no entry. Rolldown's `ResolverFactory` counts as one too, and so does its copy of Vite's resolver when code other than Vite makes one.
+- **`node:sqlite`, `node:wasi` and `node:ffi`**, once a process has loaded one, by `process.moduleLoadList`. A missing list flags too.
+- **`process.binding`** of Node's file or process functions, **`module.register`**, whose loader thread reads and chooses files out of sight, and **a worker that started without the preload** (DECISIONS 66 item 19).
+- **Not `process.loadEnvFile`.** The recorder logs the `read` it makes, of `.env` in the working directory by default.
+- **Not Rolldown's search for a `tsconfig.json`,** which Vite 8 has it make for each TypeScript module. The recorder logs a `read` of every one from the module's directory up to the root, and of all that each extends and refers to. A file that names one that cannot be found or read does raise the flag.
+
+A test that loads an addon therefore always runs, as one that starts `git` does. A plugin that loads one flags every record; allowing a known addon needs a proof of what it reads, and waits for M4.
 
 ## 5. The recorder, `@trommel/vitest`
 
@@ -206,6 +218,7 @@ A record with a flag is kept, because it shows what ran, but it is never evidenc
 **`startCoverage`** opens an inspector session in the worker and starts V8 precise coverage in binary mode (`callCount: false`, `detailed: false`; count mode for the study, §9.1). It installs hooks on:
 - `fs` and `fs/promises`: reads, stats, accesses, listings and writes;
 - `child_process` and `worker_threads`;
+- `process.dlopen` and `process.loadEnvFile` (§4.6);
 - `Module._resolveFilename`;
 - reads of `process.env`.
 
@@ -218,9 +231,9 @@ The hooks see calls through the public modules only. Node's own loader reads are
 ### 5.2 Main half
 
 **The preload (§0).** The provider loads only after Vitest has read its config and built its plugins, so `trommel record` adds `--import <recorder's preload>` to `NODE_OPTIONS`:
-- **What it does.** In every Node process under the command, the preload installs the `fs`, `fs/promises`, `child_process` and `worker_threads` hooks from the process's first line and buffers what they see. The process whose Vitest loads the provider claims the buffer in `initialize`. In any other process the hooks stay inert and write nothing.
+- **What it does.** In every Node process under the command, the preload installs the `fs`, `fs/promises`, `child_process`, `worker_threads` and `process` hooks of §5.1 from the process's first line and buffers what they see. The process whose Vitest loads the provider claims the buffer in `initialize`. In any other process the hooks stay inert and write nothing.
 - **If it is missing.** If `initialize` finds no preload in its process, a script overwrote `NODE_OPTIONS`, and every record of the run gets `preload-missing`.
-- **Children of the main process.** Vitest's own pool workers are allowed, and so is esbuild's service: Vite sends it source over a pipe, and the files its builds read are either reported (the config bundle's `configFileDependencies`) or produce output in `cacheDir` that maps to no package and is flagged (the dependency optimizer). Any other child of the main process is run-scope evidence, so it gives every record of the run a `subprocess` flag.
+- **Children of the main process.** Vitest's own pool workers are allowed, and so is esbuild's service: Vite sends it source over a pipe, and the files its builds read are either reported (the config bundle's `configFileDependencies`) or produce output in `cacheDir` that maps to no package and is flagged (the dependency optimizer). Any other child of the main process is run-scope evidence, so it gives every record of the run a `subprocess` flag. The recorder reads the requests written to the service's input: a `build` whose entries are not configuration files the run reports gives every record a `native-read` flag (§4.6). The root's configuration is bundled like any other and no project reports it when there are several, so the run records it and what it imports as reads.
 - **The environment.** `env/NODE_OPTIONS` is measured with the preload's `--import` taken out (§4.2).
 
 The rest of the main half:

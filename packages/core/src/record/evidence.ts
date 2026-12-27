@@ -4,7 +4,10 @@ import type { JsonValue, ReportedConfig } from './types.ts';
  * File operation kinds observed by the recorder (DECISIONS 64 item 5):
  * - A `write` or `remove` is logged only when the call succeeded and created, replaced, or removed the entry.
  * - A write that keeps old contents (an append, an `open` with `a`, `a+`, or `r+`, a positional write, or a
- *   truncate to a non-zero length) also logs a `read` of the path, timed before it.
+ *   truncate to a non-zero length) also logs a `read` of the path, timed before it. So does a copy that may
+ *   leave out what it finds at its target.
+ * - A call that needs its target to be absent (a `mkdir`, a link, an exclusive open or copy) logs a `stat` of it
+ *   when it fails.
  * - A rename, copy, or link from `A` to `P` also logs a `read` of `A`.
  * - `mkdir` of an existing directory, `chmod`, and `utimes` are not writes.
  */
@@ -24,10 +27,20 @@ export interface FileEvent {
   /** list only: the names the listing returned. */
   readonly names?: readonly string[];
   /**
-   * `performance.timeOrigin + performance.now()` in the process that saw it, taken before the call for
+   * `Number(process.hrtime.bigint()) / 1e6` in the process that saw it: the machine's monotonic clock, so it
+   * compares across the run's processes and threads (DECISIONS 66 item 10). It is taken before the call for
    * `read`, `stat`, and `list`, and after it for `write` and `remove` (DECISIONS 64 item 5).
    */
   readonly t: number;
+  /**
+   * Set by the recorder on a main-process `read` whose direct caller (the nearest stack frame outside Node) is
+   * Vite's `loadAndTransform` or code in `vitest`, and on a main-process `stat` whose direct caller
+   * is in `vite` or `vitest`, or on Vitest 3 in `vite-node` (DECISIONS 66 items 15 and 17); and on each `list`
+   * of Vitest's search for test files (item 20). Absent on every other event.
+   */
+  readonly by?: 'runner';
+  /** `write` only: the call found nothing at the path and depended on that (DECISIONS 66 item 19). */
+  readonly created?: true;
 }
 
 /**
@@ -46,6 +59,14 @@ export interface ChildStart {
   readonly allowed: boolean;
 }
 
+/** Code that opens files in native code, so its reads leave no event (DECISIONS 66 item 17). */
+export interface NativeReader {
+  /** A package's name, a built-in module such as `node:sqlite`, or an addon's absolute path. */
+  readonly reader: string;
+  /** Known to read nothing of the repository that the run does not report. */
+  readonly allowed: boolean;
+}
+
 export interface Window {
   readonly project: string;
   readonly testFiles: readonly string[];
@@ -57,6 +78,8 @@ export interface Window {
   readonly files: readonly FileEvent[];
   readonly resolutions: readonly ObservedResolution[];
   readonly children: readonly ChildStart[];
+  /** A worker's native readers stay: each window holds all of its process's or thread's so far. */
+  readonly natives: readonly NativeReader[];
   readonly envRead: readonly string[];
   /** Already hashed, by hashEnvironment. */
   readonly environment: Readonly<Record<string, string | null>>;
@@ -86,6 +109,8 @@ export interface Outcome {
   readonly project: string;
   readonly test: string;
   readonly state: 'pass' | 'fail' | 'skip';
+  /** The file was type-checked, beside the tests its project runs. */
+  readonly typecheck?: true;
 }
 
 export interface RunEvidence {
@@ -102,6 +127,10 @@ export interface RunEvidence {
   readonly resolutions: readonly ObservedResolution[];
   readonly transformed: readonly TransformedModule[];
   readonly children: readonly ChildStart[];
+  /** The main process's native readers, and those a worker had before its first window. */
+  readonly natives: readonly NativeReader[];
+  /** The recorder's two entry files, the preload and the provider, which Node loads natively (DECISIONS 66 item 18). */
+  readonly recorderEntries: readonly string[];
   readonly windows: readonly Window[];
   readonly outcomes: readonly Outcome[];
   /**

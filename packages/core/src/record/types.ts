@@ -11,7 +11,8 @@ export type FlagKind =
   | 'modified-read'
   | 'resolution-mismatch'
   | 'unexplained-load'
-  | 'preload-missing';
+  | 'preload-missing'
+  | 'native-read';
 
 export type Flag = readonly [FlagKind, string];
 

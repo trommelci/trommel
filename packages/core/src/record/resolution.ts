@@ -1,5 +1,6 @@
 // Judge observed resolutions against PairResolver and clear clearable uncertainty causes (DECISIONS 63, 64 item 7).
 import { isBuiltin } from 'node:module';
+import { posix } from 'node:path';
 
 import { CLEARABLE, type CauseKind, type PairResolution, type PairResolver } from '../graph/static.ts';
 import type { ObservedResolution } from './evidence.ts';
@@ -79,6 +80,24 @@ function pairAgrees(staticRes: PairResolution, targetKey: string | null): boolea
 }
 
 /**
+ * A specifier that is the absolute path of a repository file, as the relative one that names the same file:
+ * a plugin gives such a path for a file it read, and Vite resolves it to itself (DECISIONS 66 item 20). Any
+ * other specifier is unchanged.
+ */
+function relativeSpecifier(importer: string, specifier: string, ctx: MappingContext): string {
+  if (!isAbsolutePathForRoot(ctx.root, specifier)) {
+    return specifier;
+  }
+  const mapped = mapLocation(specifier, 'run', ctx);
+  const node = mapped.kind === 'nodes' && mapped.nodes.length === 1 ? mapped.nodes[0]! : '';
+  if (!node.startsWith('f:') || ctx.index.entry(node.slice(2)) === undefined) {
+    return specifier;
+  }
+  const relative = posix.relative(posix.dirname(importer), node.slice(2));
+  return relative.startsWith('.') ? relative : `./${relative}`;
+}
+
+/**
  * Whether a pair's importer blocks clearing (DECISIONS 64 item 7): a form that can name a repository file
  * by another path, which item 5 rules out. That is a `/@fs/` id, whatever it maps to, and an importer that
  * maps to no node and is no absolute path, `file:` URL or virtual id. Any other importer that maps to no
@@ -140,7 +159,7 @@ export function judgeResolutions(
     }
     const importer = files[0]!.slice(2);
     const kind = observed.via === 'require' ? 'require' : 'static';
-    const staticRes = pairs.resolve(importer, observed.specifier, kind);
+    const staticRes = pairs.resolve(importer, relativeSpecifier(importer, observed.specifier, ctx), kind);
     const target = observedTargetKey(observed.target, ctx);
     if (target.file !== undefined) {
       targets.add(target.file);

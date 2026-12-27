@@ -24,7 +24,7 @@ const FS_PREFIX = '/@fs/';
 const ID_PREFIX = '/@id/';
 const NODE_MODULES_SEG = '/node_modules/';
 const ROOT_NODE_MODULES = 'node_modules/';
-const DRIVE_OR_FILE = /^[a-zA-Z]:[/\\]|^file:/i;
+const ABSOLUTE_OR_FILE = /^\/|^[a-zA-Z]:[/\\]|^file:/i;
 
 const DEVICE_PREFIX = /^(?:\\\\[?.]\\|\/\/[?.]\/)/;
 
@@ -39,7 +39,7 @@ function stripQuery(location: string): string {
 function stripVitePrefix(location: string): string {
   if (location.startsWith(FS_PREFIX)) {
     const rest = location.slice(FS_PREFIX.length);
-    return DRIVE_OR_FILE.test(rest) ? rest : `/${rest}`;
+    return ABSOLUTE_OR_FILE.test(rest) ? rest : `/${rest}`;
   }
   if (location.startsWith(ID_PREFIX)) {
     return location.slice(ID_PREFIX.length);

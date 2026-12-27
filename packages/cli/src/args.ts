@@ -10,6 +10,7 @@ export type Command =
   | { readonly name: 'diff'; readonly base: string; readonly head: string }
   // explain's `map` is null without --map: it then reads MAP_DIR at the repository root.
   | { readonly name: 'explain'; readonly test: string; readonly to: string | null; readonly map: string | null; readonly head: string; readonly json: boolean }
+  | { readonly name: 'record'; readonly out: string; readonly config: string | null; readonly command: readonly string[] }
   | { readonly name: 'record-merge'; readonly files: readonly string[]; readonly out: string }
   | { readonly name: 'plan'; readonly mode: Mode | null; readonly static: boolean; readonly map: string; readonly head: string; readonly shards: number | null };
 
@@ -41,6 +42,10 @@ Commands:
       M1 has no test records, so no skip can be proven safe: every would-skip is unproven static
       reachability, --static runs in shadow mode only, and shadow mode runs every test.
 
+  record [--out <file>] [--config <file>] -- <command…>
+      Run Vitest with Trommel's recorder and write test records to <file> (default
+      .trommel/records.json) and a run report beside it (.report.json). --config supplies
+      a trommel.config.json when HEAD does not have one.
   record merge <file…> --out <file>
       Merge records files from shards into one. The result does not depend on the order of
       the files.
@@ -134,17 +139,29 @@ export function parseCommand(argv: readonly string[]): Command {
       return { name: 'explain', test: positionals[0]!, to: values.to ?? null, map: values.map ?? null, head: values.head ?? 'HEAD', json: values.json === true };
     }
     case 'record': {
-      if (rest[0] !== 'merge') {
-        throw new UsageError('trommel record -- <command> arrives with the recorder (M2 plan 2); only trommel record merge is built');
+      if (rest[0] === 'merge') {
+        const { values, positionals } = parse(rest.slice(1), { out: { type: 'string' } });
+        if (positionals.length === 0) {
+          throw new UsageError('record merge takes at least one file: trommel record merge <file…> --out <file>');
+        }
+        if (values.out === undefined) {
+          throw new UsageError('record merge needs --out <file>');
+        }
+        return { name: 'record-merge', files: positionals, out: values.out };
       }
-      const { values, positionals } = parse(rest.slice(1), { out: { type: 'string' } });
-      if (positionals.length === 0) {
-        throw new UsageError('record merge takes at least one file: trommel record merge <file…> --out <file>');
+      const sep = rest.indexOf('--');
+      if (sep === -1) {
+        throw new UsageError('trommel record needs -- before the command: trommel record [--out <file>] [--config <file>] -- <command…>');
       }
-      if (values.out === undefined) {
-        throw new UsageError('record merge needs --out <file>');
+      const { values, positionals } = parse(rest.slice(0, sep), { out: { type: 'string' }, config: { type: 'string' } });
+      if (positionals.length > 0) {
+        throw new UsageError('record takes no arguments before --');
       }
-      return { name: 'record-merge', files: positionals, out: values.out };
+      const cmd = rest.slice(sep + 1);
+      if (cmd.length === 0) {
+        throw new UsageError('record needs a command after --: trommel record [--out <file>] -- <command…>');
+      }
+      return { name: 'record', out: values.out ?? '.trommel/records.json', config: values.config ?? null, command: cmd };
     }
     default:
       throw new UsageError(`unknown command ${JSON.stringify(name)}`);
