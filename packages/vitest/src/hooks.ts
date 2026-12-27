@@ -1849,7 +1849,7 @@ export function installHooks(options: HookOptions): RecorderState {
       : isExec
         ? commandBasename(firstCommandWord(fileStr))
         : commandBasename(fileStr);
-    const allowed = options.role === 'main' ? options.allowedChild(fileStr, cmdArgs) : false;
+    const allowed = options.allowedChild(fileStr, cmdArgs);
     children.push({ command, allowed });
   };
 

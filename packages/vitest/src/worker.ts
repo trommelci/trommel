@@ -9,6 +9,7 @@ import { environment, hashEnvironment } from '@trommel/core/environment';
 
 import { installHooks, recorderState } from './hooks.ts';
 import { ENV, WINDOW_FORMAT, type Captured, type WindowPayload } from './payload.ts';
+import { workerAllowedChild } from './role.ts';
 
 const WORKER_STATE = Symbol.for('trommel.recorder.worker');
 const DEVICE_PREFIX = /^(?:\\\\[?.]\\|\/\/[?.]\/)/;
@@ -205,7 +206,7 @@ export async function startCoverage(): Promise<void> {
   }
   wState.started = true;
   // Without the preload the hooks start here, and what the worker did before them left no trace.
-  const rState = installHooks({ role: 'worker', allowedChild: () => false, late: recorderState() === null });
+  const rState = installHooks({ role: 'worker', allowedChild: workerAllowedChild, late: recorderState() === null });
   rState.trackEnv();
   wState.root = process.env[ENV.root] ?? '';
   const rawTrack = process.env[ENV.track];

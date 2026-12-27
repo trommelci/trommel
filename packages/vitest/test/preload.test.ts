@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { mainAllowedChild, preloadFirst, processRole, startupFlag } from '../src/role.ts';
+import { mainAllowedChild, preloadFirst, processRole, startupFlag, workerAllowedChild } from '../src/role.ts';
 import { cleanEnv } from './helpers/clean-env.ts';
 
 const PRELOAD_URL = pathToFileURL(resolve(import.meta.dirname, '..', 'src', 'preload.ts')).href;
@@ -71,6 +71,15 @@ describe('role', () => {
     expect(mainAllowedChild('sysctl -n hw.physicalcpu_max', [])).toBe(true);
     expect(mainAllowedChild('cat src/a.js', [])).toBe(false);
     expect(mainAllowedChild('cat /proc/cpuinfo | grep "core id" | sort | uniq | wc -l; cat src/a.js', [])).toBe(false);
+  });
+
+  it("workerAllowedChild allows Tinypool's core counts, and nothing the main process may start besides", () => {
+    expect(workerAllowedChild('cat /proc/cpuinfo | grep "physical id" | sort |uniq | wc -l', [])).toBe(true);
+    expect(workerAllowedChild('sysctl -n hw.physicalcpu_max', [])).toBe(true);
+    expect(workerAllowedChild('cat src/a.js', [])).toBe(false);
+    expect(workerAllowedChild('cat', ['/proc/cpuinfo'])).toBe(false);
+    expect(workerAllowedChild('net use', [])).toBe(false);
+    expect(workerAllowedChild('/tools/esbuild', ['--service=0.25.0', '--ping'])).toBe(false);
   });
 
   it("mainAllowedChild allows Vitest's own type checker, however it is started, and no other", () => {
