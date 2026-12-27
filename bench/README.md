@@ -170,15 +170,15 @@ node bench/record-crosscheck.ts .trommel/records/full.json node_modules/.vite/vi
 
 | Date | Platform | Test files | Records | Unflagged | `subprocess` | `unexplained-load` | Closure, median (max) | Dynamic only, median | Cross-check misses |
 |---|---|---|---|---|---|---|---|---|---|
-| 2026-12-25 | Windows 11, Node 26.4, Vitest 5.1.0 | 86 | 86 | 0 | 17 | 86 | 338.5 (486) | 112 | 0 of 2,060 |
+| 2026-12-25 | Windows 11, Node 26.4, Vitest 5.1.0 | 91 | 91 | 71 | 20 | 0 | 479 (669) | 257 | 0 of 2,192 |
 
-The raw output is in [results/2026-12-25-records-trommel-win32.json](results/2026-12-25-records-trommel-win32.json).
+The raw output is in [results/2026-12-25-records-trommel-win32.json](results/2026-12-25-records-trommel-win32.json). The computer slept during the first shard, and three tests ran into their time limit. That shard was recorded again on 2026-12-27, on the same commit.
 
-- **Recording observes.** The recorded run and a plain `npm test` pass the same 86 files, with 2010 tests passed and 1 skipped in both.
-- **Cross-check.** Vitest's dependency store holds all 86 test files and 191 repository modules. No closure lacks one of them. With one module removed from one closure by hand, the script reports it and exits 1.
-- **No record is unflagged.** The recorder lives in this repository, so its own files run in every test process (`DECISIONS 66` item 9). Node loads `preload.ts`, `provider.ts`, `role.ts`, `report-config.ts` and four adapters with no recorded resolution, so every record that ran them is flagged `unexplained-load`. A repository that does not hold the recorder has none of these files. Until this is settled, no record of Trommel's own suite can justify a skip.
-- **`subprocess`** is on 17 records: tests that start `git` (13), Node (10) or `cmd` (1).
-- **`u:` nodes.** 10 tests reach one statically, and all 86 records hold one: `u:packages/vitest/src/adapters/vitest.ts` comes with the recorder's files. Nothing is cleared on Vitest 5.
-- **Merge.** The six orders give one SHA-256, `da25bd97…a269a1`.
-- **Shards do not share a `runner-config` digest.** Vitest keeps a second copy of the command line in its resolved `cliOptions`, `shard` among it, and the digest leaves out `shard` only as a top-level key (`DECISIONS 64` item 4). The merged file holds three configurations, none equal to the unsharded run's, so a record made by a shard does not match an unsharded one. Shards also flag more `unexplained-load`, because a shard sees only its own run's resolutions.
-- **Determinism depends on Vitest's module cache.** Two recordings that both start with `node_modules/.vitest-cache` empty give the same records but for `time`, and so do two that start with it filled. Between the two states, all 86 closures differ, by 23 missing `package.json` lookups and directories that only an empty cache gives. The coverage provider and its imports are transformed before the recorder turns the cache off, so they are cached on disk, and a later run does not resolve them again. A plugin that reads a file while transforming a module loaded that early (by the provider or by a custom reporter) would likewise not run on a filled cache.
+- **Recording observes.** The recorded run and a plain one pass the same 91 files, with 2,156 tests passed and 7 skipped in both.
+- **Cross-check.** Vitest's dependency store holds all 91 test files and 200 repository modules. No closure lacks one of them.
+- **71 records are unflagged.** The recorder's own files are in every record, because they run in every test process, and they raise no flag (`DECISIONS 66` item 18).
+- **`subprocess`** is on 20 records: tests that start `git` (14), Node (13) or `cmd` (1). `packages/vitest/test/native.test.ts` also loads a native addon, `native-read`, and lists `node_modules`, `untracked-read`.
+- **`u:` nodes.** 8 records hold one, 5 of them unflagged. Such a node counts as changed in every plan, so 66 of the 91 records could support a skip. Nothing is cleared on Vitest 5.
+- **Closures are large.** Every record holds each `tsconfig.json` lookup of the run and each folder that Vitest's search for test files lists, and a path that was looked for and missing counts twice, as a file and as a folder (`DECISIONS 66` items 17, 19 and 20).
+- **Merge.** The six orders give one SHA-256, `6287c25f…9123c8`. The shards share one `runner-config` digest with the unsharded run. Their flags are the same, and the closures differ only by up to 16 absent paths: `tsconfig.json` lookups for test files that another shard ran.
+- **Determinism.** Recordings that start with Vitest's module cache empty and filled are equal in every field but `time`.

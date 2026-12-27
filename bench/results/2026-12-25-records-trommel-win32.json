@@ -1,119 +1,88 @@
 {
   "benchmark": "records",
-  "repo": "trommel @ 65374d5",
+  "repo": "trommel @ 1174bcf",
   "environment": {
     "node": "v26.4.0",
     "os": "Windows 11",
     "vitest": "5.1.0"
   },
   "passingTestFiles": {
-    "plain": 86,
-    "recorded": 86,
+    "plain": 91,
+    "recorded": 91,
     "sameSet": true,
-    "tests": "2010 passed, 1 skipped, in both"
+    "tests": "2156 passed, 7 skipped, in both"
   },
   "summary": {
     "cleared": {},
     "closure": {
-      "max": 486,
-      "median": 338.5
+      "max": 669,
+      "median": 479
     },
     "dynamicOnly": {
-      "median": 112,
-      "total": 9913
+      "median": 257,
+      "total": 23611
     },
     "flagged": {
-      "subprocess": 17,
-      "unexplained-load": 86
+      "native-read": 1,
+      "subprocess": 20,
+      "untracked-read": 1
     },
     "reachUncertain": {
-      "recorded": 86,
-      "static": 10
+      "recorded": 8,
+      "static": 6
     },
-    "records": 86,
-    "testFiles": 86,
-    "unflagged": 0,
+    "records": 91,
+    "testFiles": 91,
+    "unflagged": 71,
     "unrecorded": {}
   },
+  "unflaggedAndCertain": 66,
   "flagExamples": {
     "subprocess": {
       "test": "packages/cli/test/cli.test.ts",
       "detail": "git"
     },
-    "unexplained-load": {
-      "test": "packages/cli/test/args.test.ts",
-      "detail": "packages/vitest/src/adapters/index.ts"
+    "native-read": {
+      "test": "packages/vitest/test/native.test.ts",
+      "detail": "lightningcss-win32-x64-msvc"
+    },
+    "untracked-read": {
+      "test": "packages/vitest/test/native.test.ts",
+      "detail": "d:node_modules"
     }
   },
   "recordsByFlagDetail": {
-    "unexplained-load": {
-      "packages/vitest/src/adapters/index.ts": 86,
-      "packages/vitest/src/adapters/vite-env.ts": 85,
-      "packages/vitest/src/adapters/vite6.ts": 86,
-      "packages/vitest/src/adapters/vite8.ts": 86,
-      "packages/vitest/src/preload.ts": 86,
-      "packages/vitest/src/provider.ts": 86,
-      "packages/vitest/src/report-config.ts": 85,
-      "packages/vitest/src/role.ts": 85
-    },
     "subprocess": {
-      "git": 13,
-      "node": 10,
+      "git": 14,
+      "node": 13,
       "cmd": 1
+    },
+    "native-read": {
+      "lightningcss-win32-x64-msvc": 1
+    },
+    "untracked-read": {
+      "d:node_modules": 1
     }
   },
   "merge": {
     "shards": 3,
     "orders": 6,
-    "sha256": "da25bd97fd95b50474f0cf87cb7403a587018959866a73dffcefb82c97a269a1",
-    "runnerConfigs": 3
+    "sha256": "6287c25f7991c703387f4b7e32bfff4143b3cf157f859650e2e8ecc00a9123c8",
+    "runnerConfigs": 1,
+    "sameConfigAsUnsharded": true
   },
   "determinism": {
-    "moduleCacheEmptyTwice": "every field but time equal",
-    "moduleCacheFilledTwice": "every field but time equal",
-    "emptyAgainstFilled": {
-      "recordsThatDiffer": 86,
-      "fieldsThatDiffer": [
-        "closure",
-        "digest",
-        "sources"
-      ],
-      "entriesOnlyWithEmptyCache": [
-        "f:packages",
-        "f:packages/core",
-        "f:packages/core/src",
-        "f:packages/core/src/environment.ts/package.json",
-        "f:packages/core/src/package.json",
-        "f:packages/core/src/record",
-        "f:packages/core/src/record/config.ts/package.json",
-        "f:packages/core/src/record/package.json",
-        "f:packages/node_modules",
-        "f:packages/node_modules/@trommel",
-        "f:packages/node_modules/@trommel/core",
-        "f:packages/node_modules/@trommel/core/package.json",
-        "f:packages/vitest",
-        "f:packages/vitest/node_modules",
-        "f:packages/vitest/node_modules/@trommel",
-        "f:packages/vitest/node_modules/@trommel/core",
-        "f:packages/vitest/node_modules/@trommel/core/package.json",
-        "f:packages/vitest/src",
-        "f:packages/vitest/src/node_modules",
-        "f:packages/vitest/src/node_modules/@trommel",
-        "f:packages/vitest/src/node_modules/@trommel/core",
-        "f:packages/vitest/src/node_modules/@trommel/core/package.json",
-        "f:packages/vitest/src/package.json"
-      ]
-    }
+    "moduleCacheEmptyAgainstFilled": "every field but time equal"
   },
   "crossCheck": {
-    "checked": 2060,
+    "checked": 2192,
     "flaggedMisses": [],
     "misses": [],
-    "modules": 191,
+    "modules": 200,
     "outsideRepository": [],
-    "records": 86,
+    "records": 91,
     "recordsWithoutStore": [],
-    "storeTestFiles": 86,
+    "storeTestFiles": 91,
     "storeWithoutRecord": []
   }
 }
