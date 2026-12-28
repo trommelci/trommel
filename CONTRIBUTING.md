@@ -1,6 +1,30 @@
 # Contributing to Trommel
 
-Trommel is pre-release. The architecture is in [docs/architecture.md](docs/architecture.md), the plan in [docs/roadmap.md](docs/roadmap.md), and the decisions in [docs/adr/](docs/adr/README.md) and [DECISIONS.md](DECISIONS.md).
+Trommel is pre-release, and outside help is welcome. You do not need to read the design documents first: this page is enough for a first contribution.
+
+## Where to start
+
+- **Run it on your repository.** The README's [Try it on your repository](README.md#try-it-on-your-repository) takes a few minutes. If Trommel would skip a test that the commit does affect, or if it crashes, [open an issue](https://github.com/trommelci/trommel/issues/new/choose). This needs no knowledge of the code.
+- **Pick an issue** labelled [good first issue](https://github.com/trommelci/trommel/labels/good%20first%20issue) or [help wanted](https://github.com/trommelci/trommel/labels/help%20wanted). Comment on it before you start, so that two people do not do the same work.
+- **Suggest something else** in an issue before you write the code.
+
+**Open an issue before changing these.** A mistake here could make Trommel skip a test that should run, so agree on the approach first:
+- the engine: lexing, resolution, lockfiles and the map (`lex`, `resolve`, `lockfile`, `graph` and `smap` in `packages/core/src`);
+- selection and test records (`select` and `record` in `packages/core/src`, and `packages/vitest`), which the current milestones are changing.
+
+| To find | Look in |
+|---|---|
+| The commands: arguments, config, output | `packages/cli/src` |
+| How imports are found and resolved | `packages/core/src/lex`, `packages/core/src/resolve` |
+| How lockfiles are read | `packages/core/src/lockfile` |
+| How a change selects tests | `packages/core/src/graph`, `packages/core/src/select` |
+| The Vitest recorder | `packages/vitest/src` |
+| Benchmarks and their results | [bench/README.md](bench/README.md) |
+| The design, the plan and the reasons | [docs/architecture.md](docs/architecture.md), [docs/roadmap.md](docs/roadmap.md), [docs/adr/](docs/adr/README.md), [DECISIONS.md](DECISIONS.md) |
+
+Each package's tests are in its `test` folder, laid out like `src`.
+
+Report a vulnerability in private, as [SECURITY.md](SECURITY.md) says.
 
 ## Setup
 
@@ -22,13 +46,22 @@ Trommel is pre-release. The architecture is in [docs/architecture.md](docs/archi
 - **Paths** inside Trommel are POSIX-style, repo-relative and case-sensitive, on every OS.
 - **Tests first** for core algorithms. Property tests are seeded and deterministic; set `TROMMEL_FC_SEED` to explore other cases. Timing runs separately from correctness tests, and benchmark numbers are recorded under [bench/](bench/).
 
+## Your first pull request
+
+1. Fork the repository, clone your fork and create a branch.
+2. Run `npm ci`, then `npm test`. The full suite takes a few minutes. `npx vitest run packages/core/test/lockfile` runs one folder.
+3. Make the change, with a test that fails without it.
+4. Run `npm test`, `npm run lint`, `npm run typecheck` and `npm run check:deps`.
+5. Commit with `git commit -s`. The `-s` adds the [sign-off](#developer-certificate-of-origin) that CI checks. If you forgot it, `git rebase --signoff main` adds it to every commit on your branch.
+6. Push, and open a pull request into `main`. On your first one, the checks start only after a maintainer approves the run.
+
 ## Workflow
 
 - Work on short-lived branches and open a pull request into `main`. Never force-push `main`.
 - Write small [conventional commits](https://www.conventionalcommits.org/): `feat`, `fix`, `test`, `docs`, `chore`, `ci`.
 - Record non-obvious decisions in [DECISIONS.md](DECISIONS.md) as numbered entries with context, decision and evidence. A changed architecture decision gets a new ADR in [docs/adr/](docs/adr/README.md).
 - When code forces a documentation change, update the document in the same pull request.
-- **A pull request that changes the engine** (lexing, resolution or the map) runs the golden graphs of [tools/golden](tools/golden/README.md): `node tools/golden/src/main.ts fetch --from ~/Projects/trommel-clones`, then `update`, then `check`. `update` rewrites each `summary.json`, never `accepted.json`. The description explains every summary diff: whether it is the change's intended effect, and whether the engine id moves. [`.github/workflows/golden.yml`](.github/workflows/golden.yml) runs `fetch` and `check` in CI on Ubuntu and Windows to catch stale summaries or unaccepted disagreements.
+- **A pull request that changes the engine** (lexing, resolution or the map) runs the golden graphs of [tools/golden](tools/golden/README.md): `node tools/golden/src/main.ts fetch`, then `update`, then `check`. `fetch` downloads six pinned repositories from GitHub, or takes them from local clones with `--from <dir>`. `update` rewrites each `summary.json`, never `accepted.json`. The description explains every summary diff: whether it is the change's intended effect, and whether the engine id moves. [`.github/workflows/golden.yml`](.github/workflows/golden.yml) runs `fetch` and `check` in CI on Ubuntu and Windows to catch stale summaries or unaccepted disagreements.
 
 ## Developer Certificate of Origin
 
