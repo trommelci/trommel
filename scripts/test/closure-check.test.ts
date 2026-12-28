@@ -120,8 +120,13 @@ describe('bench/record-closure-check.ts', () => {
   }
 
   it('finds the file that a record lost, and refuses a checkout that is not made for it', { timeout: 240_000 }, () => {
-    const repo = fixtureRepo('basic', { extra: PROJECT, installed: true });
+    const repo = fixtureRepo('basic', {
+      extra: { ...PROJECT, '.editorconfig': 'root = true\n', '.gitattributes': '* text eol=lf\n', 'notes.txt': 'two\nlines\n' },
+      installed: true,
+    });
     dirs.push(repo);
+    // Without its .gitattributes, which the check overwrites too, git would write CRLF here.
+    expect(node(repo, ['-e', "require('node:child_process').execFileSync('git', ['config', 'core.autocrlf', 'true'])"]).status).toBe(0);
     const vitest = ['node', vitestBin(), 'run', '--config', 'fixture.config.ts'];
     const recorded = node(repo, [join(ROOT, 'packages/cli/src/main.ts'), 'record', '--', ...vitest]);
     expect(recorded.status, recorded.stderr).toBe(0);
@@ -153,6 +158,7 @@ describe('bench/record-closure-check.ts', () => {
     });
     // It leaves the checkout as it was.
     expect(readFileSync(join(repo, 'data.json'), 'utf8')).not.toBe(SPOILED);
+    expect(readFileSync(join(repo, 'notes.txt'), 'utf8')).toBe('two\nlines\n');
 
     writeFileSync(join(repo, 'data.json'), '{"value":43}\n');
     const changed = check(whole);

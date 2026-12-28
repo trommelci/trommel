@@ -90,8 +90,14 @@ interface Ran {
 }
 
 const scratch = mkdtempSync(join(tmpdir(), 'trommel-closure-check-'));
+// Git reads the attributes of the work tree, and those decide the line endings of what it writes.
+const attributes = tracked.filter((path) => /(?:^|\/)\.gitattributes$/.test(path));
 const restore = (): void => {
-  git('checkout', '--quiet', '--force', 'HEAD', '--', '.');
+  for (const paths of [attributes, ['.']]) {
+    if (paths.length > 0) {
+      git('checkout', '--quiet', '--force', 'HEAD', '--', ...paths);
+    }
+  }
 };
 
 function runWith(record: TestRecord, spoil: readonly string[]): Ran {
