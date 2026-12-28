@@ -6,6 +6,43 @@ Trommel is an open-source CI test-intelligence project under early development: 
 
 ---
 
+## Try it on your repository
+
+Trommel can show which test files a commit could affect in your own JavaScript or TypeScript repository. These commands read git objects only: they run none of your code, send nothing over the network, and write only to `.trommel/`, which you can delete afterwards. You need Node.js 22.18 or later.
+
+Clone Trommel next to your repository:
+
+```bash
+git clone https://github.com/trommelci/trommel
+cd trommel
+npm ci --omit=dev --ignore-scripts
+```
+
+Then, in your repository, build a map of the commit before the last one and plan the last one against it:
+
+```bash
+node ../trommel/packages/cli/src/main.ts graph --rev HEAD~1 --out .trommel/map/map.smap
+node ../trommel/packages/cli/src/main.ts plan --mode shadow --static > .trommel/plan.json
+```
+
+On [hono](https://github.com/honojs/hono) at `75ff8e3e`, the plan prints:
+
+```text
+trommel plan: shadow mode runs all 161 test files; static reachability would run 41 and skip 120 (unproven)
+```
+
+`.trommel/plan.json` lists the files under `affected`, `forced` and `wouldSkip`. To see why a test file is where it is:
+
+```bash
+node ../trommel/packages/cli/src/main.ts explain path/to/some.test.ts
+```
+
+- **Test names.** Without a config, Trommel plans Vitest's default names, `*.test.*` and `*.spec.*`. For Jest's `__tests__` folders, commit a `trommel.config.json` that holds `{"version":1,"projects":[{"name":"default","runner":"jest"}]}`. Both commits you compare must have it.
+- **Known limits.** Trommel does not yet see files that a test reads through `fs`, programs it starts, or aliases set only in a runner's config. That is why every would-skip is labelled unproven. It leaves out `import type` on purpose, because such an import loads nothing when the test runs.
+- **Tell us what you find.** A test that Trommel would skip and that the commit does affect is the most useful thing you can report: [open an issue](https://github.com/trommelci/trommel/issues/new/choose).
+
+---
+
 ## The core idea: uncertainty means the test runs
 
 Instead of guessing from a commit diff, Trommel's target design ([ADR-0005](docs/adr/0005-closure-equality-safety-criterion.md)) will decide skips by **content-addressed closure equality**: once dynamic test records exist in M2–M3, a test would be skipped safely only if every input it depends on — source files, directory listings, lockfile packages, configs, globs, and absent paths checked during module resolution — matched the content hash of a trusted passing record, under the same execution environment.
@@ -346,13 +383,14 @@ Shadow mode runs every test; this is what static selection would do.
 
 ## Documents
 
-To continue implementation work, start with [HANDOFF.md](HANDOFF.md).
+To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md). To continue the milestone work, start with [HANDOFF.md](HANDOFF.md).
 
 | Document | What it holds |
 |---|---|
 | [HANDOFF.md](HANDOFF.md) | Where implementation stands, what remains in M1 (§8), recorded numbers (§9), and how to continue |
 | [DECISIONS.md](DECISIONS.md) | Numbered implementation decisions with evidence, and session hand-overs |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, ground rules, golden-graph workflow, and the Developer Certificate of Origin |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Where to start, setup, ground rules, golden-graph workflow, and the Developer Certificate of Origin |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability, and what counts as one |
 | [docs/architecture.md](docs/architecture.md) | Product definition, planned system diagrams, algorithm specs, data model, interfaces, verification strategy, risks, research spike results |
 | [docs/smap-format.md](docs/smap-format.md) | Normative byte specification for the SMAP v0 binary container, snapshot layer, and static layer |
 | [docs/threat-model.md](docs/threat-model.md) | Security model (tenancy, auth, trust lanes, privacy) and the adversarial review |
