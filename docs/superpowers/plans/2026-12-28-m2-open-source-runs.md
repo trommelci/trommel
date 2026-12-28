@@ -63,9 +63,9 @@ Each was run with `trommel record` at `8e6727d` on small repositories, with the 
 
 ## Choices this plan makes
 
-These go beyond the design. The first two need a yes with this plan's review.
+These go beyond the design. They were approved with this plan on 2026-12-28.
 
-1. **Generated code stops flagging a record** (Task 3). A script made from a string holds text that recorded code built, and whatever that text came from is already in the record or flagged. Such a script can still load a file, when a package's own code makes it: on all three majors `new Function('u', 'return import(u)')` in a package loads a workspace member. The file it loads is in the record, but for a JSON file only today's flag covers what chose it. Task 2's rule covers that, so Task 3 needs Task 2. This amends DECISIONS 64 and 66, and what "every unmapped script flagged" means in M2's criteria. If it is refused, Task 3 is dropped, and the summaries report how many records it flags.
+1. **Generated code stops flagging a record** (Task 3). A script made from a string holds text that recorded code built, and whatever that text came from is already in the record or flagged. Such a script can still load a file, when a package's own code makes it: on all three majors `new Function('u', 'return import(u)')` in a package loads a workspace member. The file it loads is in the record, but for a JSON file only today's flag covers what chose it. Task 2's rule covers that, so Task 3 needs Task 2. This amends DECISIONS 64 and 66, and what "every unmapped script flagged" means in M2's criteria.
 2. **The closure check** (Task 4). For an unflagged record, every tracked file that the record does not hold is overwritten with nonsense, and the test must still pass. It is the only independent check for excalidraw, vuejs/core and hono.
 3. **T7's baseline.** hono's config turns V8 coverage on. T7 compares with a plain run that has coverage off, which is the harder comparison. The run as configured is reported beside it.
 4. **One Node version.** All four repositories run on Node 24.21.0, the version hono's CI uses. excalidraw's CI uses Node 20, which cannot run the recorder.
@@ -74,8 +74,6 @@ These go beyond the design. The first two need a yes with this plan's review.
 
 ### Task 1: Approvals, the WSL setup and a plain run of each repository
 
-Tasks 2 to 4 need no download, so they can be done while the approvals are open.
-
 **Files:**
 - Create: `bench/RECORDING.md` (the setup, the commands and what each repository runs)
 - In WSL, not committed: `~/trommel-m2/{node,tools,repos,trommel,out,tmp,env.sh}`
@@ -83,7 +81,9 @@ Tasks 2 to 4 need no download, so they can be done while the approvals are open.
 **Interfaces:**
 - Produces: `~/trommel-m2/env.sh`, which every later WSL command sources; the checkouts `~/trommel-m2/repos/{excalidraw,vuejs-core,hono}` and `~/trommel-m2/trommel`; and `out/<name>/plain.json`, the JSON report of each plain run.
 
-- [ ] **Step 1: Get a yes for each download, in one message**
+- [x] **Step 1: Get a yes for each download**
+
+Items 1 to 8 were approved on 2026-12-28, and so was running the three repositories' own test suites as the WSL user (Task 5). Anything else is asked for first.
 
 Sizes marked "about" are estimates. Items 4 to 6 together are about 0.5 to 0.8 GB, the design's estimate (§0 item 2). The pnpm sizes are the registry's, unpacked, so the downloads are smaller.
 
@@ -98,7 +98,7 @@ Sizes marked "about" are estimates. Items 4 to 6 together are about 0.5 to 0.8 G
 | 7 | Trommel's own dev dependencies for Linux, from its `package-lock.json` (180 entries) | registry.npmjs.org | about 100 MB | `~/trommel-m2/trommel` |
 | 8 | Trommel's own dev dependencies for Windows, mostly from npm's local cache | registry.npmjs.org | up to 97 MB | this worktree |
 
-The message also says that Task 5 runs the three repositories' own test suites as the WSL user. No Linux package and no `sudo` is needed: git, curl and xz are installed. A fallback repository (Step 6) would be a new download, asked for on its own.
+No Linux package and no `sudo` is needed: git, curl and xz are installed. A fallback repository (Step 6) would be a new download, asked for on its own.
 
 - [ ] **Step 2: Set up the tools**
 
@@ -272,7 +272,7 @@ git commit -s -F <scratch>/msg.txt   # fix(core): record what chose a file that 
 
 ### Task 3: Generated code does not flag a record
 
-Only if choice 1 is accepted, and only after Task 2.
+Only after Task 2, whose rule it rests on.
 
 **Files:**
 - Modify: `packages/vitest/src/worker.ts` (`openSession`, `startCoverage`, `takeCoverage`)
