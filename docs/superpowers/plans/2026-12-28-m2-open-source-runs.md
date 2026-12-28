@@ -576,7 +576,7 @@ It runs last, on the recorder as Tasks 2 to 7 leave it. A later change to `packa
   - `modeOrder(modes: readonly string[], round: number): readonly string[]`: rotated by one each round.
   - `overheadOf(runs: readonly TimedRun[], rounds: number, baseline: string): { readonly median: Readonly<Record<string, number>>; readonly overhead: Readonly<Record<string, number>> }`, where overhead is `median / baseline median - 1`.
 
-- [ ] **Step 1: Write down the rule before the first number**
+- [x] **Step 1: Write down the rule before the first number**
 
 Add a dated amendment to `TARGETS.md`, and commit it alone:
 - T7 compares the wall time of the Vitest command in a recorded run (binary mode) with that of the same command run plainly. The closure step is reported separately, as design §9.1 says.
