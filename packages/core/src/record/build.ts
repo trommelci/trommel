@@ -1,13 +1,16 @@
 // Turn a run's recorder evidence into a `trommel-records-1` file and a run report (DECISIONS 64, design §4).
+import { posix } from 'node:path';
+
 import { canonicalJson } from '../canonical-json.ts';
 import { envHash } from '../environment.ts';
 import { STATIC } from '../graph/graph.ts';
 import { ENGINE, PairResolver, type PairResolution, type StaticAnalysis, type TrommelMap } from '../graph/static.ts';
-import type { Vfs } from '../resolve/resolver.ts';
+import { isOutsideRepository, type Vfs } from '../resolve/resolver.ts';
 import type { RunnerAlias } from '../graph/alias.ts';
 import { runnerConfigDigest } from './config.ts';
 import { closureOf, type ClosureContext, type DynamicGraph } from './closure.ts';
-import type { NativeReader, ProjectEvidence, RunEvidence, Window } from './evidence.ts';
+import { isLoadable, loadDeciders, missDeciders, outsideEntries, packagesByName } from './deciders.ts';
+import type { NativeReader, ObservedResolution, ProjectEvidence, RunEvidence, Window } from './evidence.ts';
 import { closureDigest, compareRecordsCanonical, compareStrings } from './file.ts';
 import { mapLocation } from './map-path.ts';
 import { externalPath, observe, type ObserveContext, type Observed } from './observe.ts';
@@ -491,6 +494,104 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
           ),
       );
 
+  // Where a resolution led, apart by whether a repository file asked for it: the static resolver judges those, and
+  // any other importer, a package among them, leaves no probe (DECISIONS 67).
+  interface Targets {
+    readonly own: ReadonlySet<string>;
+    readonly other: ReadonlySet<string>;
+    /** What would change the resolutions of `other` that found nothing. */
+    readonly missed: ReadonlySet<string>;
+  }
+  let packages: ReturnType<typeof packagesByName> | null = null;
+  const missOf = ({ importer, specifier }: ObservedResolution): readonly string[] => {
+    let name = specifier;
+    let path: string | null = null;
+    if (isAbsolutePathForRoot(run.root, specifier)) {
+      path = toRepoPath(run.root, specifier);
+      if (path === null) {
+        return [];
+      }
+    } else if (/^\.\.?(?:\/|$)/.test(specifier)) {
+      const from = toRepoPath(run.root, importer);
+      path = from === null ? null : posix.join(posix.dirname(from), specifier);
+      if (path === null || isOutsideRepository(path)) {
+        return [];
+      }
+    }
+    const modules = path === null ? null : /^(?:.*\/)?node_modules\/(.*)$/.exec(path);
+    if (modules !== null) {
+      name = modules[1]!;
+      path = null;
+    }
+    packages ??= packagesByName(ctx.vfs);
+    return missDeciders(name, path, ctx.vfs, packages);
+  };
+  const targetsOf = (resolutions: readonly ObservedResolution[]): Targets => {
+    const own = new Set<string>();
+    const other = new Set<string>();
+    const missed = new Set<string>();
+    const importers = new Map<string, boolean>();
+    for (const resolution of resolutions) {
+      const { importer, target } = resolution;
+      let isOwn = importers.get(importer);
+      if (isOwn === undefined) {
+        const from = mapLocation(importer, 'run', mapCtx);
+        isOwn = from.kind === 'nodes' && from.nodes.some((node) => node.startsWith('f:'));
+        importers.set(importer, isOwn);
+      }
+      if (target === null) {
+        for (const node of isOwn ? [] : missOf(resolution)) {
+          missed.add(node);
+        }
+        continue;
+      }
+      const mapped = mapLocation(target, 'run', mapCtx);
+      for (const node of mapped.kind === 'nodes' ? mapped.nodes : []) {
+        if (node.startsWith('f:')) {
+          (isOwn ? own : other).add(node.slice(2));
+        }
+      }
+    }
+    return { own, other, missed };
+  };
+  const runTargets = targetsOf(run.resolutions);
+  let outside: readonly string[] | null = null;
+
+  /**
+   * What chose the files that a record loaded by name (DECISIONS 67). Node says who asked for a `require`, and not
+   * who imported an ES module: its read of the file is all there is to see. So each read of a file that Node can
+   * load counts, whoever else imports that file, except the runner's own.
+   */
+  const decidersOf = (windows: readonly Window[], observed: Observed): ReadonlySet<string> => {
+    const targets = [runTargets, targetsOf(windows.flatMap((window) => window.resolutions))];
+    const named = new Set<string>(targets.flatMap(({ other }) => [...other]));
+    for (const path of observed.codeRead) {
+      if (isLoadable(path)) {
+        named.add(path);
+      }
+    }
+    for (const path of observed.ran) {
+      if (isLoadable(path) && !transformed.has(path) && !targets.some(({ own }) => own.has(path))) {
+        named.add(path);
+      }
+    }
+    const deciders = new Set<string>(targets.flatMap(({ missed }) => [...missed]));
+    for (const path of named) {
+      if (!ownFiles.has(path)) {
+        for (const node of loadDeciders(path)) {
+          deciders.add(node);
+        }
+      }
+    }
+    if (deciders.size > 0) {
+      outside ??= outsideEntries(ctx.vfs);
+      for (const node of outside) {
+        deciders.add(node);
+      }
+    }
+    return deciders;
+  };
+
   // 5. One record for each held test.
   const records: TestRecord[] = [];
   const reportTests: { test: string; project: string; closure: number; dynamicOnly: number; flags: readonly Flag[] }[] = [];
@@ -540,7 +641,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     );
 
     const projectNames = unique([item.project, ...windows.map((window) => window.project)]).sort(compareStrings);
-    const nodes = new Set<string>(observed.nodes);
+    const nodes = new Set<string>([...observed.nodes, ...decidersOf(windows, observed)]);
     const flags: Flag[] = [...observed.flags];
     const dynamicEdges = new Map<string, Set<string>>();
     const dynamicHashes = new Map<string, string | null>(pairHashes);

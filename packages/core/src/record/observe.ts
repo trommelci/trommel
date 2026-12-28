@@ -27,6 +27,8 @@ export interface Observed {
   readonly ran: ReadonlySet<string>;
   /** Repository paths read through fs. */
   readonly fsRead: ReadonlySet<string>;
+  /** Those that a call other than the runner's own read: a program's, or Node's when it loads a module. */
+  readonly codeRead: ReadonlySet<string>;
   /** Reads outside the repository or in bookkeeping, normalized, for the run report. */
   readonly external: readonly string[];
 }
@@ -85,6 +87,7 @@ export function observe(
   const nodes = new Set<string>();
   const ran = new Set<string>();
   const fsRead = new Set<string>();
+  const codeRead = new Set<string>();
   const external = new Set<string>();
   const flagMap = new Map<string, Flag>();
 
@@ -475,11 +478,13 @@ export function observe(
       for (const node of realMapped.nodes) {
         nodes.add(node);
       }
-      if (repoPath !== null && event.found !== null) {
-        fsRead.add(repoPath);
-      }
-      if (realRepo !== null && event.found !== null) {
-        fsRead.add(realRepo);
+      for (const path of event.found === null ? [] : [repoPath, realRepo]) {
+        if (path !== null) {
+          fsRead.add(path);
+          if (event.by !== 'runner') {
+            codeRead.add(path);
+          }
+        }
       }
       if (repoPath !== null) {
         checkFile(repoPath, event.found, isSymlink);
@@ -567,6 +572,7 @@ export function observe(
     flags: [...flagMap.values()].sort((a, b) => compareStrings(a[0], b[0]) || compareStrings(a[1], b[1])),
     ran,
     fsRead,
+    codeRead,
     external: [...external].sort(compareStrings),
   };
 }

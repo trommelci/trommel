@@ -194,7 +194,7 @@ For every such F, the record gets `loadDeciders(F)`. A record with at least one 
 
 This is coarse: a test that reads a JSON file also depends on the listings of the folders above it. Task 7 measures the cost, and a finer rule belongs to M4.
 
-- [ ] **Step 1: Write the failing unit tests**
+- [x] **Step 1: Write the failing unit tests**
 
 ```ts
 // deciders.test.ts
@@ -227,7 +227,7 @@ it('a transformed module that a repository file imports brings nothing more', ()
 
 If the second test fails because the map already gives `d:src`, assert instead that the closure equals the one before this task, written out.
 
-- [ ] **Step 2: Write the failing recorder tests**
+- [x] **Step 2: Write the failing recorder tests**
 
 In `gaps.test.ts`, an `it.each` beside "gap 1". Each case is the `gap-workspace` fixture without `packages/member/index.js`, with `node_modules/third` as its loader and `fixture.config.js` as `{ test: { globals: true, dir: 'test', include: ['**/*.test.js'] } }`:
 
@@ -247,21 +247,21 @@ expect(rec.closure.map(([key]) => key)).toEqual(expect.arrayContaining(holds));
 expect(rec.flags).toEqual([]);
 ```
 
-- [ ] **Step 3: Run them to make sure they fail**
+- [x] **Step 3: Run them to make sure they fail**
 
 Run: `npm test -- packages/core/test/record packages/vitest/test/gaps.test.ts`
 Expected: `deciders.ts` does not exist, and every case of Step 2 fails on `holds`, except those whose nodes the static map already gives. A case that passes before the fix is kept.
 
-- [ ] **Step 4: Implement `loadDeciders`, `outsideEntries` and the rule in `buildRecord`**
+- [x] **Step 4: Implement `loadDeciders`, `outsideEntries` and the rule in `buildRecord`**
 
 The extra nodes join `nodes`, so they become edges of the test like every other observation. The sample run reads `fixtures/data.json`, so existing expectations in `build.test.ts` gain `d:`, `d:fixtures`, `f:fixtures/package.json` and `f:package.json`. Check that each changed expectation is one of these.
 
-- [ ] **Step 5: Run the tests, and prove them**
+- [x] **Step 5: Run the tests, and prove them**
 
 Run: `npm test -- packages/core/test`, and `gaps.test.ts` on all three majors.
 Expected: PASS, both golden tests included. Mutations to try: stop the walk at the nearest `package.json`; drop part 2 of the rule.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/core packages/vitest/test/gaps.test.ts

@@ -2015,7 +2015,12 @@ export function installHooks(options: HookOptions): RecorderState {
         resolutions.push({ importer, specifier: request, target, via: 'require' });
         return resolved;
       } catch (err: unknown) {
-        resolutions.push({ importer, specifier: request, target: null, via: 'require' });
+        // With `paths`, a relative request starts at each of them, and not at the importer.
+        const paths: unknown = isObjectRecord(resolveOptions) ? resolveOptions['paths'] : undefined;
+        const bases = Array.isArray(paths) && /^\.\.?(?:[/\\]|$)/.test(request) ? paths.filter((base) => typeof base === 'string') : null;
+        for (const specifier of bases === null ? [request] : bases.map((base) => resolve(absolute(base), request))) {
+          resolutions.push({ importer, specifier, target: null, via: 'require' });
+        }
         throw err;
       }
     };

@@ -27,18 +27,29 @@ function copyTree(from: string, to: string): void {
 }
 
 /**
- * Copy a named fixture repository into a fresh git repository, applying extra files and directory links first.
+ * Copy a named fixture repository into a fresh git repository, without the files of `remove`, applying extra
+ * files and directory links first.
  * `installed` gives it an empty `node_modules`. Vite writes its bundled configuration into the nearest one, and
  * into the repository where there is none, which keeps every transformed module in every record.
  */
 export function fixtureRepo(
   name: string,
-  options?: { parent?: string; extra?: Record<string, string>; links?: Record<string, string>; installed?: boolean },
+  options?: {
+    parent?: string;
+    remove?: readonly string[];
+    extra?: Readonly<Record<string, string>>;
+    links?: Readonly<Record<string, string>>;
+    installed?: boolean;
+  },
 ): string {
   const baseParent = options?.parent ?? tmpdir();
   fs.mkdirSync(baseParent, { recursive: true });
   const dir = fs.mkdtempSync(join(baseParent, `trommel-${name}-`));
   copyTree(join(FIXTURES_DIR, name), dir);
+
+  for (const path of options?.remove ?? []) {
+    fs.rmSync(join(dir, path));
+  }
 
   if (options?.extra !== undefined) {
     for (const [relPath, content] of Object.entries(options.extra)) {
