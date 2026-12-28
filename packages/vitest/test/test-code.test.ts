@@ -275,10 +275,25 @@ const CASES: readonly Case[] = [
     },
     holds: ['f:test/__snapshots__/snapshot.test.js.snap'],
   },
+  // Code made from a string: the read that gave the string is in the record.
+  { name: 'new-function', code: "expect(new Function('exports', 'return 1')()).toBe(1);" },
+  { name: 'eval', code: "expect((0, eval)('(function(){return 1})')()).toBe(1);" },
   {
-    name: 'other-new-function',
-    code: "expect(new Function('exports', 'return 1')()).toBe(1);",
-    flags: [['unmapped-script', '']],
+    name: 'vm-script',
+    head: "import vm from 'node:vm';",
+    code: "expect(vm.runInNewContext('(function(){return 1})()')).toBe(1);",
+  },
+  {
+    name: 'compiled-template',
+    code: "expect(new Function(fs.readFileSync(data('t.txt'), 'utf8'))()).toBe(1);",
+    files: { 'data/t.txt': 'return 1' },
+    holds: ['f:data/t.txt'],
+  },
+  // A script that names itself may be a file the recorder failed to place.
+  {
+    name: 'self-named',
+    code: "expect(new Function('return 1\\n//# sourceURL=made-up.js')()).toBe(1);",
+    flags: [['unmapped-script', 'made-up.js']],
   },
   {
     name: 'assets',

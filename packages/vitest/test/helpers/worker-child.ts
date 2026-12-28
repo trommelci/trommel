@@ -1,9 +1,9 @@
 import fs from 'node:fs';
-import type { Session } from 'node:inspector/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import vm from 'node:vm';
 
-import { installHooks, recorderState } from '../../src/hooks.ts';
+import { installHooks } from '../../src/hooks.ts';
 import { openSession, startCoverage, stopCoverage, takeCoverage } from '../../src/worker.ts';
 
 const scenario = process.argv[2];
@@ -57,27 +57,12 @@ switch (scenario) {
     break;
   }
 
-  case 'debugger-statement': {
-    // openSession listens for scripts only in a tinypool worker.
-    process.argv[1] = join(tmp, 'node_modules', 'tinypool', 'dist', 'entry', 'process.js');
-    installHooks({ role: 'worker', allowedChild: () => false });
-    await openSession();
-    let pauses = 0;
-    (recorderState()!.session as Session).on('Debugger.paused', () => {
-      pauses++;
-    });
-    // As a user's preload may, between Debugger.enable and Debugger.disable.
-    // eslint-disable-next-line no-debugger -- the statement under test
-    debugger;
+  case 'generated-code': {
     await startCoverage();
-    process.stdout.write(JSON.stringify({ pauses }));
-    break;
-  }
-
-  case 'user-new-function': {
-    await startCoverage();
-    const dynamicFn = Reflect.construct(Function, ['return 1']) as () => number;
-    dynamicFn();
+    for (const body of ['return 1', 'return 1\n//# sourceURL=made-up.js']) {
+      (Reflect.construct(Function, [body]) as () => number)();
+    }
+    vm.runInThisContext('(function () { return 1; })()');
     const w1 = await takeCoverage();
     process.stdout.write(JSON.stringify(w1));
     break;

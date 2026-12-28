@@ -203,6 +203,8 @@ describe('gap 1: what chose the file of a workspace member', () => {
 
   const VALUE = { json: '"one"\n', cjs: "module.exports = 'one';\n" };
   const MEMBER = 'f:packages/member/package.json';
+  const AWAITS_THIRD =
+    "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\ntest('t', async () => { expect((await require('third')).default).toBe('one'); });\n";
   const PNPM_LOCK = [
     "lockfileVersion: '9.0'",
     '',
@@ -340,6 +342,20 @@ describe('gap 1: what chose the file of a workspace member', () => {
       files: {},
       third: "let value = 'one';\ntry { value = require(require.resolve('./tool/x.config.js', { paths: [process.cwd()] })); } catch {}\nmodule.exports = value;\n",
       holds: ['d:tool'],
+    },
+    {
+      name: 'a script imported by generated code',
+      member: { type: 'module', exports: './lib/a.js' },
+      files: { 'packages/member/lib/a.js': "export default 'one';\n", 'test/uses-third.test.js': AWAITS_THIRD },
+      third: "module.exports = new Function('u', 'return import(u)')('member');\n",
+      holds: ['f:packages/member/lib/a.js', MEMBER],
+    },
+    {
+      name: 'a JSON file imported by generated code',
+      member: { type: 'module', exports: { './d.json': './d.json' } },
+      files: { 'packages/member/d.json': VALUE.json, 'test/uses-third.test.js': AWAITS_THIRD },
+      third: "module.exports = new Function('u', 'return import(u, { with: { type: \"json\" } })')('member/d.json');\n",
+      holds: ['f:packages/member/d.json', MEMBER],
     },
     {
       name: 'a file loaded from globalSetup',

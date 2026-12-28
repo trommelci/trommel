@@ -282,7 +282,7 @@ Only after Task 2, whose rule it rests on.
 - Consumes: Task 2's rule, part 2, which covers a file that generated code loads.
 - Produces: `WindowPayload.scripts` no longer holds `''` or `evalmachine.<anonymous>`. Its shape does not change.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Replace `other-new-function` in `CASES` with:
 
@@ -311,21 +311,21 @@ Add two cases to Task 2's table. In both, generated code in `node_modules/third/
 | a script imported by generated code | `new Function('u', 'return import(u)')('member')`, with `exports: './lib/a.js'` | `f:packages/member/lib/a.js`, `f:packages/member/package.json` |
 | a JSON file imported by generated code | the same with `{ with: { type: 'json' } }` and `'member/d.json'` | `f:packages/member/d.json`, `f:packages/member/package.json` |
 
-- [ ] **Step 2: Run them to make sure they fail**
+- [x] **Step 2: Run them to make sure they fail**
 
 Run: `npm test -- packages/vitest/test/test-code.test.ts packages/vitest/test/gaps.test.ts`
 Expected: the first four cases and the two in `gaps.test.ts` fail on an `unmapped-script` flag alone, with every node of `holds` in the record. `self-named` passes. If a node of `holds` is missing, Task 2's rule is not complete: go back to it before removing the flag.
 
-- [ ] **Step 3: Leave out scripts made from a string**
+- [x] **Step 3: Leave out scripts made from a string**
 
 In `takeCoverage`, skip a script whose `url` is `''` or `evalmachine.<anonymous>`. This covers the two special cases that exist today, `@vitest/snapshot`'s and tinypool's `getImportESM`. Remove what served only them: `SNAPSHOT_SOURCE`, `ignoreSnapshotScripts`, `ignoredEmptyScriptIds`, `debuggerListener`, `isTinypoolWorker`, `isTinypoolUrl`, every `Debugger.*` call, and the test about `debugger` statements with its scenario.
 
-- [ ] **Step 4: Run the tests on all three majors, and prove them**
+- [x] **Step 4: Run the tests on all three majors, and prove them**
 
 Run: `test-code.test.ts`, `gaps.test.ts` and `worker.test.ts` on all three majors.
 Expected: PASS, the `snapshot` case included. Mutation: keep `evalmachine.<anonymous>` in the payload.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/vitest
