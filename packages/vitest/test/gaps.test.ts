@@ -92,6 +92,41 @@ describe('the three gaps of DECISIONS 59', () => {
     expect(rec.closure.map(([k]) => k)).toContain('f:styles/partials/_theme.fsass');
   });
 
+  it('gap 2 with the real Sass: a load path decides the partial', { timeout: 120_000 }, (context) => {
+    const sass = installedPackages(['sass']);
+    if (sass === null) {
+      context.skip('no sass beside this Vitest');
+      return;
+    }
+    const repo = fixtureRepo('caller-rule', {
+      installed: true,
+      extra: {
+        ...sass.files,
+        'fixture.config.js': [
+          "import { resolve } from 'node:path';",
+          "const paths = [resolve('styles/first'), resolve('styles/partials')];",
+          '// Sass reads the first of the two in its present API, and the second in its legacy one.',
+          'const scss = { loadPaths: paths, includePaths: paths };',
+          'export default { css: { preprocessorOptions: { scss } }, test: { globals: true, css: true } };',
+          '',
+        ].join('\n'),
+        'styles/first/.gitkeep': '',
+        'styles/partials/_theme.scss': '$c: dark;\n',
+        'styles/main.scss': "@use 'theme';\na { content: theme.$c; }\n",
+        'test/sass.test.js': "import css from '../styles/main.scss?inline';\ntest('t', () => { expect(css).toContain('dark'); });\n",
+      },
+    });
+    dirs.push(repo);
+    sass.copyInto(repo);
+
+    const rec = recordFixture(repo).file.records.find((r) => r.test === 'test/sass.test.js')!;
+    const keys = rec.closure.map(([key]) => key);
+    expect(keys).toContain('f:styles/partials/_theme.scss');
+    // A partial added to the earlier load path would win, so its absence or that folder is in the record.
+    expect(keys.some((key) => key === 'f:styles/first/_theme.scss' || key === 'd:styles/first')).toBe(true);
+    expect(rec.flags).toEqual([]);
+  });
+
   it('gap 3: an alias the config does not declare', { timeout: 120_000 }, () => {
     const repo = fixtureRepo('gap-alias', {
       extra: {
