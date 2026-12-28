@@ -587,7 +587,7 @@ Add a dated amendment to `TARGETS.md`, and commit it alone:
 - No number is reported for a repository whose outcomes differ between any two runs.
 - The target is unchanged.
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 ```ts
 const run = (mode: string, round: number, ms: number, outcomes = { 'a.test.ts': 'passed:3' }) => ({ mode, round, ms, outcomes });
@@ -599,7 +599,7 @@ expect(() => overheadOf(runs, 3, 'plain')).toThrow(/3 timed runs/);            /
 expect(modeOrder(['plain', 'binary', 'count'], 1)).toEqual(['binary', 'count', 'plain']);
 ```
 
-- [ ] **Step 3: Implement `overhead.ts`, split `record()`, and write the script**
+- [x] **Step 3: Implement `overhead.ts`, split `record()`, and write the script**
 
 `bench/record-overhead.ts --config <file> [--rounds 5] [--also <mode>=<extra flags>] -- <vitest command>`:
 - modes `plain`, `binary` and `count`, the last two through `prepareCommand`, `recordEnv` and `TROMMEL_RECORD_COVERAGE`. Each `--also` adds a plain mode with extra flags;
