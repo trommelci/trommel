@@ -70,11 +70,26 @@ export function isAbsolutePathForRoot(root: string, location: string): boolean {
   return parseTarget(location, windows) !== null;
 }
 
+// The answers for one root. A run's evidence names the same files for every record.
+let known: { readonly root: string; readonly paths: Map<string, string | null> } = { root: '', paths: new Map() };
+
 /**
  * Turn an absolute POSIX path, Windows path, or `file:` URL into a repository-relative POSIX path
  * under `root` (`''` for the root itself), or `null` if it lies outside `root`.
  */
 export function toRepoPath(root: string, location: string): string | null {
+  if (known.root !== root) {
+    known = { root, paths: new Map() };
+  }
+  let path = known.paths.get(location);
+  if (path === undefined) {
+    path = repoPathOf(root, location);
+    known.paths.set(location, path);
+  }
+  return path;
+}
+
+function repoPathOf(root: string, location: string): string | null {
   const windows = isWindowsForm(root);
   const base = normalizeAbsolute(root, windows);
   if (base === null) {
