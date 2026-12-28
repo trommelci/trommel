@@ -355,7 +355,7 @@ git commit -s -F <scratch>/msg.txt   # fix(vitest): code made from a string does
   - `compareRecordFiles(a: RecordsFile, b: RecordsFile): Comparison`. It throws when the two name different commits or trees.
   - `Comparison` holds `onlyA` and `onlyB` (`project\0test` keys), `tests` (for each shared key: the nodes only in A, only in B, and in both with another hash, and each side's flags) and `byNode` (each such node with its number of tests, the most common first).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // closure-check.test.ts: a fake `run` over the tracked files a.ts, b.ts, c.ts, d.ts; the record holds f:a.ts
@@ -376,12 +376,12 @@ expect(() => compareRecordFiles(file, otherCommit)).toThrow(/different commits/)
 expect(flagDetails(file, 1)).toEqual({ subprocess: [['git', 2]] });
 ```
 
-- [ ] **Step 2: Run them to make sure they fail, then implement the libraries**
+- [x] **Step 2: Run them to make sure they fail, then implement the libraries**
 
 Run: `npm test -- scripts/test packages/core/test/record/summary.test.ts`
 Expected: FAIL for missing exports, then PASS. `checkRecord` runs once with nothing spoiled, then with everything, then halves the set.
 
-- [ ] **Step 3: `bench/records-summary.ts --config <file>`**
+- [x] **Step 3: `bench/records-summary.ts --config <file>`**
 
 Without the option it reads HEAD's config, as now. With it, the file's SHA-256 must equal every record's `config`; otherwise it prints both hashes and exits 1 (Review Focus 4). It adds `flagDetails(file, 20)` to its output, and it runs in the directory of the recorded repository.
 
@@ -394,7 +394,7 @@ expect(wrong.stderr).toContain(sha256(good));
 expect(wrong.stderr).toContain(sha256(other));
 ```
 
-- [ ] **Step 4: The two command-line scripts**
+- [x] **Step 4: The two command-line scripts**
 
 - `bench/record-closure-check.ts <records> [--sample <n>] [--seed <n>] [--shard <i>/<n>] -- <vitest command>`:
   - It refuses to run in a checkout that has a tracked change or no `.trommel-check` marker file, so it can only run in a copy made for it.
@@ -403,12 +403,12 @@ expect(wrong.stderr).toContain(sha256(other));
   - Its header says what it does not cover: listings, files that are absent, and packages.
 - `bench/record-compare.ts <a> <b>` prints `compareRecordFiles` as canonical JSON.
 
-- [ ] **Step 5: Try the closure check on a known miss**
+- [x] **Step 5: Try the closure check on a known miss**
 
 On a copy of the `basic` fixture, record it, and remove one source file's node from the records file by hand.
 Expected: verdict `miss`, with that file. On the untouched records file, every verdict is `holds`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/core scripts bench
