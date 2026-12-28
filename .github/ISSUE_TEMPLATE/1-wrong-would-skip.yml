@@ -1,0 +1,43 @@
+name: A test would be skipped, but should run
+description: Trommel lists a test file under wouldSkip, and the change does affect it.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. This is the most useful report Trommel can get.
+
+        Three causes are known. Trommel does not yet see files that a test reads through `fs`, programs that a test starts, or aliases set only in a runner's config. It also leaves out `import type` on purpose, because such an import loads nothing when the test runs. If yours looks like one of these, or you are not sure, report it anyway and say so.
+
+        Issues are public. The output below names files of your repository, so leave out anything private.
+  - type: textarea
+    id: what
+    attributes:
+      label: Which test, and why should it run?
+      description: Name the test file and the changed file, and say how the test depends on it.
+      placeholder: src/cart.test.ts imports src/cart.ts, which imports the changed src/price.ts.
+    validations:
+      required: true
+  - type: textarea
+    id: explain
+    attributes:
+      label: Output of trommel explain for that test
+      description: Add `--to <the changed file>` to ask about that file.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: A public repository with the two commits you compared, or the few files that show it. Include your `trommel.config.json` if you have one.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Trommel commit, Node.js version and operating system
+      description: "`git rev-parse --short HEAD` in your Trommel clone gives the commit."
+      placeholder: e2858fe, Node 24.4.0, macOS 26
+    validations:
+      required: true

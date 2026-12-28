@@ -314,6 +314,7 @@ node packages/cli/src/main.ts explain packages/cli/test/report.test.ts --to pack
 | `trommel.config.json` | Trommel's config for this repository: 3 shards, one declared input for the CLI end-to-end test, and `inputs.ignore` for benchmarks, CI guard entry points and the lint config (DECISIONS 29) | — | — |
 | `.github/workflows/trommel.yml` | The walking skeleton: `plan`, `test` (one job per shard), `trommel-gate`, and `map` on pushes to `main` (DECISIONS 25) | — | — |
 | `bench/` | `TARGETS.md` (pre-registered), `CORPUS.md` (selection criteria, first-pass vetting, lockfile formats), `README.md` (recorded numbers), `results/*.json`, scripts `ls-tree.ts`, `lex.ts`, `graph.ts`, `static-graph.ts`, `lockfile.ts`, `lockfile-corpus.ts` (the corpus check of DECISIONS 40, run on a clone) | — | — |
+| `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, `SECURITY.md` | What outside contributors see: the forms for a wrong would-skip and for other bugs, the pull request checklist, and how to report a vulnerability. [CONTRIBUTING.md](CONTRIBUTING.md) says where they start | — | — |
 | `.github/workflows/ci.yml` | `static` (deps, lint, typecheck; Node 26), `test` (Ubuntu, Node 22/24/26), `windows` (Node 22), `dco` (PRs only) | — | — |
 
 ## 5. The corpus collector

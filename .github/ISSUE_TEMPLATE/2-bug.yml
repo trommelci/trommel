@@ -1,0 +1,27 @@
+name: Something else is wrong
+description: A crash, a wrong or confusing message, a plan that runs far too much, or a mistake in the documentation.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: The command you ran and its output
+      description: Issues are public. The output can name files of your repository, and `records.report.json` lists full paths on your computer, so leave out anything private.
+      render: text
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: A public repository and commit, or the few files that show it.
+  - type: input
+    id: versions
+    attributes:
+      label: Trommel commit, Node.js version and operating system
+      description: "`git rev-parse --short HEAD` in your Trommel clone gives the commit."
+      placeholder: e2858fe, Node 24.4.0, macOS 26
