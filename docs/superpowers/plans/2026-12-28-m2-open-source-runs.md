@@ -143,7 +143,7 @@ Trommel's checkout is cloned from the local repository the same way, at this bra
 `--ignore-scripts` also keeps out vuejs/core's `npx only-allow` (a further download) and the git hooks of excalidraw and vuejs/core.
 Expected: each ends with 0, `git status --porcelain` prints nothing in each checkout, and `node node_modules/vitest/vitest.mjs --version` prints 3.0.6, 4.1.11, 5.0.1 and 5.1.0.
 
-- [ ] **Step 5: Run each suite plainly**
+- [x] **Step 5: Run each suite plainly**
 
 `<args>` for each repository, used from here on:
 

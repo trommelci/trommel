@@ -89,7 +89,7 @@ node "$M2/trommel/bench/records-summary.ts" --config "$CONFIG" "$M2/out/<name>/r
 
 Trommel has its own config, so `--config` is left out there.
 
-The closure check overwrites tracked files, so it runs in a copy that holds a `.trommel-check` file. Several copies share the work with `--shard`:
+The closure check overwrites tracked files, so it runs in a copy that holds a `.trommel-check` file. The copy needs its own `node_modules`, whose workspace links lead into the copy. The script refuses one where they do not: `cp -a` keeps relative links as they are, and other ways to copy may turn a link into a folder. Several copies share the work with `--shard`:
 
 ```sh
 cp -a "$M2/repos/<name>" "$M2/check/<name>-1" && touch "$M2/check/<name>-1/.trommel-check" && cd "$M2/check/<name>-1"
