@@ -545,6 +545,28 @@ describe('globs and declared inputs', () => {
     expect(edgesFrom(map, 'f:test/other.test.ts')['g:declared:fixtures/pay/**']).toBeUndefined();
     expect(edgesFrom(map, 'g:declared:fixtures/pay/**')).toEqual({ 'f:fixtures/pay/a.json': DECLARED });
   });
+
+  it('connects tests to which files match, and not to what they hold, by a rule on names (DECISIONS 67)', () => {
+    const files = { 'a.test.ts': '', 'vite.config.ts': '', 'docs/vite.config.ts': "import './nowhere';\n" };
+    const rule = { match: '**/vite.config.*', affects: '**' };
+    const map = build(fakeRepo(files), { declared: [{ ...rule, on: 'names' }] });
+    expect(edgesFrom(map, 'f:a.test.ts')['g:names:**/vite.config.*']).toBe(DECLARED);
+    expect(edgesFrom(map, 'g:names:**/vite.config.*')).toEqual({});
+    expect(map.globs['g:names:**/vite.config.*']).toEqual(['**/vite.config.*']);
+    // The same pattern may also be declared in full for other tests: the two nodes stay apart.
+    const both = build(fakeRepo({ ...files, 'docs/b.test.ts': '' }), { declared: [{ ...rule, affects: 'a.test.ts', on: 'names' }, { ...rule, affects: 'docs/**' }] });
+    expect(edgesFrom(both, 'f:a.test.ts')['g:declared:**/vite.config.*']).toBeUndefined();
+    expect(edgesFrom(both, 'g:names:**/vite.config.*')).toEqual({});
+    expect(Object.keys(edgesFrom(both, 'g:declared:**/vite.config.*'))).toEqual(['f:docs/vite.config.ts', 'f:vite.config.ts']);
+  });
+
+  it('makes the tests uncertain when a required file does not exist (DECISIONS 67)', () => {
+    const files = { 'a.test.ts': '', 'pkg/b.test.ts': '', 'vitest.config.ts': '' };
+    const rule = (match: string) => ({ match, affects: 'pkg/**', on: 'required' as const });
+    expect(build(fakeRepo(files), { declared: [rule('vitest.config.ts')] }).uncertain).toEqual({});
+    const map = build(fakeRepo(files), { declared: [rule('vitest.confg.ts')] });
+    expect(map.uncertain).toEqual({ 'u:pkg/b.test.ts': ['vitest.confg.ts is declared as a config of this test, and it does not exist'] });
+  });
 });
 
 describe('determinism', () => {

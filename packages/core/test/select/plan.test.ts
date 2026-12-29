@@ -243,6 +243,38 @@ describe('selectStatic', () => {
     ]);
   });
 
+  describe("a project's declared configs (DECISIONS 67)", () => {
+    // docs/ is another project: its config is uncertain, and no test here runs with it.
+    const base: Files = { ...BASE, 'vitest.config.ts': "import './tools/plugin';\n", 'tools/plugin.ts': '', 'docs/vite.config.ts': "import './nowhere';\n" };
+    const names = { match: '**/{vite,vitest}.config.*', affects: '**', on: 'names' } as const;
+    const declared = [{ match: 'vitest.config.ts', affects: '**', on: 'required' } as const, names];
+    const all = ['test/a.test.ts', 'test/c.test.ts', 'test/plain.test.ts'];
+
+    it('keep an uncertain config of another project from running every test', () => {
+      const change = { ...base, 'src/b.ts': 'export const b = 2;\n' };
+      expect(selected(plan(base, change, {}, { global: ['**/{vite,vitest}.config.*'] }))).toEqual(all);
+      expect(selected(plan(base, change, {}, { declared }))).toEqual(['test/a.test.ts']);
+    });
+
+    it('run every test when a declared config changes, or a file it imports', () => {
+      expect(selected(plan(base, { ...base, 'vitest.config.ts': "import './tools/plugin';\nexport {};\n" }, {}, { declared }))).toEqual(all);
+      expect(selected(plan(base, { ...base, 'tools/plugin.ts': 'export {};\n' }, {}, { declared }))).toEqual(all);
+    });
+
+    it('run every test when a runner config appears or goes, which the runner may now pick up or miss', () => {
+      const appears = plan(base, { ...base, 'vitest.config.mts': '' }, {}, { declared });
+      expect(appears.affected.map(({ path }) => path.at(-1))).toEqual(all.map(() => 'g:names:**/{vite,vitest}.config.*'));
+      const head = { ...base };
+      delete head['docs/vite.config.ts'];
+      expect(selected(plan(base, head, {}, { declared }))).toEqual(all);
+    });
+
+    it('leave an edit to a config that no project names to the rule for unreached files', () => {
+      const selection = plan(base, { ...base, 'docs/vite.config.ts': "import './elsewhere';\n" }, {}, { declared });
+      expect(selection.escalations).toEqual([{ level: 'L1', scope: '', cause: 'docs/vite.config.ts changed and no test reaches it' }]);
+    });
+  });
+
   describe('unmapped inputs (L1, ADR-0005)', () => {
     const WORKSPACES: Files = {
       ...BASE,
