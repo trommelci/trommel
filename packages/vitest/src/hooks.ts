@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
-import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { createRequire, registerHooks, syncBuiltinESMExports } from 'node:module';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { setImmediate } from 'node:timers';
 import { fileURLToPath } from 'node:url';
@@ -480,7 +480,7 @@ export function recorderState(): RecorderState | null {
 }
 
 /**
- * Install fs, child_process, worker_threads, Module._resolveFilename, and env hooks on this thread.
+ * Install fs, child_process, worker_threads, Module._resolveFilename, ES module resolution, and env hooks on this thread.
  * Idempotent per thread: later calls return the first installed state.
  */
 export function installHooks(options: HookOptions): RecorderState {
@@ -2025,6 +2025,24 @@ export function installHooks(options: HookOptions): RecorderState {
       }
     };
   }
+
+  // Node resolves an ES module inside the runtime. A package's `import()` that finds nothing shows only here.
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      try {
+        return nextResolve(specifier, context);
+      } catch (error: unknown) {
+        const { parentURL, conditions } = context;
+        if (isActive() && parentURL?.startsWith('file:') === true && !conditions.includes('require')) {
+          const importer = realPathOf(fileURLToPath(parentURL));
+          if (/[/\\]node_modules[/\\]/.test(importer)) {
+            resolutions.push({ importer, specifier, target: null, via: 'require' });
+          }
+        }
+        throw error;
+      }
+    },
+  });
 
   try {
     syncBuiltinESMExports();

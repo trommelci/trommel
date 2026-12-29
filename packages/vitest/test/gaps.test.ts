@@ -379,6 +379,27 @@ describe('gap 1: what chose the file of a workspace member', () => {
       holds: ['d:tool'],
     },
     {
+      name: 'a file of the member that an import does not find',
+      member: { type: 'module', exports: './index.js' },
+      files: {
+        'packages/member/plugin.js': "export default 'two';\n",
+        'node_modules/third/index.js':
+          "let value = 'one';\ntry { value = (await import('member/plugin')).default; } catch {}\nexport default value;\n",
+      },
+      esm: 'member',
+      holds: [MEMBER, 'd:packages/member'],
+    },
+    {
+      name: 'a file that an import does not find at a path',
+      member: { type: 'module', exports: './index.js' },
+      files: {
+        'node_modules/third/index.js':
+          "let value = 'one';\ntry { value = (await import(new URL('../../tool/x.config.js', import.meta.url).href)).default; } catch {}\nexport default value;\n",
+      },
+      esm: 'member',
+      holds: ['d:tool'],
+    },
+    {
       name: 'a script imported by generated code',
       member: { type: 'module', exports: './lib/a.js' },
       files: { 'packages/member/lib/a.js': "export default 'one';\n", 'test/uses-third.test.js': AWAITS_THIRD },
