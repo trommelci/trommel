@@ -344,10 +344,80 @@ describe('selectStatic', () => {
       expect(selection.wouldSkip).toEqual([]);
     });
 
-    it('treats a glob that no test reaches as an unmapped input of the root, since its matches can lie anywhere', () => {
-      const base = { ...BASE, 'scripts/gen.ts': "import.meta.glob('./templates/*.ts');\n" };
-      const selection = plan(base, { ...base, 'scripts/templates/b.ts': '' });
-      expect(selection.escalations).toEqual([{ level: 'L1', scope: '', cause: `${globNode(['scripts/templates/*.ts'])} changed and no test reaches it` }]);
+    describe('a glob that no test reaches', () => {
+      const glob = globNode(['scripts/templates/*.ts']);
+      // A script that names the repository root depends on every file below it: the glob `**` (DECISIONS 26).
+      const ANYTHING: Files = { ...WORKSPACES, '.changeset/config.json': '{}', 'scripts/run.mjs': "const root = new URL('..', import.meta.url);\n" };
+
+      const ROOT_TESTS = ['test/a.test.ts', 'test/c.test.ts', 'test/plain.test.ts'];
+
+      it('escalates the package a new file is in, which is the root for a file outside every member', () => {
+        const base = { ...BASE, 'scripts/gen.ts': "import.meta.glob('./templates/*.ts');\n" };
+        const selection = plan(base, { ...base, 'scripts/templates/b.ts': '' });
+        expect(selection.changed).toEqual([glob]);
+        expect(selection.escalations).toEqual([{ level: 'L1', scope: '', cause: 'scripts/templates/b.ts was added, and a glob that no test reaches matches it' }]);
+        expect(selection.wouldSkip).toEqual([]);
+      });
+
+      it("runs the tests that reach the new module's package and the root's own, which may start the script, and no others", () => {
+        const selection = plan(ANYTHING, { ...ANYTHING, 'pkgs/db/src/new.ts': '' });
+        const cause = 'pkgs/db/src/new.ts was added, and a glob that no test reaches matches it';
+        expect(selection.changed).toEqual([globNode(['**'])]);
+        expect(selection.escalations).toEqual([{ level: 'L1', scope: 'pkgs/db', cause }, { level: 'L1', scope: '', testsOnly: true, cause: `${cause} (from scripts/run.mjs)` }]);
+        expect(selected(selection)).toEqual(['pkgs/api/test/api.test.ts', 'pkgs/db/test/db.test.ts', ...ROOT_TESTS]);
+        expect(selection.wouldSkip).toEqual(['pkgs/cli/test/cli.test.ts']);
+        expect(selection.forced.find(({ test }) => test === 'test/plain.test.ts')).toEqual({ test: 'test/plain.test.ts', reason: `L1: ${cause} (from scripts/run.mjs)`, path: ['f:test/plain.test.ts'] });
+      });
+
+      it('escalates the package of every script that leads to the glob, whose tests may start it', () => {
+        const base: Files = {
+          ...WORKSPACES,
+          'pkgs/db/plugins/x.mjs': '',
+          'pkgs/db/plugins.mjs': "import.meta.glob('./plugins/*.mjs');\n",
+          'pkgs/cli/bin.mjs': "import '../db/plugins.mjs';\n",
+        };
+        const cause = 'pkgs/db/plugins/y.mjs was added, and a glob that no test reaches matches it';
+        const selection = plan(base, { ...base, 'pkgs/db/plugins/y.mjs': '' });
+        expect(selection.escalations).toEqual([{ level: 'L1', scope: 'pkgs/db', cause }, { level: 'L1', scope: 'pkgs/cli', cause: `${cause} (from pkgs/cli/bin.mjs)` }]);
+        expect(selected(selection)).toEqual(['pkgs/api/test/api.test.ts', 'pkgs/cli/test/cli.test.ts', 'pkgs/db/test/db.test.ts']);
+      });
+
+      it('escalates a new file that is no module, which the glob would otherwise hide', () => {
+        const selection = plan(ANYTHING, { ...ANYTHING, 'pkgs/db/migrations/002.sql': '' });
+        expect(selection.escalations[0]).toEqual({ level: 'L1', scope: 'pkgs/db', cause: 'pkgs/db/migrations/002.sql was added, and a glob that no test reaches matches it' });
+      });
+
+      it('exempts and lists a new file that inputs.ignore covers', () => {
+        const selection = plan(ANYTHING, { ...ANYTHING, '.changeset/odd-cats.md': '' }, { ignore: ['**/*.md'] });
+        expect(selection.escalations).toEqual([]);
+        expect(selection.ignored).toEqual(['.changeset/odd-cats.md']);
+        expect(selected(selection)).toEqual([]);
+      });
+
+      it('escalates the package of a deleted module, though a test reached it', () => {
+        const head = { ...ANYTHING };
+        delete head['src/b.ts'];
+        const selection = plan(ANYTHING, head);
+        expect(selection.escalations).toEqual([{ level: 'L1', scope: '', cause: 'src/b.ts was deleted, and a glob that no test reaches matches it' }]);
+      });
+
+      it('names a file once that also escalates for another reason', () => {
+        const head = { ...ANYTHING };
+        delete head['pkgs/db/migrations/001.sql'];
+        delete head['pkgs/cli/src/main.ts'];
+        expect(plan(ANYTHING, head).escalations).toEqual([
+          { level: 'L1', scope: 'pkgs/cli', cause: 'pkgs/cli/src/main.ts changed and no test reaches it' },
+          { level: 'L1', scope: 'pkgs/db', cause: 'pkgs/db/migrations/001.sql changed and no test reaches it' },
+          { level: 'L1', scope: '', testsOnly: true, cause: 'pkgs/cli/src/main.ts was deleted, and a glob that no test reaches matches it (from scripts/run.mjs)' },
+        ]);
+      });
+
+      it('keeps the root for the workspace list, which has no patterns', () => {
+        const base: Files = { 'package.json': '{"workspaces":["pkgs/*"]}', 'package-lock.json': LOCK('sha512-1'), 'scripts/x.ts': "import 'lodash';\n", 'test/plain.test.ts': '' };
+        const selection = plan(base, { ...base, 'pkgs/n/package.json': '{"name":"n"}' });
+        expect(selection.escalations).toContainEqual({ level: 'L1', scope: '', cause: 'g:workspaces changed and no test reaches it' });
+        expect(selection.wouldSkip).toEqual([]);
+      });
     });
 
     it('lets inputs.ignore cover unreached nodes and files outside the graph, and lists what it ignored', () => {
