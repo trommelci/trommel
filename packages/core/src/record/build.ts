@@ -13,7 +13,7 @@ import { isLoadable, loadDeciders, missDeciders, outsideEntries, packagesByName 
 import type { NativeReader, ObservedResolution, ProjectEvidence, RunEvidence, Window } from './evidence.ts';
 import { closureDigest, compareRecordsCanonical, compareStrings } from './file.ts';
 import { mapLocation } from './map-path.ts';
-import { externalPath, observe, type ObserveContext, type Observed } from './observe.ts';
+import { distinctEvents, externalPath, observe, type ObserveContext, type Observed } from './observe.ts';
 import { isAbsolutePathForRoot, toRepoPath } from './path.ts';
 import { clearedCauses, judgeResolutions, unexplainedLoads, type Judged } from './resolution.ts';
 import { EvidenceError, scopeEvidence, type Held } from './scope.ts';
@@ -478,7 +478,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     const { op, path, real, found, t } = event;
     return { op, path, real, found, t };
   });
-  const mainFiles = mainWroteUnderRoot
+  const kept = mainWroteUnderRoot
     ? runFiles
     : runFiles.filter(
         (event) =>
@@ -493,6 +493,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
             !(event.real !== null && writtenBefore(event.real, event.t))
           ),
       );
+  const mainFiles = distinctEvents(run.root, kept, allEvents);
 
   // Where a resolution led, apart by whether a repository file asked for it: the static resolver judges those, and
   // any other importer, a package among them, leaves no probe (DECISIONS 67).
@@ -556,6 +557,18 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
   };
   const runTargets = targetsOf(run.resolutions);
   let outside: readonly string[] | null = null;
+
+  // The files that each repository file's own resolutions led to, for every window (design §4.4).
+  const resolvedBy = new Map<string, Set<string>>();
+  for (const { importer, target } of [...run.resolutions, ...run.windows.flatMap((window) => window.resolutions)]) {
+    const from = target === null ? null : toRepoPath(run.root, importer);
+    const mapped = target === null || from === null ? null : mapLocation(target, 'run', mapCtx);
+    for (const node of mapped?.kind === 'nodes' ? mapped.nodes : []) {
+      if (node.startsWith('f:')) {
+        resolvedBy.set(from!, (resolvedBy.get(from!) ?? new Set<string>()).add(node.slice(2)));
+      }
+    }
+  }
 
   /**
    * What chose the files that a record loaded by name (DECISIONS 67). Node says who asked for a `require`, and not
@@ -730,21 +743,9 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     for (const path of windowOnly.fsRead) {
       explained.add(path);
     }
-    for (const resolution of [...run.resolutions, ...run.windows.flatMap((window) => window.resolutions)]) {
-      if (resolution.target === null) {
-        continue;
-      }
-      const importer = toRepoPath(run.root, resolution.importer);
-      if (importer === null || !observed.ran.has(importer)) {
-        continue;
-      }
-      const target = mapLocation(resolution.target, 'run', mapCtx);
-      if (target.kind === 'nodes') {
-        for (const node of target.nodes) {
-          if (node.startsWith('f:')) {
-            explained.add(node.slice(2));
-          }
-        }
+    for (const path of observed.ran) {
+      for (const target of resolvedBy.get(path) ?? []) {
+        explained.add(target);
       }
     }
     for (const path of unexplainedLoads(observed.ran, explained)) {
