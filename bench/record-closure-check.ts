@@ -7,7 +7,8 @@
 // It checks the unflagged records, all of them or a seeded sample. The command is the recorded one without its
 // `--project` options, such as `node node_modules/vitest/vitest.mjs run`; the test file, its project and a JSON
 // report are added to it. It overwrites tracked files, so it runs only in a copy of the repository made for it:
-// the checkout must be at the records' commit, hold a file called `.trommel-check`, and have no tracked change.
+// the checkout must be at the records' commit, hold a file called `.trommel-check`, and have no tracked change. Its
+// node_modules must be its own, with links that lead to its own workspace members.
 //
 // It does not cover folder listings, files that are absent, or packages: only the content of tracked files.
 // Symlinks and submodules are left as they are. A test that fails with nothing overwritten is `unstable`, which
@@ -16,14 +17,14 @@
 //
 // Prints canonical JSON, and exits 1 on a miss, or when nothing was checked.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { canonicalJson, canonicalJsonPretty, parseRecords, repoRoot, toRepoPath, type TestRecord } from '@trommel/core';
 
-import { checkRecord, sampleRecords, SPOILED } from '../scripts/lib/closure-check.ts';
+import { checkRecord, copyProblem, sampleRecords, spoil } from '../scripts/lib/closure-check.ts';
 
 const USAGE =
   'usage: node bench/record-closure-check.ts <records> [--sample <n>] [--seed <n>] [--shard <i>/<n>] -- <vitest command>';
@@ -79,7 +80,12 @@ if (file.records.some(({ snapshot }) => snapshot.commit !== head)) {
 const tracked = git('ls-files', '--stage', '-z')
   .split('\0')
   .flatMap((entry) => /^100(?:644|755) [0-9a-f]+ 0\t(.*)$/s.exec(entry)?.[1] ?? []);
-const packageDirs = tracked.filter((path) => /(?:^|\/)package\.json$/.test(path)).map((path) => join(root, dirname(path)));
+const manifests = tracked.filter((path) => /(?:^|\/)package\.json$/.test(path));
+const problem = copyProblem(root, manifests);
+if (problem !== null) {
+  throw new Error(problem);
+}
+const packageDirs = manifests.map((path) => join(root, dirname(path)));
 const caches = [...new Set([root, cwd, ...packageDirs])].flatMap((dir) => CACHES.map((name) => join(dir, 'node_modules', name)));
 
 /** What the test did, and why it failed if it did. */
@@ -100,13 +106,13 @@ const restore = (): void => {
   }
 };
 
-function runWith(record: TestRecord, spoil: readonly string[]): Ran {
+function runWith(record: TestRecord, spoiled: readonly string[]): Ran {
   restore();
   for (const cache of caches) {
     rmSync(cache, { recursive: true, force: true });
   }
-  for (const path of spoil) {
-    writeFileSync(join(root, path), SPOILED);
+  for (const path of spoiled) {
+    spoil(root, path);
   }
   const reportPath = join(scratch, 'report.json');
   rmSync(reportPath, { force: true });
@@ -150,11 +156,11 @@ try {
     let reason = '';
     const verdict = checkRecord(record, {
       tracked,
-      run: (spoil) => {
+      run: (spoiled) => {
         runs++;
-        const ran = runWith(record, spoil);
+        const ran = runWith(record, spoiled);
         // A record is of a test that passed, so what the test does now with nothing overwritten stands for its pass.
-        if (spoil.length === 0) {
+        if (spoiled.length === 0) {
           recorded = ran.outcomes;
         }
         const same = ran.passed && ran.outcomes === recorded;

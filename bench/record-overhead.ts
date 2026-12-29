@@ -76,7 +76,7 @@ function time(mode: string, round: number, argv: readonly string[], env: Readonl
   }
   const outcomes = outcomesOf(JSON.parse(readFileSync(reportPath, 'utf8')) as JsonReport, (name) => toRepoPath(root, name) ?? name);
   process.stderr.write(`round ${round} ${mode}: ${ms} ms, exit ${status}\n`);
-  return { mode, round, ms, outcomes };
+  return { mode, round, ms, status, outcomes };
 }
 
 const runs: TimedRun[] = [];

@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,7 +10,7 @@ import { closureDigest, encodeRecords, parseRecords, type Flag, type RecordsFile
 import { cleanEnv } from '../../packages/vitest/test/helpers/clean-env.ts';
 import { fixtureRepo } from '../../packages/vitest/test/helpers/fixture-repo.ts';
 import { vitestBin } from '../../packages/vitest/test/helpers/vitest-bin.ts';
-import { checkRecord, filesToSpoil, sampleRecords, SPOILED } from '../lib/closure-check.ts';
+import { checkRecord, copyProblem, filesToSpoil, sampleRecords, spoil, SPOILED } from '../lib/closure-check.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 // As every project has: without a lockfile nothing owns node_modules, and each look into it flags the record.
@@ -102,6 +103,66 @@ describe('sampleRecords', () => {
 
   it('takes every unflagged record when the size is larger', () => {
     expect(sampleRecords(file, 100, 1)).toHaveLength(10);
+  });
+});
+
+describe('a copy that the check can write to', () => {
+  const dirs: string[] = [];
+  const MANIFEST = '{"name":"member"}\n';
+  const manifests = ['package.json', 'packages/member/package.json'];
+
+  /** A checkout with one workspace member, which nothing links yet. */
+  function checkout(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'trommel-copy-'));
+    dirs.push(dir);
+    mkdirSync(join(dir, 'packages/member'), { recursive: true });
+    mkdirSync(join(dir, 'node_modules'));
+    writeFileSync(join(dir, 'package.json'), '{"name":"repo"}\n');
+    writeFileSync(join(dir, 'packages/member/package.json'), MANIFEST);
+    return dir;
+  }
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('is one whose links lead to its own folders', () => {
+    const repo = checkout();
+    expect(copyProblem(repo, manifests)).toBeNull();
+    symlinkSync(join(repo, 'packages/member'), join(repo, 'node_modules/member'), 'junction');
+    expect(copyProblem(repo, manifests)).toBeNull();
+  });
+
+  it('is not one whose member became a folder of its own, or is the original', () => {
+    const repo = checkout();
+    mkdirSync(join(repo, 'node_modules/member'));
+    writeFileSync(join(repo, 'node_modules/member/package.json'), MANIFEST);
+    expect(copyProblem(repo, manifests)).toMatch(/node_modules.member/);
+    // A published copy is another package of the same name.
+    writeFileSync(join(repo, 'node_modules/member/package.json'), '{"name":"member","version":"0.9.0"}\n');
+    expect(copyProblem(repo, manifests)).toBeNull();
+
+    const copy = checkout();
+    symlinkSync(join(repo, 'packages/member'), join(copy, 'node_modules/member'), 'junction');
+    expect(copyProblem(copy, manifests)).toMatch(/node_modules.member/);
+  });
+
+  it('is not one whose node_modules is another checkout\'s', () => {
+    const [repo, copy] = [checkout(), checkout()];
+    rmSync(join(copy, 'node_modules'), { recursive: true });
+    symlinkSync(join(repo, 'node_modules'), join(copy, 'node_modules'), 'junction');
+    expect(copyProblem(copy, manifests)).toMatch(/node_modules/);
+  });
+
+  it('keeps the other end of a hard link as it was', () => {
+    const [repo, copy] = [checkout(), checkout()];
+    rmSync(join(copy, 'package.json'));
+    linkSync(join(repo, 'package.json'), join(copy, 'package.json'));
+    spoil(copy, 'package.json');
+    expect(readFileSync(join(copy, 'package.json'), 'utf8')).toBe(SPOILED);
+    expect(readFileSync(join(repo, 'package.json'), 'utf8')).toBe('{"name":"repo"}\n');
   });
 });
 

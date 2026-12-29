@@ -13,6 +13,7 @@ const run = (mode: string, round: number, ms: number, outcomes: TimedRun['outcom
   mode,
   round,
   ms,
+  status: 0,
   outcomes,
 });
 
@@ -32,6 +33,11 @@ describe('overheadOf', () => {
     expect(overheadOf(runs, 2, 'plain')).toEqual({ median: { plain: 100, binary: 120 }, overhead: { binary: 0.2 } });
     const odd = [...runs, run('plain', 3, 5000), run('binary', 3, 120)];
     expect(overheadOf(odd, 3, 'plain').median).toEqual({ plain: 102, binary: 120 });
+  });
+
+  it('gives no number when a run ends with another exit code, although every test passed', () => {
+    const ended = runs.map((entry, i) => (i === 3 ? { ...entry, status: 1 } : entry));
+    expect(() => overheadOf(ended, 2, 'plain')).toThrow(/mode plain, round 1.*exit 1.*exit 0/);
   });
 
   it('gives no number when a test fails, in one run or in all of them', () => {

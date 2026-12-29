@@ -6,6 +6,8 @@ export interface TimedRun {
   /** 0 is the warm-up, which is checked and not counted. */
   readonly round: number;
   readonly ms: number;
+  /** The exit code. */
+  readonly status: number;
   /** What each test file did, by its path. */
   readonly outcomes: Readonly<Record<string, string>>;
 }
@@ -22,13 +24,13 @@ export function modeOrder(modes: readonly string[], round: number): readonly str
   return [...modes.slice(first), ...modes.slice(0, first)];
 }
 
-/** Why these runs give no number: a test that failed, or a file whose outcome is not the same in all of them. */
+/** Why these runs give no number: a test that failed, or an outcome or an exit code that is not the same in all. */
 export function outcomeProblem(runs: readonly TimedRun[]): string | null {
   const [first] = runs;
   if (first === undefined || Object.keys(first.outcomes).length === 0) {
     return 'no test ran';
   }
-  for (const { mode, round, outcomes } of runs) {
+  for (const { mode, round, outcomes, status } of runs) {
     for (const file of new Set([...Object.keys(first.outcomes), ...Object.keys(outcomes)])) {
       const [expected, found] = [first.outcomes[file] ?? 'missing', outcomes[file] ?? 'missing'];
       if (/\bfailed\b/.test(found)) {
@@ -37,6 +39,9 @@ export function outcomeProblem(runs: readonly TimedRun[]): string | null {
       if (found !== expected) {
         return `${file} in mode ${mode}, round ${round}: ${found}, and ${expected} in mode ${first.mode}, round ${first.round}`;
       }
+    }
+    if (status !== first.status) {
+      return `mode ${mode}, round ${round}, ended with exit ${status}, and mode ${first.mode}, round ${first.round}, with exit ${first.status}`;
     }
   }
   return null;
