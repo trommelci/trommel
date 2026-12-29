@@ -174,11 +174,14 @@ export async function startCoverage(): Promise<void> {
 }
 
 /**
- * The URLs V8 gives to code made from a string: `eval` and `new Function` give none, `node:vm` its default
- * name, and jsdom, for an inline script, its document's: `about:blank`. Such a script is no file. The read that
- * gave the string is in the record, and so is each module the script loads, with what chose it (DECISIONS 67).
+ * Whether V8's URL of a script is one that code made from a string has: none for `eval` and `new Function`, the
+ * default name of `node:vm`, and, for an inline script or handler that jsdom runs, its document's address. Such a
+ * script is no file. The read that gave the string is in the record, and so is each module the script loads, with
+ * what chose it (DECISIONS 67). An address that names a script file is not a document's.
  */
-const GENERATED = /^(?:$|evalmachine\.<anonymous>$|about:)/;
+function isGenerated(url: string): boolean {
+  return /^(?:$|evalmachine\.<anonymous>$|about:)/.test(url) || (/^https?:/.test(url) && !/^[^?#]*\.[cm]?[jt]sx?(?:[?#]|$)/.test(url));
+}
 
 /** Take V8 coverage since the previous window and drain worker evidence for `onAfterSuiteRun`. */
 export async function takeCoverage(): Promise<WindowPayload> {
@@ -192,7 +195,7 @@ export async function takeCoverage(): Promise<WindowPayload> {
   const { result } = await session.post('Profiler.takePreciseCoverage');
   const scriptSet = new Set<string>();
   for (const { url, functions } of result) {
-    if (!GENERATED.test(url) && functions.some((fn) => fn.ranges.some((range) => range.count > 0))) {
+    if (!isGenerated(url) && functions.some((fn) => fn.ranges.some((range) => range.count > 0))) {
       scriptSet.add(scriptLocation(url, root));
     }
   }

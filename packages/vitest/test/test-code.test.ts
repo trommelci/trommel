@@ -282,7 +282,10 @@ const CASES: readonly Case[] = [
     name: 'document-script',
     // jsdom gives an inline script the URL of its document.
     head: "import vm from 'node:vm';",
-    code: "expect(vm.runInNewContext('1 + 1', {}, { filename: 'about:blank' })).toBe(2);",
+    code: `
+      for (const filename of ['about:blank', 'http://localhost:3000/', 'https://example.com/a.b/page?x=y.js']) {
+        expect(vm.runInNewContext('1 + 1', {}, { filename })).toBe(2);
+      }`,
   },
   {
     name: 'vm-script',
@@ -300,6 +303,12 @@ const CASES: readonly Case[] = [
     name: 'self-named',
     code: "expect(new Function('return 1\\n//# sourceURL=made-up.js')()).toBe(1);",
     flags: [['unmapped-script', 'made-up.js']],
+  },
+  {
+    name: 'fetched-script',
+    head: "import vm from 'node:vm';",
+    code: "expect(vm.runInNewContext('1 + 1', {}, { filename: 'http://localhost:3000/app.js' })).toBe(2);",
+    flags: [['unmapped-script', 'http://localhost:3000/app.js']],
   },
   {
     name: 'assets',
