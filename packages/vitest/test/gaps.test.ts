@@ -100,6 +100,7 @@ describe('the three gaps of DECISIONS 59', () => {
     }
     const repo = fixtureRepo('caller-rule', {
       installed: true,
+      remove: ['test/other.test.js', 'test/theme.test.js'],
       extra: {
         ...sass.files,
         'fixture.config.js': [
