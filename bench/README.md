@@ -182,3 +182,44 @@ The raw output is in [results/2026-12-25-records-trommel-win32.json](results/202
 - **Closures are large.** Every record holds each `tsconfig.json` lookup of the run and each folder that Vitest's search for test files lists, and a path that was looked for and missing counts twice, as a file and as a folder (`DECISIONS 66` items 17, 19 and 20).
 - **Merge.** The six orders give one SHA-256, `6287c25f…9123c8`. The shards share one `runner-config` digest with the unsharded run. Their flags are the same, and the closures differ only by up to 16 absent paths: `tsconfig.json` lookups for test files that another shard ran.
 - **Determinism.** Recordings that start with Vitest's module cache empty and filled are equal in every field but `time`.
+
+## Records of three open-source suites
+
+What the recorder makes of suites it was not built on (DECISIONS 67). How they are installed and run is in [RECORDING.md](RECORDING.md), and what each records file is summarized with is `bench/records-summary.ts`.
+
+| Suite, recorded in WSL on Node 24.21.0 | Vitest | Test files | Tests passed, plain and recorded | Records | Unflagged | Closure, median (max) | Dynamic only, median | Could support a skip |
+|---|---|---|---|---|---|---|---|---|
+| vuejs/core, its unit projects | 4.1.11 | 185 | 4,177 | 184 | **184** | 2,614 (2,621) | 364 | 0 |
+| honojs/hono | 5.0.1 | 128 | 6,120 | 146 | **139** | 2,676 (3,632) | 604 | 132 |
+| excalidraw/excalidraw | 3.0.6 | 154 | 2,715 | 154 | **154** | 9,449 (9,459) | 5,505 | 3 |
+
+The raw output is in `results/2026-12-30-records-{vuejs-core,hono,excalidraw}-linux.json`.
+
+- **Recording observes.** In each suite every test has the same outcome as in the plain run, and `git status` is empty afterwards. A file that hono runs in two projects has two records. vuejs/core's one file without a record, `packages/reactivity/__tests__/gc.spec.ts`, skips itself.
+- **No missed dependency found.** `bench/record-closure-check.ts` ran every unflagged record's test file again, with each tracked file overwritten that the record does not hold:
+
+  | Suite | Records checked | Hold | Miss | Unstable | Tracked files overwritten, median |
+  |---|---|---|---|---|---|
+  | vuejs/core | 184 | 184 | 0 | 0 | 119 of 704 |
+  | honojs/hono | 139 | 139 | 0 | 0 | 518 of 585 |
+  | excalidraw/excalidraw | 154 | 154 | 0 | 0 | 433 of 1,342 |
+
+  The check is only as strong as the last column. On vuejs/core the static map alone puts the same 585 files in every closure, so little is left to overwrite there. The check covers the content of tracked files. It does not cover a file whose absence decides a result, or a package.
+- **What is flagged,** all on hono, and why it stays:
+
+  | Flag | Records | What it is | Decided |
+  |---|---|---|---|
+  | `subprocess` | 4 | tests that start esbuild (2), Node (2) or workerd, with a worker thread (1) | A child's reads cannot be seen. Following Node children waits for M4 |
+  | `resolution-mismatch` and `unexplained-load` | 2 | `src/jsx/jsx-dev-runtime.ts`, which `oxc.jsx.importSource: './src/jsx'` chooses | The static resolver does not read that option (HANDOFF §11). Few projects have their own JSX runtime. M4 |
+  | `unexplained-load` and `untracked-read` | 1 | `dist/helper/websocket/index.js`: the published hono that `@hono/node-server` brings, beside the linked repository | A script of a name that is both linked and installed counts as either (DECISIONS 64 item 6). M4 |
+  | `untracked-read` | 1 | the folder `.wrangler/tmp`, on a record that starts workerd | Stays with its `subprocess` flag |
+
+- **Could support a skip** counts the records with no flag and no `u:` node left. Such a node counts as changed in every plan. A closure holds what the static map reaches as well as what ran, so an uncertain file that no test runs keeps every record from a skip:
+  - vuejs/core: 19 uncertain files, at least 14 of them in every closure. One is `index.js` of each package, which requires a `dist` file that is not built. Vitest 4 clears nothing either (DECISIONS 66 item 1).
+  - excalidraw: `subset/woff2/woff2-bindings.ts` alone holds back 151 records. Three tests ran it and cleared its causes. The records cleared the lexer's doubts about two components in 105 records, and a computed import in 107.
+  - This is the largest precision cost the recordings show, and it is M4's.
+- **Against the golden graphs.** The tests that reach a `u:` node are 185 of 185 on vuejs/core, where the golden count of 198 has 13 end-to-end files that this run leaves out, and 154 of 154 on excalidraw. On hono they are 11, where the golden count is 28: the other 17 are the adapters' tests, which each adapter runs with a Vitest of its own.
+- **Merge.** Three shards of vuejs/core merged in all six orders give one SHA-256, `95536d48…661ad81`. As on Trommel, a merged closure lacks only paths that the main process looked for on behalf of another shard's test files, most of them a `tsconfig.json`.
+- **Gap 1 in the wild** (a package that loads a workspace file by a name it does not declare): none. Of 132,673 observed resolutions in vuejs/core, 55,629 in hono and 414,733 in excalidraw, no package asked for a file of its repository. So gap 1 rests on the cases of `packages/vitest/test/gaps.test.ts`.
+- **Gap 3 in the wild.** Without the `aliases` of its Trommel config, vuejs/core gets the same nodes in every record, because `paths` in its `tsconfig.json` names the same aliases. In a copy without `paths` as well, only the Vitest config names them: 182 of 184 records are flagged `resolution-mismatch`. The two others are of tests that use no alias, and the closure check holds for both.
+- **Gap 2 with the real Sass:** with excalidraw's Vitest 3.0.6 and Sass 1.51.0, and two load paths, the record holds the partial that is used and the place in the earlier path that is looked at first. It is a case in `packages/vitest/test/gaps.test.ts`, which is skipped where Sass is not installed. excalidraw's own suite does not show the gap, because Vitest leaves stylesheets empty unless `css` is set.

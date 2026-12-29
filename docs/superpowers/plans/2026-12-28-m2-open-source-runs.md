@@ -425,7 +425,7 @@ git commit -s -F <scratch>/msg.txt   # feat(bench): check, compare and summarize
 
 Do vuejs/core first, then hono, then excalidraw. Steps 1 to 5 are done for each before the next begins.
 
-- [ ] **Step 1: Record**
+- [x] **Step 1: Record**
 
 ```sh
 . ~/trommel-m2/env.sh; cd "$M2/repos/<name>"
@@ -437,16 +437,16 @@ node "$M2/trommel/packages/cli/src/main.ts" record \
 
 Expected: the exit code and the outcomes of `plain.json`, a record for each file that passed, and an empty `git status --porcelain`. Any difference in outcome is a recorder bug, and goes through "When a recording finds a missed dependency" below.
 
-- [ ] **Step 2: Summarize**
+- [x] **Step 2: Summarize**
 
 Run `bench/records-summary.ts` with `--config`. Compare `reachUncertain.static` with the golden count: 154 for excalidraw, 28 for hono, and 185 for vuejs/core, whose golden count of 198 includes the 13 e2e files that do not run here. A difference is explained by the files that were left out, or it is a bug. The results file holds the versions, the command, the plain and recorded outcomes, the summary, the flag details and Step 3's counts.
 
-- [ ] **Step 3: Check the records**
+- [x] **Step 3: Check the records**
 
 Copy the checkout with `cp -a` to `~/trommel-m2/check/<name>-<i>`, one copy per shard, and create the marker in each. Run the closure check on every unflagged record if that takes under 30 minutes, else on a seeded sample of at least 60. Run the shards at the same time, no more than the memory allows.
 Expected: no miss. An `unstable` record is listed with its reason.
 
-- [ ] **Step 4: Triage every kind of flag**
+- [x] **Step 4: Triage every kind of flag**
 
 For each (kind, detail) in the summary, decide once and write it down in `bench/README.md`:
 - **Any ordinary project would get it:** fix it now, with a failing test first. The question to ask: would a project that uses this package as its documentation shows be flagged?
@@ -454,7 +454,7 @@ For each (kind, detail) in the summary, decide once and write it down in `bench/
 
 Already expected: `subprocess` on hono's workerd and build tests, and `resolution-mismatch` where `oxc.jsx.importSource: './src/jsx'` decides a load, which HANDOFF §11 names as a known cost.
 
-- [ ] **Step 5: Merge three shards of vuejs/core in all six orders**
+- [x] **Step 5: Merge three shards of vuejs/core in all six orders**
 
 As plan 2 did for Trommel, with `--shard=1/3` to `3/3` in the command. Expected: one SHA-256 for all six.
 
@@ -484,7 +484,7 @@ If the only sound fix is a flag that ordinary projects would get, ask Ojas befor
 - Test: `packages/vitest/test/gaps.test.ts`
 - Modify: `bench/README.md`
 
-- [ ] **Step 1: Write the test for a real Sass load path**
+- [x] **Step 1: Write the test for a real Sass load path**
 
 excalidraw's own suite does not show it, because Vitest skips stylesheets unless `css` is set. The test is skipped when `packageDir('sass')` finds nothing beside the Vitest under test.
 
@@ -502,17 +502,17 @@ it('gap 2 with the real Sass: a load path decides the partial', { timeout: 120_0
 
 `styles/first` holds a `.gitkeep`. A flagged record also closes the gap: if Sass reads natively, assert the flag it gets, and say so in the entry.
 
-- [ ] **Step 2: Run it in WSL with excalidraw's packages**
+- [x] **Step 2: Run it in WSL with excalidraw's packages**
 
 Run, in `~/trommel-m2/trommel`: `TROMMEL_VITEST_BIN="$M2/repos/excalidraw/node_modules/vitest/vitest.mjs" npm test -- packages/vitest/test/gaps.test.ts`
 Expected: PASS, and the Sass test is not skipped. A failure goes through Task 5's procedure.
 
-- [ ] **Step 3: Record vuejs/core without its declared aliases**
+- [x] **Step 3: Record vuejs/core without its declared aliases**
 
 Copy its config without `aliases` to `$M2/out/vuejs-core/no-aliases.json`, and record with it.
 Expected: every record whose test loads a file through an alias is flagged `resolution-mismatch`, or holds the file that ran. Run the closure check on the unflagged records. Expected: no miss.
 
-- [ ] **Step 4: Look for gap 1 in the four recordings**
+- [x] **Step 4: Look for gap 1 in the four recordings**
 
 List each observed resolution from a package to a repository file, and the member it loads. "None" is a result, and the entry then says that gap 1 rests on the fixtures of Task 2.
 
