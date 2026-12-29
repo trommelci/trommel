@@ -279,6 +279,12 @@ const CASES: readonly Case[] = [
   { name: 'new-function', code: "expect(new Function('exports', 'return 1')()).toBe(1);" },
   { name: 'eval', code: "expect((0, eval)('(function(){return 1})')()).toBe(1);" },
   {
+    name: 'document-script',
+    // jsdom gives an inline script the URL of its document.
+    head: "import vm from 'node:vm';",
+    code: "expect(vm.runInNewContext('1 + 1', {}, { filename: 'about:blank' })).toBe(2);",
+  },
+  {
     name: 'vm-script',
     head: "import vm from 'node:vm';",
     code: "expect(vm.runInNewContext('(function(){return 1})()')).toBe(1);",

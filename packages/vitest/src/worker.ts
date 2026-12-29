@@ -174,11 +174,11 @@ export async function startCoverage(): Promise<void> {
 }
 
 /**
- * The URLs V8 gives to code made from a string: `eval` and `new Function` give none, and `node:vm` its default
- * name. Such a script is no file. The read that gave the string is in the record, and so is each module the
- * script loads, with what chose it (DECISIONS 67).
+ * The URLs V8 gives to code made from a string: `eval` and `new Function` give none, `node:vm` its default
+ * name, and jsdom, for an inline script, its document's: `about:blank`. Such a script is no file. The read that
+ * gave the string is in the record, and so is each module the script loads, with what chose it (DECISIONS 67).
  */
-const GENERATED = new Set(['', 'evalmachine.<anonymous>']);
+const GENERATED = /^(?:$|evalmachine\.<anonymous>$|about:)/;
 
 /** Take V8 coverage since the previous window and drain worker evidence for `onAfterSuiteRun`. */
 export async function takeCoverage(): Promise<WindowPayload> {
@@ -192,7 +192,7 @@ export async function takeCoverage(): Promise<WindowPayload> {
   const { result } = await session.post('Profiler.takePreciseCoverage');
   const scriptSet = new Set<string>();
   for (const { url, functions } of result) {
-    if (!GENERATED.has(url) && functions.some((fn) => fn.ranges.some((range) => range.count > 0))) {
+    if (!GENERATED.test(url) && functions.some((fn) => fn.ranges.some((range) => range.count > 0))) {
       scriptSet.add(scriptLocation(url, root));
     }
   }
