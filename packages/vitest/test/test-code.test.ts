@@ -8,7 +8,7 @@ import { parseRecords, type RecordsFile, type TestRecord } from '@trommel/core';
 import { cleanEnv } from './helpers/clean-env.ts';
 import { fixtureRepo } from './helpers/fixture-repo.ts';
 import { packageDir } from './helpers/installed.ts';
-import { vitestBin } from './helpers/vitest-bin.ts';
+import { vitestBin, vitestVersion } from './helpers/vitest-bin.ts';
 
 const CLI_MAIN = resolve(import.meta.dirname, '..', '..', 'cli', 'src', 'main.ts');
 
@@ -379,6 +379,21 @@ describe('projects a test shares', () => {
     });
     expect(status, output).toBe(0);
     expect(file!.records.map((r) => r.flags)).toEqual([[['native-read', 'worker-start']]]);
+  });
+
+  // As Vitest runs jsdom and happy-dom. There Vite loads no file outside the project, such as the recorder's.
+  it('a test environment that Vite serves as a browser is recorded', { timeout: 120_000 }, () => {
+    const mode = vitestVersion().startsWith('3.') ? "transformMode: 'web'" : "viteEnvironment: 'client'";
+    const { status, output, file } = recordFiles({
+      'fixture.config.js': "export default { test: { globals: true, environment: './page.js' } };\n",
+      'page.js': `export default { name: 'page', ${mode}, setup: () => ({ teardown() {} }) };\n`,
+      'src/a.js': 'export const a = 1;\n',
+      'test/a.test.js': "import { a } from '../src/a.js';\ntest('a', () => expect(a).toBe(1));\n",
+    });
+    expect(status, output).toBe(0);
+    expect(file!.records.map((r) => [r.test, r.flags])).toEqual([['test/a.test.js', []]]);
+    const nodes = file!.records[0]!.closure.map(([node]) => node);
+    expect(nodes).toEqual(expect.arrayContaining(['f:page.js', 'f:src/a.js']));
   });
 
   it('a folder git ignores flags a record only when more than the search for test files lists it', { timeout: 240_000 }, () => {

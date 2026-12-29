@@ -189,7 +189,9 @@ export function reportConfig(
   const globalSetup = stringArray(pCfg['globalSetup']).map((file) => resolveMaybeAbsolute(rawFs, projectRoot, file));
 
   const rawEnv = typeof pCfg['environment'] === 'string' && pCfg['environment'] !== '' ? pCfg['environment'] : 'node';
-  const environment = isAbsolute(rawEnv) ? realpathOrKeep(rawFs, rawEnv) : rawEnv;
+  // Vitest takes a name with a leading dot for a path from the project's root.
+  const environment =
+    isAbsolute(rawEnv) || rawEnv.startsWith('.') ? resolveMaybeAbsolute(rawFs, projectRoot, rawEnv) : rawEnv;
 
   const rawRunner = typeof pCfg['runner'] === 'string' && pCfg['runner'] !== '' ? pCfg['runner'] : null;
   const runner = rawRunner === null ? null : isAbsolute(rawRunner) ? realpathOrKeep(rawFs, rawRunner) : rawRunner;

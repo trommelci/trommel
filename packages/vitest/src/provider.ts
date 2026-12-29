@@ -12,6 +12,7 @@ import {
   type ViteAdapter,
 } from './adapters/index.ts';
 import {
+  allowInBrowser,
   collectBookkeeping,
   collectOutcomes,
   collectWorkerExecArgv,
@@ -180,6 +181,7 @@ class TrommelProvider {
           : pRoot;
 
       if (isRecord(project) && project['vite'] !== undefined) {
+        allowInBrowser(project['vite'], realpathOrKeep(this.rawFs, fileURLToPath(import.meta.url)));
         this.viteServers.push({ vite: project['vite'], root: vRoot });
         this.adapter.wrapServer(
           project['vite'],
