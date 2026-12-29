@@ -9,7 +9,8 @@ const WINDOWS_DEVICE = /^\/\/[?.]\//;
 const WINDOWS_ROOT = /^(?:[a-zA-Z]:(?:[/\\]|$)|\\\\|\/\/)/;
 const FILE_SCHEME = /^file:\//i;
 
-function isWindowsForm(path: string): boolean {
+/** Whether a path has a Windows root: a drive, or a UNC share. */
+export function isWindowsForm(path: string): boolean {
   return WINDOWS_ROOT.test(path);
 }
 

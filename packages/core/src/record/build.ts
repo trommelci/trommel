@@ -14,7 +14,7 @@ import type { NativeReader, ObservedResolution, ProjectEvidence, RunEvidence, Wi
 import { closureDigest, compareRecordsCanonical, compareStrings } from './file.ts';
 import { mapLocation } from './map-path.ts';
 import { distinctEvents, externalPath, observe, type ObserveContext, type Observed } from './observe.ts';
-import { isAbsolutePathForRoot, toRepoPath } from './path.ts';
+import { isAbsolutePathForRoot, isWindowsForm, toRepoPath } from './path.ts';
 import { clearedCauses, judgeResolutions, unexplainedLoads, type Judged } from './resolution.ts';
 import { EvidenceError, scopeEvidence, type Held } from './scope.ts';
 import {
@@ -504,7 +504,10 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     readonly missed: ReadonlySet<string>;
   }
   let packages: ReturnType<typeof packagesByName> | null = null;
-  const missOf = ({ importer, specifier }: ObservedResolution): readonly string[] => {
+  const onWindows = isWindowsForm(run.root);
+  const missOf = ({ importer, specifier: asked }: ObservedResolution): readonly string[] => {
+    // Node on Windows takes `.\x` for a relative path, as it does `./x`.
+    const specifier = onWindows ? asked.replaceAll('\\', '/') : asked;
     let name = specifier;
     let path: string | null = null;
     if (isAbsolutePathForRoot(run.root, specifier)) {

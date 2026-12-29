@@ -701,6 +701,16 @@ describe('buildRecords', () => {
       expect(a).not.toContain(node);
     });
 
+    // On Windows, Node takes `.\` for a relative path too.
+    it.each(['..\\..\\tool\\x.config.js', '..\\../tool/x.config.js'])('brings what would change it on Windows: %s', (specifier) => {
+      const base = runEvidence();
+      const missed = { importer: THIRD, specifier, target: null, via: 'require' as const };
+      const windows = base.windows.map((w) => ({ ...w, scripts: [...w.scripts, THIRD], resolutions: [missed] }));
+      const run = JSON.parse(JSON.stringify({ ...base, windows }).replaceAll('/repo', 'C:/repo')) as RunEvidence;
+      const { file } = buildRecords(run, makeBuildContext({ files }));
+      expect(recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key)).toContain('d:tool');
+    });
+
     it('brings nothing for a package that is not installed', () => {
       const missed = { importer: THIRD, specifier: 'bufferutil', target: null, via: 'require' as const };
       const { b } = closuresWith({ resolutions: [missed] });
