@@ -319,6 +319,25 @@ describe('judgeResolutions', () => {
     expect(judged.targets.size).toBe(0);
   });
 
+  it('leaves out a path outside the repository that Node was given, and judges one that led back into it', () => {
+    const { ctx, pairs } = makeEnv();
+    const judge = (specifier: string, target: string | null, via: 'require' | 'import' | 'vite') =>
+      judgeResolutions([{ importer: '/repo/src/a.ts', specifier, target, via }], pairs, ctx);
+    for (const { agree, differ } of [
+      judge('/tmp/x-1/a.cjs', '/tmp/x-1/a.cjs', 'require'),
+      judge('file:///tmp/x-1/a.mjs', '/tmp/x-1/a.mjs', 'import'),
+      judge('file:///tmp/x-1/a.yaml', '/tmp/x-1/a.yaml', 'import'),
+    ]) {
+      expect([agree.size, differ.size]).toEqual([0, 0]);
+    }
+    // A link outside that leads into the repository, a name that leads out of it, a path that is not there, and one
+    // that Vite looks for below its root first.
+    expect(judge('/tmp/link/b.ts', '/repo/src/b.ts', 'require').differ.size).toBe(1);
+    expect(judge('lib', '/elsewhere/lib/index.js', 'require').differ.size).toBe(1);
+    expect(judge('/tmp/x-1/gone.cjs', null, 'require').differ.size).toBe(1);
+    expect(judge('/tmp/x-1/a.cjs', '/tmp/x-1/a.cjs', 'vite').differ.size).toBe(1);
+  });
+
   it('judges an import only where it found a file that Node cannot load', () => {
     const { ctx, pairs } = makeEnv({
       'package.json': '{"name":"repo","workspaces":["packages/*"]}',

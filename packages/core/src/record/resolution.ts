@@ -61,6 +61,11 @@ function observedTargetKey(
   return { key: 'other' };
 }
 
+function isOutside(location: string, ctx: MappingContext): boolean {
+  const mapped = mapLocation(location, 'run', ctx);
+  return mapped.kind === 'none' && mapped.why === 'outside';
+}
+
 function pairAgrees(staticRes: PairResolution, targetKey: string | null): boolean {
   // DECISIONS 64 item 7: a pair agrees only when its static resolution raises no uncertainty cause.
   if (staticRes.causes.length > 0) {
@@ -194,6 +199,9 @@ export function judgeResolutions(
       continue; // Vite put the import there, not the file.
     }
     const target = observedTargetKey(observed.target, ctx);
+    if (observed.via !== 'vite' && isOutside(observed.specifier, ctx) && isOutside(observed.target ?? '', ctx)) {
+      continue; // Nothing in the repository chose a file that Node was given by a path outside it.
+    }
     if (observed.via === 'import' && (target.key === null || (target.file !== undefined && isLoadable(target.file)))) {
       continue; // What chose it, or would, is in the record without a judgement, whoever asked (DECISIONS 67).
     }
