@@ -578,15 +578,21 @@ export class PairResolver {
     };
 
     const baseResolution = add(base);
+    // The runner looks at its aliases before any package. So where one leads to a file, that no package has the name
+    // as it is written leaves nothing open.
+    const ofBase = baseResolution.kind === 'external' ? (b.causes.get(importer) ?? []).map((cause) => cause.text) : [];
+    let aliased = false;
     for (const item of this.aliases.length === 0 ? [] : aliasRecords(base, importer, this.aliases)) {
       if ('cause' in item) {
         causes.add(item.cause);
       } else {
-        add(item);
+        aliased = add(item).targets.length > 0 || aliased;
       }
     }
     for (const cause of b.causes.get(importer) ?? []) {
-      causes.add(cause.text);
+      if (!aliased || !ofBase.includes(cause.text)) {
+        causes.add(cause.text);
+      }
     }
 
     const project = projectOf(importer, this.nested);

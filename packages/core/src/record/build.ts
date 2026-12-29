@@ -9,7 +9,7 @@ import { isOutsideRepository, type Vfs } from '../resolve/resolver.ts';
 import type { RunnerAlias } from '../graph/alias.ts';
 import { runnerConfigDigest } from './config.ts';
 import { closureOf, type ClosureContext, type DynamicGraph } from './closure.ts';
-import { isLoadable, loadDeciders, missDeciders, outsideEntries, packagesByName } from './deciders.ts';
+import { isLoadable, loadDeciders, missDeciders, missingEntry, outsideEntries, ownPackageDeciders, packagesByName } from './deciders.ts';
 import type { NativeReader, ObservedResolution, ProjectEvidence, RunEvidence, Window } from './evidence.ts';
 import { closureDigest, compareRecordsCanonical, compareStrings } from './file.ts';
 import { mapLocation } from './map-path.ts';
@@ -254,6 +254,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     [...run.resolutions, ...run.windows.flatMap((window) => window.resolutions)],
     pairs,
     mapCtx,
+    unique(run.projects.flatMap(({ extensions }) => extensions ?? [])).sort(compareStrings),
   );
   const pairHashes = new Map<string, string | null>();
   const pairEdges = new Map<string, Set<string>>();
@@ -522,12 +523,16 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
         return [];
       }
     }
+    if (specifier.startsWith('#')) {
+      const from = toRepoPath(run.root, importer);
+      return from === null || /(?:^|\/)node_modules\//.test(from) ? [] : ownPackageDeciders(from, ctx.vfs);
+    }
     const modules = path === null ? null : /^(?:.*\/)?node_modules\/(.*)$/.exec(path);
     if (modules !== null) {
       name = modules[1]!;
       path = null;
     }
-    packages ??= packagesByName(ctx.vfs);
+    packages ??= packagesByName(ctx.vfs, ctx.lockfile.kind === 'parsed' ? ctx.lockfile.lockfile.links?.() : undefined);
     return missDeciders(name, path, ctx.vfs, packages);
   };
   const targetsOf = (resolutions: readonly ObservedResolution[]): Targets => {
@@ -536,7 +541,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     const missed = new Set<string>();
     const importers = new Map<string, boolean>();
     for (const resolution of resolutions) {
-      const { importer, target } = resolution;
+      const { importer, target, via } = resolution;
       let isOwn = importers.get(importer);
       if (isOwn === undefined) {
         const from = mapLocation(importer, 'run', mapCtx);
@@ -544,7 +549,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
         importers.set(importer, isOwn);
       }
       if (target === null) {
-        for (const node of isOwn ? [] : missOf(resolution)) {
+        for (const node of isOwn && via !== 'import' ? [] : missOf(resolution)) {
           missed.add(node);
         }
         continue;
@@ -552,14 +557,28 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
       const mapped = mapLocation(target, 'run', mapCtx);
       for (const node of mapped.kind === 'nodes' ? mapped.nodes : []) {
         if (node.startsWith('f:')) {
-          (isOwn ? own : other).add(node.slice(2));
+          const path = node.slice(2);
+          // An import that found a file Node loads is not judged, whoever made it.
+          (isOwn && !(via === 'import' && isLoadable(path)) ? own : other).add(path);
         }
       }
     }
     return { own, other, missed };
   };
   const runTargets = targetsOf(run.resolutions);
+
+  /**
+   * The repository paths that Node was asked from. The pairs of each hang from its node, so a record needs it even
+   * when it never ran: `createRequire(process.cwd() + '/noop.js')` names no file at all.
+   */
+  const askedFrom = (resolutions: readonly ObservedResolution[]): readonly string[] =>
+    unique(resolutions.filter(({ via }) => via !== 'vite').map(({ importer }) => importer)).flatMap((importer) => {
+      const mapped = mapLocation(importer, 'run', mapCtx);
+      return mapped.kind === 'nodes' ? mapped.nodes.filter((node) => node.startsWith('f:') && !ownFiles.has(node.slice(2))) : [];
+    });
+  const askedInMain = askedFrom(run.resolutions);
   let outside: readonly string[] | null = null;
+  const entries = new Map<string, readonly string[]>();
 
   // The files that each repository file's own resolutions led to, for every window (design §4.4).
   const resolvedBy = new Map<string, Set<string>>();
@@ -603,6 +622,16 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
       outside ??= outsideEntries(ctx.vfs);
       for (const node of outside) {
         deciders.add(node);
+      }
+    }
+    for (const node of [...deciders]) {
+      if (/^f:(?:.*\/)?package\.json$/.test(node)) {
+        const path = node.slice(2);
+        const missing = entries.get(path) ?? missingEntry(path, ctx.vfs);
+        entries.set(path, missing);
+        for (const filler of missing) {
+          deciders.add(filler);
+        }
       }
     }
     return deciders;
@@ -657,7 +686,12 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
     );
 
     const projectNames = unique([item.project, ...windows.map((window) => window.project)]).sort(compareStrings);
-    const nodes = new Set<string>([...observed.nodes, ...decidersOf(windows, observed)]);
+    const nodes = new Set<string>([
+      ...observed.nodes,
+      ...askedInMain,
+      ...askedFrom(windows.flatMap((window) => window.resolutions)),
+      ...decidersOf(windows, observed),
+    ]);
     const flags: Flag[] = [...observed.flags];
     const dynamicEdges = new Map<string, Set<string>>();
     const dynamicHashes = new Map<string, string | null>(pairHashes);

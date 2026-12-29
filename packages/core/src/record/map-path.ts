@@ -204,9 +204,9 @@ export function mapLocation(location: string, use: 'run' | 'read', ctx: MappingC
   ) {
     return { kind: 'unmapped', detail: stripQuery(location) };
   }
-  // Only a script id has a query; a file event's path is never cut at a `?` (DECISIONS 64 item 6).
+  // Only a script id has a query or Vite's prefix; a file event's path is taken as it is (DECISIONS 64 item 6).
   const noQuery = use === 'run' ? stripQuery(location) : location;
-  const candidate = stripVitePrefix(noQuery);
+  const candidate = use === 'run' ? stripVitePrefix(noQuery) : location;
   const repoPath = toRepoPath(ctx.root, candidate);
   if (repoPath === null) {
     return isAbsolutePathForRoot(ctx.root, candidate)

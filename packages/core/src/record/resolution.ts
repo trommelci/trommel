@@ -2,7 +2,9 @@
 import { isBuiltin } from 'node:module';
 import { posix } from 'node:path';
 
-import { CLEARABLE, type CauseKind, type PairResolution, type PairResolver } from '../graph/static.ts';
+import { STATIC } from '../graph/graph.ts';
+import { CLEARABLE, fileHash, type CauseKind, type PairResolution, type PairResolver } from '../graph/static.ts';
+import { isLoadable } from './deciders.ts';
 import type { ObservedResolution } from './evidence.ts';
 import { compareStrings } from './file.ts';
 import { isImportHelper, mapLocation, standInFor, type MappingContext } from './map-path.ts';
@@ -94,7 +96,36 @@ function relativeSpecifier(importer: string, specifier: string, ctx: MappingCont
     return specifier;
   }
   const relative = posix.relative(posix.dirname(importer), node.slice(2));
-  return relative.startsWith('.') ? relative : `./${relative}`;
+  return /^\.\.?(?:\/|$)/.test(relative) ? relative : `./${relative}`;
+}
+
+/**
+ * The absent files that Vite would have taken before the pair's own, by the project's own extensions. The static
+ * resolver tries the default ones, and Vite 8 looks inside Rolldown, where no event shows it. A candidate that exists
+ * comes later in the list, or Vite would have taken it.
+ */
+function withExtensions(
+  pair: PairResolution,
+  importer: string,
+  target: string,
+  extensions: readonly string[],
+  ctx: MappingContext,
+): PairResolution {
+  const bases = extensions
+    .filter((extension) => target.endsWith(extension))
+    .map((extension) => target.slice(0, -extension.length))
+    // `./dir` tries `dir.js` before `dir/index.js`.
+    .flatMap((base) => (base.endsWith('/index') ? [base, posix.dirname(base)] : [base]));
+  const absent = bases
+    .flatMap((base) => extensions.map((extension) => `${base}${extension}`))
+    .filter((path) => fileHash(ctx.index, path) === null)
+    .map((path) => `f:${path}`);
+  const from = `f:${importer}`;
+  return {
+    ...pair,
+    nodes: { ...Object.fromEntries(absent.map((node) => [node, null])), ...pair.nodes },
+    edges: { ...pair.edges, [from]: { ...Object.fromEntries(absent.map((node) => [node, STATIC])), ...pair.edges[from] } },
+  };
 }
 
 /**
@@ -125,12 +156,13 @@ function compareObserved(a: ObservedResolution, b: ObservedResolution): number {
 /**
  * Compare observed resolutions against the static map's `PairResolver`. Importers outside the
  * repository or inside `node_modules` are skipped; agreeing pairs contribute static probes while
- * differing or uncertain pairs are kept under `differ`.
+ * differing or uncertain pairs are kept under `differ`. `extensions` are the projects' own, if they have any.
  */
 export function judgeResolutions(
   resolutions: readonly ObservedResolution[],
   pairs: PairResolver,
   ctx: MappingContext,
+  extensions: readonly string[] = [],
 ): Judged {
   const agreeBuckets = new Map<string, Map<string, { readonly sortKey: string; readonly res: PairResolution }>>();
   const differBuckets = new Map<string, Map<string, ObservedResolution>>();
@@ -161,18 +193,24 @@ export function judgeResolutions(
     if (isImportHelper(observed.specifier)) {
       continue; // Vite put the import there, not the file.
     }
+    const target = observedTargetKey(observed.target, ctx);
+    if (observed.via === 'import' && (target.key === null || (target.file !== undefined && isLoadable(target.file)))) {
+      continue; // What chose it, or would, is in the record without a judgement, whoever asked (DECISIONS 67).
+    }
     const kind = observed.via === 'require' ? 'require' : 'static';
     const standIn = standInFor(observed.target ?? '');
     const ownAnswer = standIn !== null && standIn === observed.specifier;
-    const staticRes = ownAnswer
-      ? pairs.resolveMissing(importer, standIn)
-      : pairs.resolve(importer, relativeSpecifier(importer, observed.specifier, ctx), kind);
-    const target = ownAnswer ? { key: null } : observedTargetKey(observed.target, ctx);
-    if (target.file !== undefined) {
+    const specifier = relativeSpecifier(importer, observed.specifier, ctx);
+    const resolved = ownAnswer ? pairs.resolveMissing(importer, standIn) : pairs.resolve(importer, specifier, kind);
+    const staticRes =
+      extensions.length === 0 || ownAnswer || observed.via !== 'vite' || target.file === undefined
+        ? resolved
+        : withExtensions(resolved, importer, target.file, extensions, ctx);
+    if (!ownAnswer && target.file !== undefined) {
       targets.add(target.file);
     }
 
-    if (pairAgrees(staticRes, target.key)) {
+    if (pairAgrees(staticRes, ownAnswer ? null : target.key)) {
       const bucket =
         agreeBuckets.get(importer) ?? new Map<string, { readonly sortKey: string; readonly res: PairResolution }>();
       const sortKey = `${observed.specifier}\0${kind}${ownAnswer ? '\0stand-in' : ''}`;

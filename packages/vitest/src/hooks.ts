@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
-import { createRequire, registerHooks, syncBuiltinESMExports } from 'node:module';
+import { createRequire, registerHooks, syncBuiltinESMExports, type ResolveFnOutput, type ResolveHookContext } from 'node:module';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { setImmediate } from 'node:timers';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import util from 'node:util';
 
 import type { ChildStart, FileEvent, FileOp, NativeReader, ObservedResolution } from '@trommel/core';
@@ -2026,21 +2026,38 @@ export function installHooks(options: HookOptions): RecorderState {
     };
   }
 
-  // Node resolves an ES module inside the runtime. A package's `import()` that finds nothing shows only here.
+  // Node resolves an ES module inside the runtime, so what an `import()` or an `import.meta.resolve` found, or did
+  // not find, shows only here. A file in `node_modules` is the lockfile's to decide.
+  const pathOfUrl = (url: string): string => {
+    try {
+      // From a folder's address Node looks in the folder, as `createRequire` does.
+      return realPathOf(fileURLToPath(url.endsWith('/') ? `${url}noop.js` : url));
+    } catch {
+      return url; // An address that no file of this system has.
+    }
+  };
+  const logImport = (specifier: string, context: ResolveHookContext, url: string | null): void => {
+    // A script that names no file has no address, and Node looks from the working directory.
+    const { parentURL = `${pathToFileURL(process.cwd()).href}/`, conditions } = context;
+    if (!isActive() || !parentURL.startsWith('file:') || conditions.includes('require')) {
+      return;
+    }
+    const target = url?.startsWith('file:') === true ? pathOfUrl(url) : null;
+    if (url === null || (target !== null && !/[/\\]node_modules[/\\]/.test(target))) {
+      resolutions.push({ importer: pathOfUrl(parentURL), specifier, target, via: 'import' });
+    }
+  };
   registerHooks({
     resolve(specifier, context, nextResolve) {
+      let found: ResolveFnOutput;
       try {
-        return nextResolve(specifier, context);
+        found = nextResolve(specifier, context);
       } catch (error: unknown) {
-        const { parentURL, conditions } = context;
-        if (isActive() && parentURL?.startsWith('file:') === true && !conditions.includes('require')) {
-          const importer = realPathOf(fileURLToPath(parentURL));
-          if (/[/\\]node_modules[/\\]/.test(importer)) {
-            resolutions.push({ importer, specifier, target: null, via: 'require' });
-          }
-        }
+        logImport(specifier, context, null);
         throw error;
       }
+      logImport(specifier, context, found.url);
+      return found;
     },
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { loadDeciders, missDeciders, outsideEntries } from '../../src/record/deciders.ts';
+import { loadDeciders, missDeciders, missingEntry, outsideEntries, packagesByName } from '../../src/record/deciders.ts';
 import type { FakeFile } from '../git/fake-tree.ts';
 import { fakeRepo } from '../graph/fake-repo.ts';
 
@@ -52,6 +52,13 @@ describe('missDeciders', () => {
     expect(missDeciders('@s/other', null, vfs)).toEqual([]);
   });
 
+  it('finds a package by the name the lockfile links it under', () => {
+    const packages = packagesByName(vfs, new Map([['foo', ['packages/m']], ['whole', ['']], ['away', ['../m']]]));
+    expect(missDeciders('foo/plugin', null, vfs, packages)).toEqual(missDeciders('@s/m/plugin', null, vfs));
+    expect(missDeciders('whole', null, vfs, packages)).toContain('d:packages/n');
+    expect(missDeciders('away', null, vfs, packages)).toEqual([]);
+  });
+
   it('gives what a file or a folder at a path would change', () => {
     expect(missDeciders('/repo/conf/x', 'conf/x', vfs)).toEqual([
       'd:',
@@ -61,6 +68,26 @@ describe('missDeciders', () => {
       'f:conf/x/package.json',
       'f:package.json',
     ]);
+  });
+});
+
+describe('missingEntry', () => {
+  const entry = (main: unknown): readonly string[] =>
+    missingEntry(
+      'packages/m/package.json',
+      fakeRepo({ 'packages/m/package.json': `${JSON.stringify({ main })}\n`, 'packages/m/lib/other.js': '' }).vfs,
+    );
+
+  // Node falls back to index.js, and goes back to `main` once its file is there.
+  it.each(['./lib/main.js', 'lib/main', '.\\lib\\main.js'])('gives what would fill an entry that names no file: %s', (main) => {
+    expect(entry(main)).toEqual(expect.arrayContaining(['d:packages/m/lib', 'd:packages/m', 'd:']));
+  });
+
+  it('gives nothing for an entry that is there, leaves the repository, or is no path', () => {
+    expect(entry('./lib/other.js')).toEqual([]);
+    expect(entry('../../../x.js')).toEqual([]);
+    expect(entry(undefined)).toEqual([]);
+    expect(missingEntry('gone/package.json', fakeRepo({ a: '' }).vfs)).toEqual([]);
   });
 });
 

@@ -78,6 +78,18 @@ function readConditions(viteCfg: ObjectRecord): string[] {
   return stringArray(raw);
 }
 
+/** Vite's `DEFAULT_EXTENSIONS`. */
+const EXTENSIONS = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'];
+
+/** The extensions that any environment of the project tries, or null where all of them try Vite's default ones. */
+function readExtensions(viteCfg: ObjectRecord): string[] | null {
+  const environments = isRecord(viteCfg['environments']) ? Object.values(viteCfg['environments']) : [];
+  const own = [viteCfg, ...environments]
+    .map((env) => (isRecord(env) && isRecord(env['resolve']) ? stringArray(env['resolve']['extensions']) : []))
+    .filter((list) => list.length > 0 && list.join() !== EXTENSIONS.join());
+  return own.length === 0 ? null : [...new Set(own.flat())];
+}
+
 function readPlugins(viteCfg: ObjectRecord): string[] {
   if (!Array.isArray(viteCfg['plugins'])) {
     return [];
@@ -223,11 +235,13 @@ export function reportConfig(
     outside: 0,
   };
 
+  const extensions = readExtensions(vCfg);
   return {
     name,
     mode,
     isolated,
     reported,
     options: normalizeConfigValue(stripRuntimeOptions(pCfg), root),
+    ...(extensions === null ? {} : { extensions }),
   };
 }

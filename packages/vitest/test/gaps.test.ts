@@ -220,6 +220,28 @@ describe('the three gaps of DECISIONS 59', () => {
   });
 });
 
+describe("the project's own extensions", () => {
+  // Vite 8 tries them inside Rolldown, where no event shows it.
+  it('holds the file that an earlier one of them would find', { timeout: 120_000 }, () => {
+    const repo = fixtureRepo('gap-workspace', {
+      installed: true,
+      extra: {
+        'fixture.config.js':
+          "export default { resolve: { extensions: ['.web.js', '.js'] }, test: { globals: true, dir: 'test', include: ['**/*.test.js'] } };\n",
+        'src/deep/c.js': "export const c = 'one';\n",
+        'test/uses-third.test.js': "import { c } from '../src/deep/c';\ntest('t', () => { expect(c).toBe('one'); });\n",
+      },
+    });
+    try {
+      const rec = recordFixture(repo).file.records.find((r) => r.test === 'test/uses-third.test.js')!;
+      expect(rec.closure.map(([key]) => key)).toContain('f:src/deep/c.web.js');
+      expect(rec.flags).toEqual([]);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
 // The package `third` loads a workspace member by name, which it does not declare. What chose the member's file
 // must be in the record: each `holds` names a node that an edit changes when it makes `third` load another file
 // (DECISIONS 67). The search for test files reads `test/` alone, so it lists none of the member's folders.
@@ -239,6 +261,7 @@ describe('gap 1: what chose the file of a workspace member', () => {
 
   const VALUE = { json: '"one"\n', cjs: "module.exports = 'one';\n" };
   const MEMBER = 'f:packages/member/package.json';
+  const THIRD = 'node_modules/third/index.js';
   const AWAITS_THIRD =
     "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\ntest('t', async () => { expect((await require('third')).default).toBe('one'); });\n";
   const PNPM_LOCK = [
@@ -413,6 +436,104 @@ describe('gap 1: what chose the file of a workspace member', () => {
       files: { 'packages/member/d.json': VALUE.json, 'test/uses-third.test.js': AWAITS_THIRD },
       third: "module.exports = new Function('u', 'return import(u, { with: { type: \"json\" } })')('member/d.json');\n",
       holds: ['f:packages/member/d.json', MEMBER],
+    },
+    {
+      name: 'an import that finds a file it cannot load',
+      member: { type: 'module', main: './src/index.tsx' },
+      files: {
+        'packages/member/src/index.tsx': "export default 'two';\n",
+        'packages/member/src/package.json': '{"type":"module"}\n',
+        [THIRD]: "let value = 'one';\ntry { value = (await import('member')).default; } catch {}\nexport default value;\n",
+      },
+      esm: 'member',
+      holds: [MEMBER],
+    },
+    {
+      name: 'a file that import.meta.resolve finds, and a package reads',
+      member: { type: 'module', exports: { './page': './a.yaml' } },
+      files: {
+        'packages/member/a.yaml': 'one',
+        [THIRD]: "import fs from 'node:fs';\nexport default fs.readFileSync(new URL(import.meta.resolve('member/page')), 'utf8');\n",
+      },
+      esm: 'member',
+      holds: [MEMBER],
+    },
+    {
+      name: 'a file that import.meta.resolve finds, and nothing reads',
+      member: { type: 'module', exports: { './page': './lib/one.js' } },
+      files: {
+        'packages/member/lib/one.js': '',
+        'packages/member/lib/package.json': '{"type":"module"}\n',
+        [THIRD]: "export default import.meta.resolve('member/page').split('/').at(-1).slice(0, 3);\n",
+      },
+      esm: 'member',
+      holds: [MEMBER],
+    },
+    {
+      // How a config loader asks: from a path of the working directory, where there need be no file.
+      name: 'a file found from the working directory',
+      member: { exports: { './page': './a.yaml' } },
+      files: { 'packages/member/a.yaml': 'one' },
+      third:
+        "const { createRequire } = require('node:module');\nconst path = createRequire(process.cwd() + '/noop.js').resolve('member/page');\nmodule.exports = require('node:fs').readFileSync(path, 'utf8');\n",
+      holds: [MEMBER],
+    },
+    {
+      name: 'an entry that names no file, with an index.js beside it',
+      member: { main: './lib/main.js' },
+      files: { 'packages/member/index.js': VALUE.cjs, 'packages/member/lib/other.js': '' },
+      holds: ['d:packages/member/lib'],
+    },
+    {
+      name: 'a folder whose entry names no file',
+      member: { main: './index.js' },
+      files: { 'tool/package.json': '{"main":"./lib/main.js"}\n', 'tool/lib/other.js': '' },
+      third: "let value = 'one';\ntry { value = require(process.cwd() + '/tool'); } catch {}\nmodule.exports = value;\n",
+      holds: ['d:tool/lib'],
+    },
+    {
+      name: 'a missing file of a member linked under another name',
+      member: { main: './index.js' },
+      files: {
+        'package-lock.json': `${JSON.stringify({
+          name: 'gap-workspace',
+          version: '1.0.0',
+          lockfileVersion: 3,
+          packages: {
+            '': { name: 'gap-workspace', version: '1.0.0', dependencies: { other: 'file:packages/member' } },
+            'node_modules/other': { resolved: 'packages/member', link: true },
+            'node_modules/third': { version: '1.0.0', integrity: 'sha512-AAAA==' },
+            'packages/member': { name: 'member', version: '1.0.0' },
+          },
+        })}\n`,
+      },
+      third: "let value = 'one';\ntry { value = require('other/plugin'); } catch {}\nmodule.exports = value;\n",
+      links: { 'node_modules/other': 'packages/member' },
+      holds: ['d:packages/member'],
+    },
+    {
+      // CommonJS code keeps a native import() this way. V8 gives such code no address, and Node says its file asked.
+      name: 'a missing file that generated code of the repository imports',
+      member: { main: './index.js' },
+      files: {
+        'tools/load.cjs':
+          "const { pathToFileURL } = require('node:url');\nconst load = new Function('url', 'return import(url)');\nmodule.exports = async () => {\n  try { return (await load(pathToFileURL(process.cwd() + '/conf/local.mjs').href)).default; } catch { return 'one'; }\n};\n",
+        'test/uses-third.test.js':
+          "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\ntest('t', async () => { expect(await require('../tools/load.cjs')()).toBe('one'); });\n",
+      },
+      holds: ['d:conf'],
+    },
+    {
+      // Node looks from the working directory for a script that names no file.
+      name: 'a missing file that a node:vm script imports',
+      member: { main: './index.js' },
+      files: {
+        'tools/load.cjs':
+          "const vm = require('node:vm');\nmodule.exports = async () => {\n  const script = new vm.Script(\"import('./conf/local.mjs')\", { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });\n  try { return (await script.runInThisContext()).default; } catch { return 'one'; }\n};\n",
+        'test/uses-third.test.js':
+          "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\ntest('t', async () => { expect(await require('../tools/load.cjs')()).toBe('one'); });\n",
+      },
+      holds: ['d:conf'],
     },
     {
       name: 'a file loaded from globalSetup',

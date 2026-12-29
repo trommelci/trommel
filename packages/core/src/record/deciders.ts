@@ -37,8 +37,14 @@ function parsePackage(text: string | null): object | null {
   }
 }
 
-/** The folders of the repository's packages, by the name in each one's package.json. */
-export function packagesByName(vfs: Vfs): ReadonlyMap<string, readonly string[]> {
+/**
+ * The folders of the repository's packages, by the name in each one's package.json, and by the one it is linked
+ * under where the lockfile says another: `"other": "file:packages/member"`.
+ */
+export function packagesByName(
+  vfs: Vfs,
+  links: ReadonlyMap<string, readonly string[]> = new Map(),
+): ReadonlyMap<string, readonly string[]> {
   const packages = new Map<string, string[]>();
   for (const path of vfs.files()) {
     const pkg = posix.basename(path) === 'package.json' ? parsePackage(vfs.read(path)) : null;
@@ -46,6 +52,11 @@ export function packagesByName(vfs: Vfs): ReadonlyMap<string, readonly string[]>
     if (typeof name === 'string') {
       packages.set(name, [...(packages.get(name) ?? []), posix.dirname(path)]);
     }
+  }
+  for (const [name, paths] of links) {
+    // A link to the repository's root is written as an empty path.
+    const folders = paths.filter((path) => !isOutsideRepository(path)).map((path) => path || '.');
+    packages.set(name, [...new Set([...(packages.get(name) ?? []), ...folders])]);
   }
   return packages;
 }
@@ -64,25 +75,49 @@ export function missDeciders(
   if (path !== null) {
     return loadDeciders(`${path}/package.json`);
   }
-  const nodes = new Set<string>();
-  for (const dir of packages.get(specifier.split('/', specifier.startsWith('@') ? 2 : 1).join('/')) ?? []) {
-    const prefix = dir === '.' ? '' : `${dir}/`;
-    for (const node of loadDeciders(`${prefix}package.json`)) {
-      nodes.add(node);
+  const folders = packages.get(specifier.split('/', specifier.startsWith('@') ? 2 : 1).join('/')) ?? [];
+  return [...new Set(folders.flatMap((folder) => packageDeciders(folder, vfs)))].sort(compareStrings);
+}
+
+/** Every folder and package.json of a package, whose `exports` and `imports` may name any file of it. */
+function packageDeciders(folder: string, vfs: Vfs): readonly string[] {
+  const prefix = folder === '.' ? '' : `${folder}/`;
+  const nodes = new Set(loadDeciders(`${prefix}package.json`));
+  for (const file of vfs.files()) {
+    if (!file.startsWith(prefix)) {
+      continue;
     }
-    for (const file of vfs.files()) {
-      if (!file.startsWith(prefix)) {
-        continue;
-      }
-      if (posix.basename(file) === 'package.json') {
-        nodes.add(`f:${file}`);
-      }
-      for (let slash = file.lastIndexOf('/'); slash > prefix.length; slash = file.lastIndexOf('/', slash - 1)) {
-        nodes.add(`d:${file.slice(0, slash)}`);
-      }
+    if (posix.basename(file) === 'package.json') {
+      nodes.add(`f:${file}`);
+    }
+    for (let slash = file.lastIndexOf('/'); slash > prefix.length; slash = file.lastIndexOf('/', slash - 1)) {
+      nodes.add(`d:${file.slice(0, slash)}`);
     }
   }
-  return [...nodes].sort(compareStrings);
+  return [...nodes];
+}
+
+/** What would change a `#name` that a file asked for and nothing answers: the `imports` of its own package. */
+export function ownPackageDeciders(path: string, vfs: Vfs): readonly string[] {
+  let folder = posix.dirname(path);
+  while (folder !== '.' && vfs.kind(posix.join(folder, 'package.json')) !== 'file') {
+    folder = posix.dirname(folder);
+  }
+  return packageDeciders(folder, vfs);
+}
+
+/**
+ * What would fill the `main` of a package.json, where that names no file as it is written. Node then tries it with
+ * an extension and as a folder, and falls back to `index.js` beside the package.json.
+ */
+export function missingEntry(path: string, vfs: Vfs): readonly string[] {
+  const pkg = parsePackage(vfs.read(path));
+  const main: unknown = pkg === null ? undefined : Reflect.get(pkg, 'main');
+  if (typeof main !== 'string') {
+    return [];
+  }
+  const entry = posix.join(posix.dirname(path), main.replaceAll('\\', '/'));
+  return isOutsideRepository(entry) || vfs.kind(entry) === 'file' ? [] : loadDeciders(posix.join(entry, 'package.json'));
 }
 
 function leaves(folder: string, entry: unknown): boolean {

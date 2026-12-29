@@ -82,6 +82,13 @@ describe('mapLocation', () => {
     expect(mapLocation('/@id//repo/src/a.ts?v=1', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
   });
 
+  // Vitest 3 asks the disk for such an id as if it were a path, and nothing is there.
+  it("takes a file event's path as it is: a folder named @fs or @id on the disk is outside the repository", () => {
+    for (const loc of ['/@fs/repo/src/a.ts', '/@fs//repo/src/a.ts', '/@id//repo/src/a.ts']) {
+      expect(mapLocation(loc, 'read', npmCtx)).toEqual({ kind: 'none', why: 'outside' });
+    }
+  });
+
   it('maps Windows paths and file: URLs to the same repository nodes', () => {
     for (const loc of ['C:\\repo\\src\\a.ts', 'c:/repo/src/a.ts', 'file:///C:/repo/src/a.ts', '/@fs/C:/repo/src/a.ts?import']) {
       expect(mapLocation(loc, 'run', winCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
