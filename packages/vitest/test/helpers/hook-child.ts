@@ -233,8 +233,8 @@ if (scenario === 'clock-worker') {
     const found: string[] = [];
     for (const filename of ['file:///virtual/x.js', 'file://server/share/x.js', 'file:///C:/virtual/x.js']) {
       // On Linux Node 24 itself aborts when a script at an address with a host imports a package's name.
-      const names = filename.startsWith('file:///') ? ['gone', '#gone'] : [];
-      for (const specifier of ['./gone.js', 'http://[', ...names]) {
+      const names = filename.startsWith('file:///') ? ['gone', '#gone', 'http://['] : [];
+      for (const specifier of ['./gone.js', ...names]) {
         const script = new vm.Script(`import(${JSON.stringify(specifier)})`, {
           filename,
           importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
