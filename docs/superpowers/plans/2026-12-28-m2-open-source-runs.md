@@ -100,7 +100,7 @@ Sizes marked "about" are estimates. Items 4 to 6 together are about 0.5 to 0.8 G
 
 No Linux package and no `sudo` is needed: git, curl and xz are installed. A fallback repository (Step 6) would be a new download, asked for on its own.
 
-- [ ] **Step 2: Set up the tools**
+- [x] **Step 2: Set up the tools**
 
 `~/trommel-m2/env.sh`:
 
@@ -119,7 +119,7 @@ pnpm_hono() { "$M2/tools/pnpm-12.6.0/node_modules/.bin/pnpm" "$@"; }
 Download Node and check it with `grep ' node-v24.21.0-linux-x64.tar.xz$' SHASUMS256.txt | sha256sum -c -` before unpacking. Then run `npm install --prefix "$M2/tools/pnpm-<v>" pnpm@<v>` for both versions.
 Expected: the checksum says `OK`, `node --version` is `v24.21.0`, `node -e 'const a: number = 1; console.log(a)' --input-type=module-typescript` prints 1, and the two pnpm programs print their own versions.
 
-- [ ] **Step 3: Make the checkouts, which download nothing**
+- [x] **Step 3: Make the checkouts, which download nothing**
 
 For each repository: `git clone --no-checkout <clone> ~/trommel-m2/repos/<name>`, `git checkout --detach <pin>`, `git remote remove origin`.
 
@@ -131,7 +131,7 @@ For each repository: `git clone --no-checkout <clone> ~/trommel-m2/repos/<name>`
 
 Trommel's checkout is cloned from the local repository the same way, at this branch's commit. Later commits reach it with `git fetch <local repository> <branch>`, so nothing is pushed for it.
 
-- [ ] **Step 4: Install, with frozen lockfiles and no install script**
+- [x] **Step 4: Install, with frozen lockfiles and no install script**
 
 ```sh
 (cd repos/excalidraw && yarn1 install --frozen-lockfile --ignore-scripts)
@@ -157,13 +157,13 @@ Expected: each ends with 0, `git status --porcelain` prints nothing in each chec
 Add `--reporter=default --reporter=json --outputFile.json=$M2/out/<name>/plain.json`. Run each suite three times.
 Expected: exit 0 and the same outcomes each time. About 154 test files for excalidraw, 185 for vuejs/core, and the root config's files for hono, whose `adapters/*` run separately against a built `hono` and are not recorded.
 
-- [ ] **Step 6: Deal with a test file that does not pass plainly**
+- [x] **Step 6: Deal with a test file that does not pass plainly**
 
 A file that fails or changes outcome in any of the three runs gets one look at the cause. If the cause is the setup (a missing tool, a time zone, memory), fix the setup. If it is the file, leave it out with `--exclude <file>` in every later run of that repository, and name it with its reason in `bench/RECORDING.md`. If memory runs out, use `--maxWorkers=8` in every run of that repository, and say so.
 
 If a suite cannot run at all, es-toolkit (Vitest 4.1) or typescript-eslint takes its place (design §8). Ask for its download first, and say in the summary why it was needed.
 
-- [ ] **Step 7: Write `bench/RECORDING.md` and commit**
+- [x] **Step 7: Write `bench/RECORDING.md` and commit**
 
 It holds the setup, the four commands, the pins, the versions, what each repository leaves out and why, and how to remove it all (`rm -rf ~/trommel-m2`).
 
