@@ -411,6 +411,32 @@ describe('projects a test shares', () => {
     expect(nodes).toEqual(expect.arrayContaining(['f:page.js', 'f:src/a.js']));
   });
 
+  // What an app's tests do there: Vite answers for Node's modules and for a computed import with code of its own.
+  it('an ordinary test in such an environment is not flagged', { timeout: 120_000 }, () => {
+    const mode = vitestVersion().startsWith('3.') ? "transformMode: 'web'" : "viteEnvironment: 'client'";
+    const { status, output, file } = recordFiles({
+      'fixture.config.js': `import { fileURLToPath } from 'node:url';
+export default {
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  test: { globals: true, environment: './page.js' },
+};
+`,
+      'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] }, "allowJs": true } }\n',
+      'page.js': `export default { name: 'page', ${mode}, setup: () => ({ teardown() {} }) };\n`,
+      'src/a.js': "import fs from 'node:fs';\nimport util from 'util';\nimport './a.css';\nimport { b } from '@/deep/b';\nexport const a = (lang) => (void fs, void util, b, import(`./lang/${lang}.js`));\n",
+      'src/a.css': 'a { color: red }\n',
+      'src/deep/b.js': 'export const b = 1;\n',
+      'src/lang/en.js': "export default 'en';\n",
+      'src/lang/de.js': "export default 'de';\n",
+      'test/a.test.js': "import { a } from '@/a';\ntest('a', async () => expect((await a('en')).default).toBe('en'));\n",
+    });
+    expect(status, output).toBe(0);
+    expect(file!.records.map((r) => [r.test, r.flags])).toEqual([['test/a.test.js', []]]);
+    const nodes = file!.records[0]!.closure.map(([node]) => node);
+    // A package named `util` would be loaded before Vite's own answer.
+    expect(nodes).toEqual(expect.arrayContaining(['f:src/a.js', 'f:src/deep/b.js', 'f:src/lang/en.js', 'd:src/lang', 'p:npm:node_modules/util']));
+  });
+
   it('a folder git ignores flags a record only when more than the search for test files lists it', { timeout: 240_000 }, () => {
     const files = {
       '.gitignore': 'node_modules\n.trommel\nbuilt/\n',

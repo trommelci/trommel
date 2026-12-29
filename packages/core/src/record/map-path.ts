@@ -1,4 +1,5 @@
 // Map observed paths, Vite ids, and script URLs to static graph nodes (DECISIONS 64 item 6).
+import { isBuiltin } from 'node:module';
 import { posix } from 'node:path';
 
 import type { TreeIndex } from '../git/diff.ts';
@@ -17,8 +18,22 @@ export interface MappingContext {
 
 export type Mapped =
   | { readonly kind: 'nodes'; readonly nodes: readonly string[] }
-  | { readonly kind: 'none'; readonly why: 'node' | 'outside' | 'bookkeeping' }
+  | { readonly kind: 'none'; readonly why: 'node' | 'runner' | 'outside' | 'bookkeeping' }
   | { readonly kind: 'unmapped'; readonly detail: string };
+
+const STAND_IN = '__vite-browser-external:';
+const IMPORT_HELPER = /^\0vite[/\\]dynamic-import-helper\.js$/;
+
+/** Whether an id is the helper that Vite imports into a file with a computed import: always the same code. */
+export function isImportHelper(id: string): boolean {
+  return IMPORT_HELPER.test(id);
+}
+
+/** The Node module that a resolution's target, or a script, stands in for in a browser-like environment, or null. */
+export function standInFor(id: string): string | null {
+  const name = id.startsWith(STAND_IN) ? id.slice(STAND_IN.length) : '';
+  return isBuiltin(name) ? name : null;
+}
 
 const FS_PREFIX = '/@fs/';
 const ID_PREFIX = '/@id/';
@@ -176,6 +191,10 @@ export function packageNode(
 export function mapLocation(location: string, use: 'run' | 'read', ctx: MappingContext): Mapped {
   if (location.startsWith('node:') || location.startsWith('internal/')) {
     return { kind: 'none', why: 'node' };
+  }
+  // Vite's own code, which its version decides. Vitest 5 runs a stand-in under the Node module's name.
+  if (use === 'run' && (isImportHelper(location) || standInFor(location) !== null || isBuiltin(location))) {
+    return { kind: 'none', why: 'runner' };
   }
   if (
     location.startsWith('data:') ||

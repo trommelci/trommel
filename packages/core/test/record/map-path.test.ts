@@ -218,6 +218,17 @@ describe('mapLocation', () => {
     });
   });
 
+  it('a module that Vite makes itself is no file', () => {
+    const ctx = makeContext({ 'src/a.ts': '' });
+    for (const id of ['__vite-browser-external:fs', '__vite-browser-external:node:url', '\0vite/dynamic-import-helper.js', '\0vite\\dynamic-import-helper.js', 'util']) {
+      expect(mapLocation(id, 'run', ctx), id).toEqual({ kind: 'none', why: 'runner' });
+    }
+    for (const id of ['__vite-browser-external', '__vite-browser-external:./a.js', '\0vite/other.js', '\0plugin/dynamic-import-helper.js']) {
+      expect(mapLocation(id, 'run', ctx).kind, id).toBe('unmapped');
+    }
+    expect(mapLocation('util', 'read', ctx).kind).toBe('unmapped');
+  });
+
   it('maps a virtual-store copy of the root package, which a member links', () => {
     const lock = [
       "lockfileVersion: '9.0'",

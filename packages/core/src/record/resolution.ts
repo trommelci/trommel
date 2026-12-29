@@ -5,7 +5,7 @@ import { posix } from 'node:path';
 import { CLEARABLE, type CauseKind, type PairResolution, type PairResolver } from '../graph/static.ts';
 import type { ObservedResolution } from './evidence.ts';
 import { compareStrings } from './file.ts';
-import { mapLocation, type MappingContext } from './map-path.ts';
+import { isImportHelper, mapLocation, standInFor, type MappingContext } from './map-path.ts';
 import { isAbsolutePathForRoot } from './path.ts';
 
 export interface Judged {
@@ -80,9 +80,9 @@ function pairAgrees(staticRes: PairResolution, targetKey: string | null): boolea
 }
 
 /**
- * A specifier that is the absolute path of a repository file, as the relative one that names the same file:
- * a plugin gives such a path for a file it read, and Vite resolves it to itself (DECISIONS 66 item 20). Any
- * other specifier is unchanged.
+ * A specifier that is an absolute path in the repository, as the relative one that names the same place: a plugin
+ * gives such a path for a file it read, and Vite resolves it to itself (DECISIONS 66 item 20), and an alias to a
+ * folder makes one of `@/deep/c`, without an extension (DECISIONS 67). Any other specifier is unchanged.
  */
 function relativeSpecifier(importer: string, specifier: string, ctx: MappingContext): string {
   if (!isAbsolutePathForRoot(ctx.root, specifier)) {
@@ -90,7 +90,7 @@ function relativeSpecifier(importer: string, specifier: string, ctx: MappingCont
   }
   const mapped = mapLocation(specifier, 'run', ctx);
   const node = mapped.kind === 'nodes' && mapped.nodes.length === 1 ? mapped.nodes[0]! : '';
-  if (!node.startsWith('f:') || ctx.index.entry(node.slice(2)) === undefined) {
+  if (!node.startsWith('f:')) {
     return specifier;
   }
   const relative = posix.relative(posix.dirname(importer), node.slice(2));
@@ -158,9 +158,16 @@ export function judgeResolutions(
       continue;
     }
     const importer = files[0]!.slice(2);
+    if (isImportHelper(observed.specifier)) {
+      continue; // Vite put the import there, not the file.
+    }
     const kind = observed.via === 'require' ? 'require' : 'static';
-    const staticRes = pairs.resolve(importer, relativeSpecifier(importer, observed.specifier, ctx), kind);
-    const target = observedTargetKey(observed.target, ctx);
+    const standIn = standInFor(observed.target ?? '');
+    const ownAnswer = standIn !== null && standIn === observed.specifier;
+    const staticRes = ownAnswer
+      ? pairs.resolveMissing(importer, standIn)
+      : pairs.resolve(importer, relativeSpecifier(importer, observed.specifier, ctx), kind);
+    const target = ownAnswer ? { key: null } : observedTargetKey(observed.target, ctx);
     if (target.file !== undefined) {
       targets.add(target.file);
     }
@@ -168,7 +175,7 @@ export function judgeResolutions(
     if (pairAgrees(staticRes, target.key)) {
       const bucket =
         agreeBuckets.get(importer) ?? new Map<string, { readonly sortKey: string; readonly res: PairResolution }>();
-      const sortKey = `${observed.specifier}\0${kind}`;
+      const sortKey = `${observed.specifier}\0${kind}${ownAnswer ? '\0stand-in' : ''}`;
       bucket.set(sortKey, { sortKey, res: staticRes });
       agreeBuckets.set(importer, bucket);
     } else {

@@ -70,6 +70,49 @@ describe('judgeResolutions', () => {
     expect(judge('/elsewhere/i.svg', '/elsewhere/i.svg').differ.size).toBe(1);
   });
 
+  it('judges an absolute path without its extension as a relative one, as an alias writes it', () => {
+    const { ctx, pairs } = makeEnv({ 'src/deep/c.ts': '', 'src/dir/index.ts': '' });
+    const judge = (specifier: string, target: string | null) =>
+      judgeResolutions([{ importer: '/repo/src/a.ts', specifier, target, via: 'vite' }], pairs, ctx);
+    const judged = judge('/repo/src/deep/c', '/repo/src/deep/c.ts');
+    expect(judged.differ.size).toBe(0);
+    // A file that would be tried before it counts, as for `./deep/c`.
+    expect(judged.agree.get('src/a.ts')![0]!.nodes).toEqual(pairs.resolve('src/a.ts', './deep/c', 'static').nodes);
+    expect(judge('/repo/src/dir', '/repo/src/dir/index.ts').differ.size).toBe(0);
+    expect(judge('/repo/src/deep/c', '/repo/src/b.ts').differ.size).toBe(1);
+    expect(judge('/repo/src/deep/c', null).differ.size).toBe(1);
+  });
+
+  it('a Node module that Vite answers for in a browser depends on no package having its name', () => {
+    const { ctx, pairs } = makeEnv();
+    const judge = (specifier: string, target: string, inside = ctx) =>
+      judgeResolutions([{ importer: '/repo/src/a.ts', specifier, target, via: 'vite' }], pairs, inside);
+    const judged = judge('util', '__vite-browser-external:util');
+    expect(judged.differ.size).toBe(0);
+    expect(judged.agree.get('src/a.ts')![0]!.nodes).toMatchObject({ 'p:npm:node_modules/util': null });
+    expect(judge('node:util', '__vite-browser-external:node:util').differ.size).toBe(0);
+    // Vitest 5 sees both the module's name and Vite's answer, in either order.
+    const seen = ['util', '__vite-browser-external:util'].map((target) => ({ importer: '/repo/src/a.ts', specifier: 'util', target, via: 'vite' as const }));
+    for (const pair of [seen, seen.toReversed()]) {
+      expect(judgeResolutions(pair, pairs, ctx).agree.get('src/a.ts')!.some(({ nodes }) => 'p:npm:node_modules/util' in nodes)).toBe(true);
+    }
+    // A `browser` field of a package.json, which the resolver does not read this way, or a name of no Node module.
+    expect(judge('util', '__vite-browser-external').differ.size).toBe(1);
+    expect(judge('./b', '__vite-browser-external:./b').differ.size).toBe(1);
+    // A package of the repository, or one of a nested project, may have the name.
+    const named = makeEnv({ 'package.json': '{"workspaces":["packages/*"]}', 'packages/util/package.json': '{"name":"util"}', 'packages/util/index.js': '' });
+    expect(
+      judgeResolutions([{ importer: '/repo/src/a.ts', specifier: 'util', target: '__vite-browser-external:util', via: 'vite' }], named.pairs, named.ctx).differ.size,
+    ).toBe(1);
+  });
+
+  it('leaves out the helper that Vite imports for a computed import', () => {
+    const { ctx, pairs } = makeEnv();
+    const id = '\0vite/dynamic-import-helper.js';
+    const judged = judgeResolutions([{ importer: '/repo/src/a.ts', specifier: id, target: id, via: 'vite' }], pairs, ctx);
+    expect([judged.differ.size, judged.agree.size, judged.unattributed]).toEqual([0, 0, []]);
+  });
+
   it('agrees on a package by name', () => {
     const { ctx, pairs } = makeEnv();
     const judged = judgeResolutions(

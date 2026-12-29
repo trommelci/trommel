@@ -535,6 +535,17 @@ export class PairResolver {
     this.nested = nestedProjects(input.vfs.files(), this.resolver.workspaces().members);
   }
 
+  /**
+   * What decides that no installed package has a Node module's name: in a browser-like environment Vite looks for one
+   * before it answers for the module itself (DECISIONS 67). A cause or a target says that there may be one.
+   */
+  resolveMissing(importer: string, name: string): PairResolution {
+    // `util/` names the package, never the module.
+    const pair = this.resolve(importer, name.startsWith('node:') ? name : `${name}/`, 'static');
+    const missing = this.lockfile.kind === 'parsed' ? `line 0: ${name.split('/')[0]!} is not in ${this.lockfile.lockfile.path}` : null;
+    return { ...pair, packages: [], builtin: false, causes: pair.causes.filter((cause) => cause !== missing) };
+  }
+
   resolve(importer: string, specifier: string, kind: 'static' | 'require'): PairResolution {
     const b = new MapBuilder(this.index, this.resolver);
     const from = `f:${importer}`;
