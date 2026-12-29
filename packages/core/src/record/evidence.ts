@@ -98,7 +98,7 @@ export interface ProjectEvidence {
   readonly reported: ReportedConfig;
   /** The project's resolved options, from normalizeConfigValue. */
   readonly options: JsonValue;
-  /** Vite's `resolve.extensions`, where they are not its default ones. */
+  /** Vite's `resolve.extensions`, where one of them is not a default one. */
   readonly extensions?: readonly string[];
 }
 

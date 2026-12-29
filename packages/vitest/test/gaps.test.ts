@@ -221,24 +221,34 @@ describe('the three gaps of DECISIONS 59', () => {
 });
 
 describe("the project's own extensions", () => {
-  // Vite 8 tries them inside Rolldown, where no event shows it.
-  it('holds the file that an earlier one of them would find', { timeout: 120_000 }, () => {
+  const closureWith = (extensions: readonly string[]): readonly string[] => {
     const repo = fixtureRepo('gap-workspace', {
       installed: true,
       extra: {
         'fixture.config.js':
-          "export default { resolve: { extensions: ['.web.js', '.js'] }, test: { globals: true, dir: 'test', include: ['**/*.test.js'] } };\n",
+          `export default { resolve: { extensions: ${JSON.stringify(extensions)} }, test: { globals: true, dir: 'test', include: ['**/*.test.js'] } };\n`,
         'src/deep/c.js': "export const c = 'one';\n",
         'test/uses-third.test.js': "import { c } from '../src/deep/c';\ntest('t', () => { expect(c).toBe('one'); });\n",
       },
     });
     try {
       const rec = recordFixture(repo).file.records.find((r) => r.test === 'test/uses-third.test.js')!;
-      expect(rec.closure.map(([key]) => key)).toContain('f:src/deep/c.web.js');
       expect(rec.flags).toEqual([]);
+      return rec.closure.map(([key]) => key);
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
     }
+  };
+
+  // Vite 8 tries them inside Rolldown, where no event shows it.
+  it('holds the file that an earlier one of them would find', { timeout: 120_000 }, () => {
+    expect(closureWith(['.web.js', '.js'])).toContain('f:src/deep/c.web.js');
+  });
+
+  it("adds nothing for a list of Vite's own ones, whose places the static resolver tries", { timeout: 120_000 }, () => {
+    const closure = closureWith(['.js', '.mjs', '.ts', '.json']);
+    expect(closure).toContain('r:src/deep/c');
+    expect(closure).not.toContain('f:src/deep/c.json');
   });
 });
 

@@ -78,15 +78,15 @@ function readConditions(viteCfg: ObjectRecord): string[] {
   return stringArray(raw);
 }
 
-/** Vite's `DEFAULT_EXTENSIONS`. */
+/** Vite's `DEFAULT_EXTENSIONS`. The static resolver tries each of them. */
 const EXTENSIONS = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'];
 
-/** The extensions that any environment of the project tries, or null where all of them try Vite's default ones. */
+/** The extensions that any environment of the project tries, or null where none is one that Vite does not try by default. */
 function readExtensions(viteCfg: ObjectRecord): string[] | null {
   const environments = isRecord(viteCfg['environments']) ? Object.values(viteCfg['environments']) : [];
   const own = [viteCfg, ...environments]
     .map((env) => (isRecord(env) && isRecord(env['resolve']) ? stringArray(env['resolve']['extensions']) : []))
-    .filter((list) => list.length > 0 && list.join() !== EXTENSIONS.join());
+    .filter((list) => list.some((extension) => !EXTENSIONS.includes(extension)));
   return own.length === 0 ? null : [...new Set(own.flat())];
 }
 
