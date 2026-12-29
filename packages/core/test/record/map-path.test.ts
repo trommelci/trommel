@@ -218,6 +218,36 @@ describe('mapLocation', () => {
     });
   });
 
+  it('maps a virtual-store copy of the root package, which a member links', () => {
+    const lock = [
+      "lockfileVersion: '9.0'",
+      'importers:',
+      '  .: {}',
+      '  adapters/one:',
+      '    dependencies:',
+      '      foo:',
+      '        specifier: workspace:*',
+      '        version: link:../..',
+      'packages:',
+      '  foo@1.0.0:',
+      '    resolution: {integrity: sha512-foo}',
+      'snapshots:',
+      '  foo@1.0.0: {}',
+      '',
+    ].join('\n');
+    const ctx = makeContext({
+      'package.json': '{"name":"foo"}',
+      'pnpm-workspace.yaml': "packages:\n  - 'adapters/*'\n",
+      'pnpm-lock.yaml': lock,
+      'adapters/one/package.json': '{"name":"one"}',
+      'index.js': 'root',
+    });
+    expect(mapLocation('/repo/node_modules/.pnpm/foo@1.0.0/node_modules/foo/index.js', 'run', ctx)).toEqual({
+      kind: 'nodes',
+      nodes: ['f:index.js', 'p:pnpm:foo@*'],
+    });
+  });
+
   it('maps a virtual-store copy of a name that is also linked to its name node', () => {
     const pnpmDualLock = [
       "lockfileVersion: '9.0'",

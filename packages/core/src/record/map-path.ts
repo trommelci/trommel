@@ -150,7 +150,8 @@ function mapNodeModules(repoPath: string, use: 'run' | 'read', ctx: MappingConte
         if (linked.length !== 1) {
           return { kind: 'unmapped', detail: repoPath };
         }
-        const target = followWorkspaceLink(linked[0]!, parsed.rest);
+        // Here a link to the repository's root is written as an empty path.
+        const target = followWorkspaceLink(linked[0]! || '.', parsed.rest);
         // Name-keyed links (pnpm and yarn) also keep the name node so a registry copy of the same name is covered (DECISIONS 64 item 6).
         return target === null ? { kind: 'unmapped', detail: repoPath } : { kind: 'nodes', nodes: [target, parsed.key] };
       }
