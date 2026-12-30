@@ -58,6 +58,10 @@ describe('parseConfig', () => {
     ['two projects with one name', { version: 1, projects: [{ name: 'a', runner: 'vitest' }, { name: 'a', runner: 'jest' }] }, 'projects[1].name: "a" is already used'],
     ['a root outside the repository', { version: 1, projects: [{ name: 'a', runner: 'vitest', root: '../x' }] }, 'projects[0].root: must be a repo-relative POSIX path inside the repository'],
     ['an absolute root', { version: 1, projects: [{ name: 'a', runner: 'vitest', root: '/abs' }] }, 'projects[0].root: must be a repo-relative POSIX path inside the repository'],
+    ['configs that are not an array', { version: 1, projects: [{ name: 'a', runner: 'vitest', configs: 'vitest.config.ts' }] }, 'projects[0].configs: must be an array'],
+    ['an empty config path', { version: 1, projects: [{ name: 'a', runner: 'vitest', configs: [''] }] }, 'projects[0].configs[0]: must be a repo-relative POSIX path inside the repository'],
+    ['a config outside the repository', { version: 1, projects: [{ name: 'a', runner: 'vitest', configs: ['a.ts', '../vitest.config.ts'] }] }, 'projects[0].configs[1]: must be a repo-relative POSIX path inside the repository'],
+    ['a config path with a leading ./', { version: 1, projects: [{ name: 'a', runner: 'vitest', configs: ['./vitest.config.ts'] }] }, 'projects[0].configs[0]: must be a repo-relative POSIX path inside the repository'],
     ['a pattern that is not a string', { version: 1, inputs: { global: ['a', 3] } }, 'inputs.global[1]: must be a string'],
     ['a declared rule without affects', { version: 1, inputs: { declared: [{ match: 'a/**' }] } }, 'inputs.declared[0].affects: required'],
     ['an unknown mode', { version: 1, selection: { mode: 'fast' } }, 'selection.mode: must be one of safe, shadow, budget'],
@@ -140,5 +144,50 @@ describe('rulesOf', () => {
     const rules = rulesOf(parseConfig(JSON.stringify(EXAMPLE)));
     expect(rules.global).toEqual([...DEFAULT_GLOBAL, '.env.test']);
     expect(rules).toMatchObject({ ignore: ['**/*.md', 'docs/**'], shards: 16, mode: 'shadow', declared: EXAMPLE.inputs.declared });
+  });
+
+  describe("with a project's configs (DECISIONS 67)", () => {
+    const RUNNER_FILES = ['**/{vite,vitest}.config.*', '**/vitest.{workspace,setup}.*', '**/jest.{config,setup}.*'];
+    const rules = (projects: unknown[], inputs?: unknown) => rulesOf(parseConfig(JSON.stringify({ version: 1, projects, ...(inputs === undefined ? {} : { inputs }) })));
+
+    it('makes the tests depend on the files it names, and on which runner configs exist', () => {
+      const { global, declared } = rules([{ name: 'unit', runner: 'vitest', configs: ['vitest.config.ts', 'test/setup.ts'] }], { global: ['tools/x.ts'], declared: [{ match: 'a/**', affects: 'b/**' }] });
+      expect(global).toEqual(['package.json', '.env*', 'tools/x.ts']);
+      expect(declared).toEqual([
+        { match: 'a/**', affects: 'b/**' },
+        { match: 'vitest.config.ts', affects: '**', on: 'required' },
+        { match: 'test/setup.ts', affects: '**', on: 'required' },
+        ...RUNNER_FILES.map((match) => ({ match, affects: '**', on: 'names' })),
+      ]);
+    });
+
+    it('keeps the default for the tests below the root of a project that names none', () => {
+      const { global, declared } = rules([
+        { name: 'web', runner: 'vitest', root: 'packages/web', configs: ['packages/web/vitest.config.ts'] },
+        { name: 'api', runner: 'jest', root: 'packages/api/' },
+        { name: 'e2e', runner: 'playwright' },
+      ]);
+      expect(global).toEqual(['package.json', '.env*']);
+      expect(declared).toEqual([
+        { match: 'packages/web/vitest.config.ts', affects: 'packages/web/**', on: 'required' },
+        ...RUNNER_FILES.map((match) => ({ match, affects: 'packages/web/**', on: 'names' })),
+        ...RUNNER_FILES.map((match) => ({ match, affects: 'packages/api/**' })),
+      ]);
+    });
+
+    it('gives projects that share a root the configs of each, and the default if one names none', () => {
+      const shared = (configs?: string[]) => rules([{ name: 'a', runner: 'vitest', configs: ['a.ts', 'c.ts'] }, { name: 'b', runner: 'vitest', ...(configs === undefined ? {} : { configs }) }]).declared;
+      expect(shared(['b.ts', 'c.ts']).filter(({ on }) => on === 'required').map(({ match }) => match)).toEqual(['a.ts', 'c.ts', 'b.ts']);
+      expect(shared().filter(({ on }) => on === undefined).map(({ match }) => match)).toEqual(RUNNER_FILES);
+    });
+
+    it('takes a path with glob characters literally', () => {
+      const { declared } = rules([{ name: 'a', runner: 'vitest', root: 'apps/[x]', configs: ['apps/[x]/vitest.config.ts'] }]);
+      expect(declared[0]).toEqual({ match: 'apps/[[]x]/vitest.config.ts', affects: 'apps/[[]x]/**', on: 'required' });
+    });
+
+    it('changes nothing without any, whatever else the projects say', () => {
+      expect(rules([{ name: 'a', runner: 'vitest', root: 'packages/a' }])).toEqual(rulesOf({ version: 1 }));
+    });
   });
 });

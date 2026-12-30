@@ -8,7 +8,7 @@ export { GitVfs } from './git/vfs.ts';
 export { isStylesheet, scanStylesheet, styleDialectOf, type StyleDialect, type StyleRecord, type StyleRuleKind, type StyleScan } from './lex/css.ts';
 export { dialectOf, lexImports, lexImportsFromBytes, type Dialect, type DiagnosticCode, type ImportKind, type ImportRecord, type LexDiagnostic, type LexResult } from './lex/ts.ts';
 export { DECLARED, DYNAMIC, forwardReach, forwardTree, Graph, GraphBuilder, reverseReach, STATIC, whyPath, type Reach } from './graph/graph.ts';
-export { globToRegExp, matchGlobs } from './resolve/glob.ts';
+export { escapeGlob, globToRegExp, matchGlobs } from './resolve/glob.ts';
 export { parseJsonc } from './resolve/jsonc.ts';
 export { dirname, exportsTargets, globKey, joinPath, MemoryVfs, Resolver, type EntryKind, type GlobEvidence, type Hub, type PathEvidence, type Resolution, type ResolutionKind, type ResolveRequest, type Vfs } from './resolve/resolver.ts';
 export { parsePnpmWorkspace } from './resolve/yaml.ts';

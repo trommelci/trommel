@@ -38,6 +38,7 @@ node ../trommel/packages/cli/src/main.ts explain path/to/some.test.ts
 ```
 
 - **Test names.** Without a config, Trommel plans Vitest's default names, `*.test.*` and `*.spec.*`. For Jest's `__tests__` folders, commit a `trommel.config.json` that holds `{"version":1,"projects":[{"name":"default","runner":"jest"}]}`. Both commits you compare must have it.
+- **Several runner configs.** Without a config, every test depends on every Vite, Vitest and Jest config in the repository, so one that Trommel cannot resolve, such as an example app's, runs everything. If `explain` shows that, name the config and setup files your tests load, from the repository root: `{"version":1,"projects":[{"name":"unit","runner":"vitest","configs":["vitest.config.ts","vitest.setup.ts"]}]}`. List every one: Trommel cannot check the list yet.
 - **Known limits.** Trommel does not yet see files that a test reads through `fs`, programs it starts, or aliases set only in a runner's config. That is why every would-skip is labelled unproven. It leaves out `import type` on purpose, because such an import loads nothing when the test runs.
 - **Tell us what you find.** A test that Trommel would skip and that the commit does affect is the most useful thing you can report: [open an issue](https://github.com/trommelci/trommel/issues/new/choose).
 

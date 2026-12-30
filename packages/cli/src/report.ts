@@ -102,7 +102,7 @@ export function summaryOf(report: PlanReport): string {
   if (report.escalations.length > 0) {
     lines.push('', '### Escalations', '');
     for (const escalation of report.escalations) {
-      const scope = escalation.scope === undefined ? '' : ` (\`${escalation.scope === '' ? '.' : escalation.scope}\`)`;
+      const scope = escalation.scope === undefined ? '' : ` (\`${escalation.scope === '' ? '.' : escalation.scope}\`${escalation.testsOnly === true ? ', its own tests only' : ''})`;
       lines.push(`- ${escalation.level}${scope}: ${escalation.cause}`);
     }
   }

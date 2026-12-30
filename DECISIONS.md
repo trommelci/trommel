@@ -1977,6 +1977,46 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - The recorder's tests pass on 3.0.6, 4.1.11 and 5.1.0. `packages/vitest/test/gaps.test.ts` and `test-code.test.ts` hold a shape for each way found to lose a file, and each must be in the record or flagged.
 - **Implication.** The plan's Tasks 3 to 7 build these choices, and the changed rows of its "What the spike decides" say which answer changed them. Plan 3 records excalidraw (Vitest 3.0), vuejs/core (4.1) and hono (5.0) with this recorder; of them, only excalidraw's records clear causes.
 
+## 67. A project names the runner configs its tests run with, and an unreached glob escalates the files that moved (2026-12-30)
+
+- **Context.** Trommel planned recent commits of five open-source projects that use Vitest: Lexical, Mermaid, Vercel Workflow, Prisma ORM and Formbricks. All 50 plans, ten each, ran every test. Two causes were Trommel's own:
+  - **Unrelated runner configs.** Every test depends on every file that matches the runner-config patterns (entry 24). In Mermaid the docs site's `vite.config.ts` is uncertain, and in Lexical an example app's is, so every test was held by a config it never loads.
+  - **Unreached globs.** Entry 29 gave an unreached glob to the root. Lexical's `scripts/bench-get-writable.mjs` names the repository root with `new URL('..', import.meta.url)`, which is a glob over every file (entry 26). No test imports the script, so any commit that added or deleted a file ran everything, a new test or changeset included.
+- **Decision.**
+  1. **`projects[].configs`** lists the config and setup files a project's runner loads, as literal paths from the repository root.
+     - The project's tests depend on `package.json`, `.env*` and `inputs.global` as before, and on each listed file and what it imports.
+     - They also depend on **which** runner configs exist: a node `g:names:<pattern>` for each default pattern, with no edge to the matches. Adding or removing any runner config still runs those tests, since a runner can pick up a new file in place of the listed one.
+     - **A listed file that does not exist makes the tests uncertain**, so a typing error runs them.
+     - An edit to a config that no project lists follows entry 29: if no test reaches it, it escalates its owning package.
+     - A project without the key keeps the default, every runner config. Rules go by `root`, so a test below two projects' roots gets what both say. When no project has the key, the map is byte for byte what it was.
+  2. **An unreached glob escalates the files that entered or left it.** The glob's hash covers which files match and nothing else, so those files are the change.
+     - Each escalates its owning package, and `inputs.ignore` exempts it by its path, as for any unmapped input. A file that already escalated is not named twice.
+     - **The packages of the scripts that lead to the glob escalate too:** every file from which the glob can be reached. A test may start such a script, most likely one in its own package. For a script of the root, only the root's own tests run (`testsOnly` in the plan), because every test reaches the root's `package.json`.
+     - If no added or deleted file explains the change, the root escalates as before. `g:workspaces`, which has no patterns, is such a glob.
+  - **The engine stays `trommel-static-6`** (entry 26's rule): no hash definition changes, and a map that holds a `g:names:` node comes only from a config with the new key. A changed config is an L3 anyway.
+  - **Amends** entry 24 (which global inputs a project's tests have) and entry 29 (an unreached glob belongs to the root and cannot be ignored).
+- **Rejected.**
+  - **Guessing a test's config from its folder.** A config can live in `config/`, or be named with `--config` from another package. A wrong guess skips tests.
+  - **Reading which project a config belongs to from the config.** Entry 49 rejected reading runner configs for aliases, for reasons that hold here.
+  - **No escalation for an unreached glob.** An added file that a glob matches is exempt from L1 because the glob reports it (entry 26), so nothing would report a new file in a folder that a script lists.
+  - **Only the package of the script.** For a script of the root that is everything again, and it says nothing about the package the file is in.
+- **Limits.**
+  - The list is trusted, like `aliases`. A runner file that is loaded and not listed is unseen by the tests. A record holds the config, its imports and the setup files that the runner reported (entry 64), so a later check can compare the two.
+  - A test that starts a script of **another** package, or of the root from inside a member, is not run when a file enters or leaves a glob of that script. The same test is already missed when the script itself changes (entry 29). Before this entry the glob's root escalation ran it.
+- **Evidence.**
+  - **The real CLI on the last 16 first-parent commits** (up to `487a61484` and `881615236`). Before, each of the ten newest in each project ran everything.
+
+    | Project | Test files | Would run, per commit | Median | Of all possible runs |
+    |---|---|---|---|---|
+    | Lexical | 1,139 to 1,147 | 91 to 1,146 | 771 | 12,148 of 18,304 (66%) |
+    | Mermaid | 2,161 to 2,165 | 676 to 1,214 | 679 | 12,171 of 34,622 (35%) |
+
+    - Six of Lexical's 16 still run everything: four dependency bumps (§10 item 18 in HANDOFF) and two that edit `vitest.setup.list-item-blocks.skips.json`, which no listed file imports.
+    - 676 of Mermaid's tests always run, most of them because `packages/conformance/src/corpus.ts` names the repository root and reaches every file.
+    - No plan would skip a test file that the commit changed. The tests were not run. A search of the would-skipped tests for changed files finds tests that read them through `fs`, a known limit: Lexical's `MarkSuggestions.test.ts` reads `lexical-y/src/internal/Binding.ts`, which `487a61484` changed.
+  - **This repository's last 70 non-merge commits** up to `e7a4b66`, against `main`'s CLI: the same map bytes and the same selections on all 70, 1,787 of 7,247 test-file runs. `tools/golden check` exits 0 on all six, with no summary changed.
+  - **16 hand mutants, all caught**, among them: deleted files not counted, no fallback to the root, ignored files escalated, scripts not followed, a root script escalating everything, a names node with edges to its matches, a missing config accepted, and glob characters in a path taken as a pattern.
+
 ## 68. Gaps 1, 2 and 3 are closed for records, and what the open-source recordings found (2026-12-30)
 
 - **Context.** Three gaps where a runner's or a tool's config decides what loads were suspended to M2 (HANDOFF §10 item 19, from entries 45, 48 and 49). M2's third plan ([docs/superpowers/plans/2026-12-28-m2-open-source-runs.md](docs/superpowers/plans/2026-12-28-m2-open-source-runs.md)) decides each, and records the suites of excalidraw, vuejs/core, hono and Trommel to look for more.

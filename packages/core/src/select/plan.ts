@@ -11,8 +11,10 @@
 // node that no test of the map reaches. Something outside the graph may still read it: a child
 // process, the runner's main process, a CI step. Every node of its owning package (the deepest
 // workspace member that holds it, else the root) then counts as changed, so the escalation follows
-// dependencies into other packages and each test it forces gets a why-path. `inputs.ignore`
-// exempts both kinds by path, and the plan lists what it exempted.
+// dependencies into other packages and each test it forces gets a why-path. For a glob, which has
+// no path, the inputs are the files that entered or left it, and the packages of the scripts that
+// lead to it escalate too (DECISIONS 67). `inputs.ignore` exempts every kind by path, and the plan
+// lists what it exempted.
 //
 // The environment is no part of this (ADR-0003, DECISIONS 28). A plan is a function of the map,
 // the head tree and the config; whether a record fits the machine that runs a test is checked in
@@ -52,6 +54,8 @@ export interface Escalation {
   readonly cause: string;
   /** For L1: the owning package directory ('' is the repository root). */
   readonly scope?: string;
+  /** For the root: only its own tests run, not every test that reaches it (DECISIONS 67). */
+  readonly testsOnly?: true;
 }
 
 export interface Selection {
@@ -124,6 +128,7 @@ export function selectStatic(map: TrommelMap, head: HeadState, rules: PlanRules,
     ignored.add(path);
     return true;
   };
+  const named = new Set<string>(); // paths that an escalation names already
   const globbed = Object.values(map.globs);
   for (const change of delta.files) {
     const { path, kind } = change;
@@ -135,6 +140,7 @@ export function selectStatic(map: TrommelMap, head: HeadState, rules: PlanRules,
     if (handled || seen || exempt(path)) {
       continue;
     }
+    named.add(path);
     escalations.push({ level: 'L1', scope: resolver.packageOf(path), cause: `${path} was ${kind} and is not in the graph` });
   }
 
@@ -175,23 +181,50 @@ export function selectStatic(map: TrommelMap, head: HeadState, rules: PlanRules,
     if (key.startsWith('f:') && LOCKFILE_PATHS.includes(path!)) {
       continue;
     }
-    if (path !== null && exempt(path)) {
+    if (path !== null) {
+      if (!exempt(path)) {
+        named.add(path);
+        escalations.push({ level: 'L1', scope: resolver.packageOf(path), cause: `${key.startsWith('f:') ? path : key} changed and no test reaches it` });
+      }
       continue;
     }
-    // A glob has no path of its own, and its matches can lie anywhere: it belongs to the root.
-    const scope = path === null ? '' : resolver.packageOf(path);
-    escalations.push({ level: 'L1', scope, cause: `${key.startsWith('f:') ? path! : key} changed and no test reaches it` });
+    // A glob has no path of its own. Its hash covers which files match and nothing else, so what
+    // changed is the files that entered or left it, and each belongs to its own package (DECISIONS 67).
+    const patterns = map.globs[key];
+    const moved = patterns === undefined ? [] : delta.files.filter((change) => change.kind !== 'modified' && matchGlobs([change.path], patterns).length > 0);
+    if (moved.length === 0) {
+      escalations.push({ level: 'L1', scope: '', cause: `${key} changed and no test reaches it` });
+      continue;
+    }
+    const inputs = moved.filter((change) => !exempt(change.path));
+    const causeOf = (change: FileChange): string => `${change.path} was ${change.kind}, and a glob that no test reaches matches it`;
+    for (const change of inputs) {
+      if (!named.has(change.path)) {
+        named.add(change.path);
+        escalations.push({ level: 'L1', scope: resolver.packageOf(change.path), cause: causeOf(change) });
+      }
+    }
+    // A test may start a script that leads to the glob, most likely one of its own package. Every
+    // test reaches the root's package.json, so for a script of the root only the root's own tests run.
+    for (const node of inputs.length === 0 ? [] : reverseReach(graph, [id]).order) {
+      const from = graph.name(node);
+      const scope = from.startsWith('f:') ? resolver.packageOf(from.slice(2)) : null;
+      if (scope !== null && !escalations.some((escalation) => escalation.scope === scope)) {
+        escalations.push({ level: 'L1', scope, ...(scope === '' ? { testsOnly: true } : {}), cause: `${causeOf(inputs[0]!)} (from ${from.slice(2)})` });
+      }
+    }
   }
 
   const seeds = [...changed, ...uncertain].map((key) => graph.id(key)!);
   const reach = reverseReach(graph, seeds);
-  const scopes = [...new Set(escalations.map((escalation) => escalation.scope!))];
+  const known = new Set(map.tests);
+  const scopes = [...new Set(escalations.filter(({ testsOnly }) => testsOnly !== true).map(({ scope }) => scope!))];
+  const rootTests = new Set(escalations.some(({ testsOnly }) => testsOnly === true) ? map.tests.filter((test) => resolver.packageOf(test) === '') : []);
   const packageNodes = Object.keys(map.nodes).filter((key) => {
     const path = pathOf(key);
-    return path !== null && scopes.some((scope) => within(path, scope));
+    return path !== null && (rootTests.has(path) || scopes.some((scope) => within(path, scope)));
   });
   const escalated = reverseReach(graph, packageNodes.map((key) => graph.id(key)!));
-  const known = new Set(map.tests);
   const affected: { test: string; path: string[] }[] = [];
   const forced: { test: string; reason: string; path?: string[] }[] = [];
   const alwaysRun = rules.alwaysRun ?? [];
@@ -210,7 +243,7 @@ export function selectStatic(map: TrommelMap, head: HeadState, rules: PlanRules,
       const l1 = whyPath(escalated, id)?.reverse().map((node) => graph.name(node));
       if (l1 !== undefined) {
         const end = pathOf(l1.at(-1)!)!;
-        const escalation = escalations.find(({ scope }) => within(end, scope!))!;
+        const escalation = escalations.find(({ scope, testsOnly }) => (testsOnly === true ? rootTests.has(end) : within(end, scope!)))!;
         forced.push({ test, reason: `L1: ${escalation.cause}`, path: l1 });
       }
     }

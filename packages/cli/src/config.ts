@@ -1,6 +1,6 @@
 // trommel.config.json (architecture §5.1): parsed with JSON.parse and checked by hand, since the CLI
 // has no runtime dependencies. Unknown keys are errors, so a typo never silently changes selection.
-import { matchGlobs, type DeclaredRule, type RunnerAlias } from '@trommel/core';
+import { escapeGlob, matchGlobs, type DeclaredRule, type RunnerAlias } from '@trommel/core';
 
 export const CONFIG_FILE = 'trommel.config.json';
 
@@ -18,6 +18,11 @@ export interface Project {
   /** Test file globs relative to `root`; default: the runner's own default. */
   readonly include?: readonly string[];
   readonly exclude?: readonly string[];
+  /**
+   * Repo-relative paths of the runner's config and setup files that these tests run with. Without
+   * it, they depend on every runner config in the repository (DECISIONS 67).
+   */
+  readonly configs?: readonly string[];
 }
 
 export interface TrommelConfig {
@@ -56,8 +61,11 @@ const VITEST_INCLUDE = ['**/*.{test,spec}.{js,ts,jsx,tsx,cjs,cts,mjs,mts,cjsx,ct
 /** Jest's default `testMatch`. */
 const JEST_INCLUDE = ['**/__tests__/**/*.{js,jsx,ts,tsx}', '**/*.{spec,test}.{js,jsx,ts,tsx}', '**/{spec,test}.{js,jsx,ts,tsx}'];
 const DEFAULT_EXCLUDE = ['**/node_modules/**', '**/fixtures/**'];
+const GLOBAL_FILES = ['package.json', '.env*'];
+/** Runner configs and conventional setup files, wherever they are. */
+const RUNNER_FILES = ['**/{vite,vitest}.config.*', '**/vitest.{workspace,setup}.*', '**/jest.{config,setup}.*'];
 /** Global inputs of every test (architecture §3.2): root package.json, .env files, runner configs and conventional setup files. */
-export const DEFAULT_GLOBAL: readonly string[] = ['package.json', '.env*', '**/{vite,vitest}.config.*', '**/vitest.{workspace,setup}.*', '**/jest.{config,setup}.*'];
+export const DEFAULT_GLOBAL: readonly string[] = [...GLOBAL_FILES, ...RUNNER_FILES];
 /** Changes that never escalate (architecture §3.5). */
 export const DEFAULT_IGNORE: readonly string[] = ['**/*.md', 'docs/**', 'LICENSE*'];
 
@@ -124,7 +132,7 @@ function projects(value: unknown, path: string, problems: string[]): void {
   const names = new Set<string>();
   value.forEach((project: unknown, i) => {
     const at = `${path}[${i}]`;
-    object({ name: string, runner: oneOf(RUNNERS), root: repoPath, command: string, mode: oneOf(['results-only']), include: patterns, exclude: patterns }, ['name', 'runner'], project, at, problems);
+    object({ name: string, runner: oneOf(RUNNERS), root: repoPath, command: string, mode: oneOf(['results-only']), include: patterns, exclude: patterns, configs: arrayOf(filePath) }, ['name', 'runner'], project, at, problems);
     const name = isRecord(project) ? project['name'] : undefined;
     if (typeof name === 'string') {
       if (names.has(name)) {
@@ -203,6 +211,10 @@ function repoPath(value: unknown, path: string, problems: string[]): void {
   }
 }
 
+function filePath(value: unknown, path: string, problems: string[]): void {
+  repoPath(value === '' ? '/' : value, path, problems);
+}
+
 /** A runner alias: `find` is a prefix, or a regular expression with `regex`; `replacement` is `./` and a repository path, or a package specifier. */
 function alias(value: unknown, path: string, problems: string[]): void {
   object(
@@ -252,17 +264,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isPlanned(project: Project): boolean {
+  return (project.runner === 'vitest' || project.runner === 'jest') && project.mode !== 'results-only';
+}
+
+function rootOf(project: Project): string {
+  return (project.root ?? '').replace(/\/+$/, '');
+}
+
 /** Test files of every project Trommel plans (Vitest and Jest, not results-only), sorted. */
 export function discoverTests(files: readonly string[], config: TrommelConfig): { tests: string[]; notPlanned: string[] } {
   const projects = config.projects ?? [{ name: 'default', runner: 'vitest' as const }];
   const tests = new Set<string>();
   const notPlanned: string[] = [];
   for (const project of projects) {
-    if ((project.runner !== 'vitest' && project.runner !== 'jest') || project.mode === 'results-only') {
+    if (!isPlanned(project)) {
       notPlanned.push(project.name);
       continue;
     }
-    const root = (project.root ?? '').replace(/\/+$/, '');
+    const root = rootOf(project);
     const include = project.include ?? (project.runner === 'jest' ? JEST_INCLUDE : VITEST_INCLUDE);
     const exclude = project.exclude ?? DEFAULT_EXCLUDE;
     const inside = files.filter((file) => root === '' || file.startsWith(`${root}/`));
@@ -287,11 +307,35 @@ export interface Rules {
   readonly aliases: readonly RunnerAlias[];
 }
 
+/**
+ * What the tests of each project run with, once a project names its `configs` (DECISIONS 67); null
+ * when none does. A project that names them depends on those files, and on which runner configs
+ * exist, since a new one can be picked up in place of another. A project that does not keeps the
+ * default, every runner config. The rules go by `root`, so a test below two roots gets both.
+ */
+function configRules(projects: readonly Project[]): DeclaredRule[] | null {
+  const planned = projects.filter(isPlanned);
+  if (planned.every((project) => project.configs === undefined)) {
+    return null;
+  }
+  const rules = new Map<string, DeclaredRule>();
+  for (const project of planned) {
+    const root = rootOf(project);
+    const affects = root === '' ? '**' : `${escapeGlob(root)}/**`;
+    const runner = RUNNER_FILES.map((match): DeclaredRule => (project.configs === undefined ? { match, affects } : { match, affects, on: 'names' }));
+    for (const rule of [...(project.configs ?? []).map((path): DeclaredRule => ({ match: escapeGlob(path), affects, on: 'required' })), ...runner]) {
+      rules.set(JSON.stringify([rule.match, rule.affects, rule.on]), rule);
+    }
+  }
+  return [...rules.values()];
+}
+
 /** The config with defaults applied. Declared global inputs add to the defaults; the rest replace them. */
 export function rulesOf(config: TrommelConfig): Rules {
+  const configs = configRules(config.projects ?? []);
   return {
-    global: [...new Set([...DEFAULT_GLOBAL, ...(config.inputs?.global ?? [])])],
-    declared: config.inputs?.declared ?? [],
+    global: [...new Set([...(configs === null ? DEFAULT_GLOBAL : GLOBAL_FILES), ...(config.inputs?.global ?? [])])],
+    declared: [...(config.inputs?.declared ?? []), ...(configs ?? [])],
     ignore: config.inputs?.ignore ?? DEFAULT_IGNORE,
     alwaysRun: config.selection?.alwaysRun ?? [],
     shards: config.sharding?.max ?? 1,
