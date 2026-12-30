@@ -89,7 +89,7 @@ function pairAgrees(staticRes: PairResolution, targetKey: string | null): boolea
 /**
  * A specifier that is an absolute path in the repository, as the relative one that names the same place: a plugin
  * gives such a path for a file it read, and Vite resolves it to itself (DECISIONS 66 item 20), and an alias to a
- * folder makes one of `@/deep/c`, without an extension (DECISIONS 67). Any other specifier is unchanged.
+ * folder makes one of `@/deep/c`, without an extension (DECISIONS 68). Any other specifier is unchanged.
  */
 function relativeSpecifier(importer: string, specifier: string, ctx: MappingContext): string {
   if (!isAbsolutePathForRoot(ctx.root, specifier)) {
@@ -203,7 +203,7 @@ export function judgeResolutions(
       continue; // Nothing in the repository chose a file that Node was given by a path outside it.
     }
     if (observed.via === 'import' && (target.key === null || (target.file !== undefined && isLoadable(target.file)))) {
-      continue; // What chose it, or would, is in the record without a judgement, whoever asked (DECISIONS 67).
+      continue; // What chose it, or would, is in the record without a judgement, whoever asked (DECISIONS 68).
     }
     const kind = observed.via === 'require' ? 'require' : 'static';
     const standIn = standInFor(observed.target ?? '');

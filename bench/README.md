@@ -192,7 +192,7 @@ The raw output is in [results/2026-12-25-records-trommel-win32.json](results/202
 Both at `7ac5334`. The raw output is in [results/2026-12-30-records-trommel-win32.json](results/2026-12-30-records-trommel-win32.json) and [results/2026-12-30-records-trommel-linux.json](results/2026-12-30-records-trommel-linux.json).
 
 - **Recording observes.** Every test has the outcome of the plain run: 2,283 passed and 8 skipped on Windows, 2,275 and 16 in WSL.
-- **What the rules of DECISIONS 67 cost.** The 91 test files of the first recording still have 71 unflagged records, and 66 that could support a skip. Their median closure went from 479 nodes to 485. Three of the five new test files start `git` and Node.
+- **What the rules of DECISIONS 68 cost.** The 91 test files of the first recording still have 71 unflagged records, and 66 that could support a skip. Their median closure went from 479 nodes to 485. Three of the five new test files start `git` and Node.
 - **68 of the 96 records could support a skip** on either system.
 - **Closure check, in WSL.** All 73 unflagged records hold. It overwrote 522 of the 560 tracked files for the median record.
 - **Windows against WSL** (`bench/record-compare.ts`). Both have the same tests and the same flags on each, but for the names below. No file has a different hash. What differs is all outside the tree:
@@ -206,7 +206,7 @@ Both at `7ac5334`. The raw output is in [results/2026-12-30-records-trommel-win3
 
 ## Records of three open-source suites
 
-What the recorder makes of suites it was not built on (DECISIONS 67). How they are installed and run is in [RECORDING.md](RECORDING.md), and what each records file is summarized with is `bench/records-summary.ts`.
+What the recorder makes of suites it was not built on (DECISIONS 68). How they are installed and run is in [RECORDING.md](RECORDING.md), and what each records file is summarized with is `bench/records-summary.ts`.
 
 | Suite, recorded in WSL on Node 24.21.0 | Vitest | Test files | Tests passed, plain and recorded | Records | Unflagged | Closure, median (max) | Dynamic only, median | Could support a skip |
 |---|---|---|---|---|---|---|---|---|

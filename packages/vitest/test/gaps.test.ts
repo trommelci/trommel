@@ -254,7 +254,7 @@ describe("the project's own extensions", () => {
 
 // The package `third` loads a workspace member by name, which it does not declare. What chose the member's file
 // must be in the record: each `holds` names a node that an edit changes when it makes `third` load another file
-// (DECISIONS 67). The search for test files reads `test/` alone, so it lists none of the member's folders.
+// (DECISIONS 68). The search for test files reads `test/` alone, so it lists none of the member's folders.
 describe('gap 1: what chose the file of a workspace member', () => {
   interface Case {
     readonly name: string;

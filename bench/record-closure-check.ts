@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Whether a record's closure holds every file its test needs: the test runs again with each tracked file that the
-// record does not hold overwritten with nonsense, and must give the same outcomes (DECISIONS 67).
+// record does not hold overwritten with nonsense, and must give the same outcomes (DECISIONS 68).
 //
 //   node bench/record-closure-check.ts <records> [--sample <n>] [--seed <n>] [--shard <i>/<n>] -- <vitest command>
 //

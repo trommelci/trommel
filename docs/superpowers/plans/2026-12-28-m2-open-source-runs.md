@@ -22,7 +22,7 @@
 - `TARGETS.md`'s refusal rules hold: no number from an empty sample, or from runs whose outcomes differ. A missed target is reported as it is.
 - Tests come first. After a test file passes, break the code by hand once to prove the tests can fail, and name that mutation in the commit message.
 - Commits are small and conventional: `git commit -s -F <scratch>/msg.txt`, with no co-author trailer and no generated-by line. Write the message file with the Write tool. Documents state decisions as made, and never who made them.
-- Before a DECISIONS entry is numbered, run `git fetch origin main` and take the next free number there. This plan writes 67 and 68, because 66 is the last on `main` at `e2858fe`.
+- Before a DECISIONS entry is numbered, run `git fetch origin main` and take the next free number there. This plan writes 67 and 68, because 66 is the last on `main` at `e2858fe`. *(2026-12-31: pull request 61 merged first with an entry 67, so they are 68 and 69. Read 67 and 68 that way below.)*
 - **Verification.** Before a commit: `npm test -- <files>`. Before the pull request, all of these are clean: `npm test`, `npm run lint`, `npm run typecheck`, `npm run check:deps` and `node tools/golden/src/main.ts check`. The fixture tests also run once with `TEMP` and `TMP` on a clean folder, because a `node_modules` above the temporary folder hides failures that CI shows.
 - **On each Vitest major.** Where a step says "on all three majors", run the file three times, at the same time, in Git Bash:
 

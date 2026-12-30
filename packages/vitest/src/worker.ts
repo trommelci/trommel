@@ -177,7 +177,7 @@ export async function startCoverage(): Promise<void> {
  * Whether V8's URL of a script is one that code made from a string has: none for `eval` and `new Function`, the
  * default name of `node:vm`, and, for an inline script or handler that jsdom runs, its document's address. Such a
  * script is no file. The read that gave the string is in the record, and so is each module the script loads, with
- * what chose it (DECISIONS 67). An address that names a script file is not a document's.
+ * what chose it (DECISIONS 68). An address that names a script file is not a document's.
  */
 function isGenerated(url: string): boolean {
   return /^(?:$|evalmachine\.<anonymous>$|about:)/.test(url) || (/^https?:/.test(url) && !/^[^?#]*\.[cm]?[jt]sx?(?:[?#]|$)/.test(url));

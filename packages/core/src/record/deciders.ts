@@ -1,4 +1,4 @@
-// What chose a file that a package loaded, or did not find, by a name or a path (DECISIONS 67). No event names
+// What chose a file that a package loaded, or did not find, by a name or a path (DECISIONS 68). No event names
 // it: Node reads each package.json, and tries each candidate, inside the runtime.
 import { posix } from 'node:path';
 

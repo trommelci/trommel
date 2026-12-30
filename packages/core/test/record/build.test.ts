@@ -612,7 +612,7 @@ describe('buildRecords', () => {
     expect(recordOf(file.records, 'test/a.test.ts').envRead).toEqual(['CI', 'TZ']);
   });
 
-  describe('a file that a package loaded by name (DECISIONS 67)', () => {
+  describe('a file that a package loaded by name (DECISIONS 68)', () => {
     const lock = JSON.stringify({
       name: 'repo',
       lockfileVersion: 3,

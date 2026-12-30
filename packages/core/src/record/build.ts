@@ -497,7 +497,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
   const mainFiles = distinctEvents(run.root, kept, allEvents);
 
   // Where a resolution led, apart by whether a repository file asked for it: the static resolver judges those, and
-  // any other importer, a package among them, leaves no probe (DECISIONS 67).
+  // any other importer, a package among them, leaves no probe (DECISIONS 68).
   interface Targets {
     readonly own: ReadonlySet<string>;
     readonly other: ReadonlySet<string>;
@@ -593,7 +593,7 @@ export function buildRecords(run: RunEvidence, ctx: BuildContext): { readonly fi
   }
 
   /**
-   * What chose the files that a record loaded by name (DECISIONS 67). Node says who asked for a `require`, and not
+   * What chose the files that a record loaded by name (DECISIONS 68). Node says who asked for a `require`, and not
    * who imported an ES module: its read of the file is all there is to see. So each read of a file that Node can
    * load counts, whoever else imports that file, except the runner's own.
    */

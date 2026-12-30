@@ -537,7 +537,7 @@ export class PairResolver {
 
   /**
    * What decides that no installed package has a Node module's name: in a browser-like environment Vite looks for one
-   * before it answers for the module itself (DECISIONS 67). A cause or a target says that there may be one.
+   * before it answers for the module itself (DECISIONS 68). A cause or a target says that there may be one.
    */
   resolveMissing(importer: string, name: string): PairResolution {
     // `util/` names the package, never the module.

@@ -1,4 +1,4 @@
-// The closure check (DECISIONS 67): a test must give its recorded outcomes with every tracked file that its record
+// The closure check (DECISIONS 68): a test must give its recorded outcomes with every tracked file that its record
 // does not hold overwritten with nonsense. A file whose nonsense changes the outcome is a dependency the record
 // misses. bench/record-closure-check.ts runs it on a real checkout.
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
