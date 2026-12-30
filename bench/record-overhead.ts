@@ -2,13 +2,15 @@
 // What recording a suite costs against running it plainly: T7 (at most 25% wall time), by the rules of the
 // amendment of 2026-12-28 in bench/TARGETS.md.
 //
-//   node bench/record-overhead.ts [--config <file>] [--rounds <n>] [--also <mode>=<flags>]... [--baseline <mode>] -- <vitest command>
+//   node bench/record-overhead.ts [--config <file>] [--rounds <n>] [--also <mode>=<flags>]... [--baseline <mode>]
+//     [--no-count] -- <vitest command>
 //
 // It runs in the measured repository, with nothing else running. Its modes are `plain`, the command as it is;
 // `binary`, the command as `trommel record` runs it; `count`, the same with V8's exact call counts; and, for each
 // `--also`, the plain command with more flags. `--baseline` names the plain mode that the others are compared with,
-// `plain` by default. Each round runs every mode once, the first round is a warm-up, and every run writes the same
-// JSON report. The closure step is timed after each binary run: it reads the evidence and writes the records.
+// `plain` by default. `--no-count` leaves `count` out, for a suite with a test that is too slow for its time limit there.
+// Each round runs every mode once, the first round is a warm-up, and every run writes the same JSON report. The
+// closure step is timed after each binary run: it reads the evidence and writes the records.
 //
 // Prints canonical JSON, or no number and the reason when a test fails or two runs differ.
 import { execFileSync } from 'node:child_process';
@@ -24,7 +26,6 @@ import { finishRecord, prepareRecord, readEvidence, spawnCommand } from '../pack
 import { medianOf, modeOrder, outcomeProblem, outcomesOf, overheadOf, type JsonReport, type TimedRun } from '../scripts/lib/overhead.ts';
 
 const TARGET = 0.25;
-const RECORDED = ['binary', 'count'];
 
 const dashes = process.argv.indexOf('--');
 const command = dashes < 0 ? [] : process.argv.slice(dashes + 1);
@@ -35,20 +36,22 @@ const { values } = parseArgs({
     rounds: { type: 'string', default: '5' },
     also: { type: 'string', multiple: true, default: [] },
     baseline: { type: 'string', default: 'plain' },
+    'no-count': { type: 'boolean', default: false },
   },
 });
 const rounds = Number(values.rounds);
+const recorded = values['no-count'] ? ['binary'] : ['binary', 'count'];
 const plainModes = new Map<string, readonly string[]>([['plain', []]]);
 for (const also of values.also) {
   const [, mode, flags] = /^([\w-]+)=(\S.*)$/.exec(also) ?? [];
-  if (mode === undefined || flags === undefined || plainModes.has(mode) || RECORDED.includes(mode)) {
+  if (mode === undefined || flags === undefined || plainModes.has(mode) || ['binary', 'count'].includes(mode)) {
     throw new Error(`--also takes <mode>=<flags>, with a mode of its own: ${also}`);
   }
   plainModes.set(mode, flags.split(/\s+/));
 }
 if (command.length === 0 || !(rounds >= 1) || !Number.isInteger(rounds) || !plainModes.has(values.baseline)) {
   throw new Error(
-    'usage: node bench/record-overhead.ts [--config <file>] [--rounds <n>] [--also <mode>=<flags>]... [--baseline <mode>] -- <vitest command>',
+    'usage: node bench/record-overhead.ts [--config <file>] [--rounds <n>] [--also <mode>=<flags>]... [--baseline <mode>] [--no-count] -- <vitest command>',
   );
 }
 
@@ -109,7 +112,7 @@ async function runMode(mode: string, round: number): Promise<void> {
 }
 
 try {
-  const modes = [...plainModes.keys(), ...RECORDED];
+  const modes = [...plainModes.keys(), ...recorded];
   for (let round = 0; round <= rounds; round++) {
     for (const mode of modeOrder(modes, round)) {
       await runMode(mode, round);
