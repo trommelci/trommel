@@ -104,7 +104,9 @@ describe('damage', () => {
     }
   });
 
-  it('every single-byte change to vector 1, with a fresh trailer, is refused or canonical', () => {
+  // A fixed amount of computing, 255 maps for each byte: 5 s on a laptop, and up to 21 s on the hosted
+  // Windows runner, where the recorder's tests run beside it.
+  it('every single-byte change to vector 1, with a fresh trailer, is refused or canonical', { timeout: 120_000 }, () => {
     const content = ONE_BYTES.slice(0, ONE_BYTES.length - TRAILER);
     const counts = { refused: 0, canonical: 0 };
     for (let at = 0; at < content.length; at++) {
