@@ -214,6 +214,12 @@ export interface StaticAnalysis {
 export interface DeclaredRule {
   readonly match: string;
   readonly affects: string;
+  /**
+   * What the tests depend on (DECISIONS 67): by default, which files match and what they hold;
+   * with `names`, only which files match; with `required`, both, and the tests are uncertain when
+   * nothing matches.
+   */
+  readonly on?: 'names' | 'required';
 }
 
 export interface StaticInput {
@@ -457,11 +463,12 @@ export function analyzeStatic(input: StaticInput): StaticAnalysis {
   }
   const declared = (input.declared ?? []).map((rule) => {
     const matches = matchGlobs(files, [rule.match]);
-    const key = b.glob(`g:declared:${rule.match}`, matches, [rule.match]);
-    for (const match of matches) {
+    const names = rule.on === 'names';
+    const key = b.glob(`g:${names ? 'names' : 'declared'}:${rule.match}`, matches, [rule.match]);
+    for (const match of names ? [] : matches) {
       b.edge(key, b.file(match), DECLARED);
     }
-    return { key, affects: rule.affects };
+    return { key, affects: rule.affects, missing: rule.on === 'required' && matches.length === 0 ? rule.match : null };
   });
   const tests = [...new Set(input.tests)].sort(compareStrings);
   for (const test of tests) {
@@ -472,6 +479,9 @@ export function analyzeStatic(input: StaticInput): StaticAnalysis {
     for (const rule of declared) {
       if (matchGlobs([test], [rule.affects]).length > 0) {
         b.edge(from, rule.key, DECLARED);
+        if (rule.missing !== null) {
+          b.uncertain(test, `${rule.missing} is declared as a config of this test, and it does not exist`, 'resolution');
+        }
       }
     }
   }

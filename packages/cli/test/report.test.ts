@@ -67,6 +67,11 @@ describe('githubOutputs', () => {
 });
 
 describe('summaryOf', () => {
+  it('says when an escalation of the root runs only its own tests', () => {
+    const cause = 'pkgs/p/new.ts was added, and a glob that no test reaches matches it (from scripts/run.mjs)';
+    expect(summaryOf({ ...report, escalations: [{ level: 'L1', scope: '', testsOnly: true, cause }] })).toContain(`- L1 (\`.\`, its own tests only): ${cause}\n`);
+  });
+
   const summary = summaryOf(report);
 
   it('says shadow mode ran everything and that the skips are unproven', () => {
