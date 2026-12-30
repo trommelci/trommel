@@ -458,7 +458,7 @@ Already expected: `subprocess` on hono's workerd and build tests, and `resolutio
 
 As plan 2 did for Trommel, with `--shard=1/3` to `3/3` in the command. Expected: one SHA-256 for all six.
 
-- [ ] **Step 6: Commit, once per repository**
+- [x] **Step 6: Commit, once per repository**
 
 ```bash
 git add bench
@@ -516,7 +516,7 @@ Expected: every record whose test loads a file through an alias is flagged `reso
 
 List each observed resolution from a package to a repository file, and the member it loads. "None" is a result, and the entry then says that gap 1 rests on the fixtures of Task 2.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/vitest/test/gaps.test.ts bench/README.md
@@ -531,25 +531,25 @@ git commit -s -F <scratch>/msg.txt   # test(vitest): the gaps with real Sass and
 - Create: `bench/results/<date>-records-trommel-{win32,linux}.json`
 - Modify: `bench/README.md`
 
-- [ ] **Step 1: Install and record on both, at one commit**
+- [x] **Step 1: Install and record on both, at one commit**
 
 On Windows, replace the junctions in this worktree with `npm ci`, after checking that they are junctions. Record both with `bench/README.md`'s command, and summarize them.
 Expected: each recorded run passes the files of its plain run.
 
-- [ ] **Step 2: The cross-check, on both (design §9.2)**
+- [x] **Step 2: The cross-check, on both (design §9.2)**
 
 Delete the store, run `vitest run --experimental.recordDependencies`, then run `bench/record-crosscheck.ts`. This is the only one of the four repositories whose Vitest has a store.
 Expected: no miss on either.
 
-- [ ] **Step 3: The cost of Tasks 2 and 3**
+- [x] **Step 3: The cost of Tasks 2 and 3**
 
 Compare the Windows summary with [2026-12-25's](../../../bench/results/2026-12-25-records-trommel-win32.json): records, unflagged records and the median closure. The suite has grown, so report the shared test files apart. If fewer records are unflagged, find out why before going on.
 
-- [ ] **Step 4: Compare Windows with WSL (design §9.3)**
+- [x] **Step 4: Compare Windows with WSL (design §9.3)**
 
 Run `bench/record-compare.ts` on the two files. Explain each node that differs in `bench/README.md`, by group. Packages built for one platform and tests that skip on one platform are expected. Anything else is a bug until it is explained.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add bench
@@ -610,7 +610,7 @@ expect(modeOrder(['plain', 'binary', 'count'], 1)).toEqual(['binary', 'count', '
 Run: `npm test -- scripts/test/overhead.test.ts packages/cli/test/record.test.ts packages/cli/test/record-command.test.ts`
 Expected: PASS, with the two CLI files unchanged.
 
-- [ ] **Step 4: Run the study**
+- [x] **Step 4: Run the study**
 
 Close other programs, keep the computer awake (it slept during a recording on 2026-12-25), and run one repository at a time.
 
@@ -622,11 +622,11 @@ Close other programs, keep the computer awake (it slept during a recording on 20
 
 If a repository's timed runs of one mode spread by more than 15% around the median, look for what disturbed them, and repeat the whole study of that repository. Keep the first run's file too, and say why it was repeated.
 
-- [ ] **Step 5: If T7 is missed**
+- [x] **Step 5: If T7 is missed**
 
 Report it as it is. Then measure where the time goes, with two more recorded modes on the worst repository: hooks without coverage, and coverage without hooks. Try V8's best-effort coverage or `Debugger.scriptParsed` as a third capture mode in the study only (design §11), and check with the closure check that it loses nothing. Whether the default changes is a separate decision, with its own entry.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/cli scripts bench
@@ -640,7 +640,7 @@ git commit -s -F <scratch>/msg.txt   # bench: T7, what recording costs on four r
 **Files:**
 - Modify: `DECISIONS.md`, `HANDOFF.md`, `README.md`, `docs/roadmap.md`, `docs/architecture.md`, `bench/README.md`, `packages/vitest/README.md`
 
-- [ ] **Step 1: DECISIONS 67, the three gaps and the recordings**
+- [x] **Step 1: DECISIONS 67, the three gaps and the recordings**
 
 Its decision says that no skip that rests on a record can miss one of the three gaps, because the record holds what decided the load or carries a flag. For each gap it names the evidence:
 
@@ -652,11 +652,11 @@ Its decision says that no skip that rests on a record can miss one of the three 
 
 A plan that rests on the static map alone never enforces, and keeps all three as limits (HANDOFF §11). The entry also holds: Task 3's rule and why it is sound, the closure check with its counts and what it does not cover, the numbers of the four recordings, each miss that was found with its fix, and what waits for M4. Entries 64 and 66 get dated notes where 67 changes them.
 
-- [ ] **Step 2: DECISIONS 68, T7**
+- [x] **Step 2: DECISIONS 68, T7**
 
 The table of medians and overheads, met or missed, the closure step, count mode against binary, the module cache's share, and why binary stays the default or what would change it.
 
-- [ ] **Step 3: Close M2 where the documents track it**
+- [x] **Step 3: Close M2 where the documents track it**
 
 - `docs/roadmap.md`: M2 is done, with each criterion and its proof. "Every unmapped script flagged" gets the meaning of entry 67. M3 is next.
 - `HANDOFF.md`:

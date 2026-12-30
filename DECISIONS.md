@@ -2035,3 +2035,29 @@ Implementation decisions too small or too local for an ADR, plus session hand-ov
   - HANDOFF §10 item 19 is decided. M3 may rest a skip on a record without a flag and without a `u:` node.
   - "Every unmapped script flagged" in M2's criteria means a script that came from a file. Code made from a string, and the modules that Vite makes for itself, have none.
   - **Still open for the static map.** It takes a name like `events` for the Node module. In a browser-like environment an installed package of that name wins, and only a record sees it, as a `resolution-mismatch`. A static plan never enforces, so no test is skipped because of it.
+
+## 68. T7: what recording costs (2026-12-30)
+
+- **Context.** T7 asks for at most 25% more wall time in a recorded run than in a plain one ([bench/TARGETS.md](bench/TARGETS.md)). Its rules were written down on 2026-12-28, before the first number.
+- **Result. T7 is missed.** One of the four suites meets it.
+
+  | Suite | Vitest | Plain | Recorded, binary | Recorded, exact counts | Closure step |
+  |---|---|---|---|---|---|
+  | hono, coverage off | 5.0.1 | 10.6 s | 17.5 s, **+65.2%** | 17.5 s, +65.0% | 6.4 s |
+  | vuejs/core | 4.1.11 | 14.3 s | 22.1 s, **+54.5%** | 22.3 s, +55.9% | 10.1 s |
+  | excalidraw | 3.0.6 | 103.0 s | 143.8 s, **+39.6%** | 157.0 s, +52.4% | 22.3 s |
+  | Trommel | 5.1.0 | 94.6 s | 99.0 s, **+4.6%** | not measured: a fuzz test runs into its time limit | 3.0 s |
+
+  Medians of five timed rounds after a warm-up, in WSL on Node 24.21.0. The percentages are against the plain run.
+- **Where the time goes,** studied on hono, the worst suite:
+  - Of the 6.6 s that recording adds there, 4.9 s are there with the hooks logging nothing and V8's coverage off.
+  - The largest single part is loading the recorder. Each of the 146 workers loads it as TypeScript, whose types Node strips again every time. A copy of the recorder in plain JavaScript gives the same closures and adds 40.1% instead of 66.3%.
+  - Vitest's module cache, which a recorded run turns off, costs nothing that can be measured on Trommel.
+  - excalidraw adds 40.8 s for about as many workers as hono, so its cost is mostly elsewhere. Which part it is was not measured.
+- **Decision.**
+  1. **The default does not change.** Binary function coverage stays. Exact counts say nothing more for a record, cost 13 points more on excalidraw, and slow a test of Trommel past its limit.
+  2. **No cheaper capture mode replaces it.** V8's best-effort coverage saves 0.3 s of 6.6 on hono and flags 23 of vuejs/core's 184 records. `Debugger.scriptParsed` is slower than what it would replace. Neither lost a dependency.
+  3. **The target stays at 25%,** and stays missed until a later measurement by the same rules says otherwise.
+  4. **The next step is a recorder in plain JavaScript.** Entry 3 already plans it: the published CLI is bundled into JavaScript. Its bundle must also hold the recorder's preload and provider, which run in the test processes. That alone does not reach 25% on hono.
+- **Why it does not hold up M3.** M2 asks for T7 to be measured, and recording is for trusted lanes only (architecture §8, risk 5): pushes to the default branch, schedules and the merge queue (ADR-0012). Its cost falls on those runs and not on each pull request's.
+- **Evidence.** `bench/record-overhead.ts`, the section on T7 in [bench/README.md](bench/README.md), and the raw output in `bench/results/2026-12-30-record-overhead-*-linux.json`. In every run of every mode the tests had the same outcomes; otherwise the script gives no number.
