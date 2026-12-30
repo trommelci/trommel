@@ -212,6 +212,18 @@ export function collectWorkerExecArgv(ctx: unknown, projects: readonly unknown[]
   return out;
 }
 
+/**
+ * Let Vite load this file of the recorder where it serves tests as a browser's (`jsdom`, `happy-dom`). There it
+ * refuses a file outside the folders the project allows, and takes one that is listed here, with its imports.
+ */
+export function allowInBrowser(vite: unknown, path: string): void {
+  const config = isRecord(vite) ? vite['config'] : null;
+  const safe = isRecord(config) ? config['safeModulePaths'] : null;
+  if (safe instanceof Set) {
+    safe.add(path.replaceAll('\\', '/'));
+  }
+}
+
 /** Mark the listings of a project's search for test files. Vitest keeps what it finds, so it searches once. */
 export function markTestSearch(project: unknown, state: RecorderState): void {
   if (!isRecord(project) || typeof project['globTestFiles'] !== 'function') {

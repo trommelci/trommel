@@ -27,6 +27,8 @@ export interface Observed {
   readonly ran: ReadonlySet<string>;
   /** Repository paths read through fs. */
   readonly fsRead: ReadonlySet<string>;
+  /** Those that a call other than the runner's own read: a program's, or Node's when it loads a module. */
+  readonly codeRead: ReadonlySet<string>;
   /** Reads outside the repository or in bookkeeping, normalized, for the run report. */
   readonly external: readonly string[];
 }
@@ -72,6 +74,50 @@ function outputKey(root: string, location: string, windows: boolean, fold: boole
 }
 
 /**
+ * `events` without the repeats that `observe` cannot tell from the first: the same call with the same result, and the
+ * same of `writers`' writes before it. Vite reads and stats the same files for each test file, thirty times on
+ * average in vuejs/core, and every record goes through all of it.
+ */
+export function distinctEvents(root: string, events: readonly FileEvent[], writers: readonly FileEvent[]): FileEvent[] {
+  const windows = WINDOWS_PATH.test(root);
+  const writes = new Map<string, number[]>();
+  for (const { op, path, real, t } of writers) {
+    if (op === 'write' || op === 'remove') {
+      for (const location of real === null ? [path] : [path, real]) {
+        const key = outputKey(root, location, windows, true);
+        writes.set(key, [...(writes.get(key) ?? []), t]);
+      }
+    }
+  }
+  // The times of the writes to a location or a folder above it: the ones that `observe` compares a read with.
+  const timesOf = new Map<string, readonly number[]>();
+  const writesBefore = (location: string | null, t: number): number => {
+    if (location === null) {
+      return 0;
+    }
+    let times = timesOf.get(location);
+    if (times === undefined) {
+      const key = outputKey(root, location, windows, true);
+      const found: number[] = [];
+      for (let end = key.length; end > 2; end = key.lastIndexOf('/', end - 1)) {
+        found.push(...(writes.get(key.slice(0, end)) ?? []));
+      }
+      times = found;
+      timesOf.set(location, times);
+    }
+    return times.filter((time) => time < t).length;
+  };
+  const seen = new Set<string>();
+  return events.filter((event) => {
+    if (event.op === 'write' || event.op === 'remove') {
+      return true;
+    }
+    const key = JSON.stringify([{ ...event, t: 0 }, writesBefore(event.path, event.t), writesBefore(event.real, event.t)]);
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
+/**
  * Observe file events (`read`, `stat`, `list`, `write`, `remove`) and executed script locations
  * against snapshot `S` and working-tree checks (DECISIONS 64 item 6).
  */
@@ -85,6 +131,7 @@ export function observe(
   const nodes = new Set<string>();
   const ran = new Set<string>();
   const fsRead = new Set<string>();
+  const codeRead = new Set<string>();
   const external = new Set<string>();
   const flagMap = new Map<string, Flag>();
 
@@ -475,11 +522,13 @@ export function observe(
       for (const node of realMapped.nodes) {
         nodes.add(node);
       }
-      if (repoPath !== null && event.found !== null) {
-        fsRead.add(repoPath);
-      }
-      if (realRepo !== null && event.found !== null) {
-        fsRead.add(realRepo);
+      for (const path of event.found === null ? [] : [repoPath, realRepo]) {
+        if (path !== null) {
+          fsRead.add(path);
+          if (event.by !== 'runner') {
+            codeRead.add(path);
+          }
+        }
       }
       if (repoPath !== null) {
         checkFile(repoPath, event.found, isSymlink);
@@ -567,6 +616,7 @@ export function observe(
     flags: [...flagMap.values()].sort((a, b) => compareStrings(a[0], b[0]) || compareStrings(a[1], b[1])),
     ran,
     fsRead,
+    codeRead,
     external: [...external].sort(compareStrings),
   };
 }

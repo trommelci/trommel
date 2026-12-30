@@ -56,3 +56,13 @@
 - **What it is today.** Trommel does not cache extraction yet. Architecture §3.2 and DECISIONS 15 plan a cache keyed by blob OID and extractor version, but nothing has built it, so this build re-reads, re-lexes and re-resolves every file. In M1, "incremental" is a full rebuild.
 - **Why measure it anyway.** T6 is an M1 target, and the build M1 runs after an edit is this one. When an extraction cache lands, incremental is measured again against the same target.
 - **The target is unchanged:** under 3 s. Decided in the golden-graphs design (§11) and DECISIONS 43, refreshed in `docs/superpowers/specs/2026-12-11-t6-golden-graphs-design.md`.
+
+### 2026-12-28: how T7 is measured, before its first measurement
+
+- **What is compared.** The wall time of the Vitest command in a recorded run, in binary mode, with that of the same command run plainly. Building the records after the command is reported separately, as the closure step.
+- **Runs.** For each repository, one warm-up round and five timed rounds. A round runs every mode once, and the order rotates by one each round. The median of the five counts.
+- **Where.** All four repositories (Trommel, excalidraw, vuejs/core and hono) run on one machine, in WSL, with nothing else running.
+- **Met or missed.** T7 is met when binary mode adds at most 25% on each of the four. Otherwise it is missed, and the table shows where.
+- **The plain run** is the project's own command, with coverage off where its config turns it on. Only hono's does. A recorded run replaces the project's coverage, so this is the harder comparison, and hono's run as configured is reported beside it.
+- **Refusal.** No number is reported for a repository when a test fails, or when the outcomes of any two runs differ.
+- **The target is unchanged:** at most 25% wall time. Decided in the recording design (`docs/superpowers/specs/2026-12-12-m2-vitest-recording-design.md` §9.1).

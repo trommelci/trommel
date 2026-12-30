@@ -1,0 +1,162 @@
+{
+  "baseline": "no-coverage",
+  "benchmark": "record-overhead",
+  "closureStep": {
+    "median": 6752,
+    "ms": [
+      6942,
+      6807,
+      6752,
+      6536,
+      6368
+    ]
+  },
+  "command": [
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run"
+  ],
+  "environment": {
+    "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+    "cpus": 16,
+    "node": "v24.21.0",
+    "os": "linux 6.18.33.2-microsoft-standard-WSL2"
+  },
+  "evidenceBytes": [
+    47374427,
+    47374165,
+    47374323,
+    47374483,
+    47374193
+  ],
+  "met": false,
+  "modes": {
+    "besteffort": {
+      "flags": null,
+      "median": 16376,
+      "ms": [
+        16600,
+        16350,
+        16376,
+        16342,
+        16635
+      ],
+      "spread": 0.0158,
+      "warmUp": 16324
+    },
+    "binary": {
+      "flags": null,
+      "median": 16638,
+      "ms": [
+        16591,
+        17455,
+        16638,
+        18082,
+        16406
+      ],
+      "spread": 0.0868,
+      "warmUp": 16301
+    },
+    "coverage": {
+      "flags": null,
+      "median": 15862,
+      "ms": [
+        16119,
+        15862,
+        15560,
+        15762,
+        15903
+      ],
+      "spread": 0.019,
+      "warmUp": 15463
+    },
+    "hooks": {
+      "flags": null,
+      "median": 16095,
+      "ms": [
+        16088,
+        16095,
+        15920,
+        16129,
+        17157
+      ],
+      "spread": 0.066,
+      "warmUp": 15507
+    },
+    "neither": {
+      "flags": null,
+      "median": 14856,
+      "ms": [
+        15669,
+        15125,
+        14693,
+        14821,
+        14856
+      ],
+      "spread": 0.0547,
+      "warmUp": 14687
+    },
+    "no-coverage": {
+      "flags": [
+        "--coverage.enabled=false"
+      ],
+      "median": 10002,
+      "ms": [
+        10002,
+        10059,
+        9891,
+        10837,
+        9911
+      ],
+      "spread": 0.0835,
+      "warmUp": 9941
+    },
+    "parsed": {
+      "flags": null,
+      "median": 18335,
+      "ms": [
+        23756,
+        18335,
+        18138,
+        18195,
+        20549
+      ],
+      "spread": 0.2957,
+      "warmUp": 19101
+    },
+    "plain": {
+      "flags": [],
+      "median": 12213,
+      "ms": [
+        12683,
+        12213,
+        11730,
+        11830,
+        12857
+      ],
+      "spread": 0.0527,
+      "warmUp": 12902
+    }
+  },
+  "overhead": {
+    "besteffort": 0.6373,
+    "binary": 0.6635,
+    "coverage": 0.5859,
+    "hooks": 0.6092,
+    "neither": 0.4853,
+    "parsed": 0.8331,
+    "plain": 0.2211
+  },
+  "repository": {
+    "commit": "75ff8e3ea18485589816881c6278bc9783e56602",
+    "dirty": false
+  },
+  "rounds": 5,
+  "runner": "vitest 5.0.1",
+  "target": 0.25,
+  "testFiles": 128,
+  "trommel": {
+    "commit": "872c8ab3f9382cb327a9390ff6ed5737f1c1f453",
+    "dirty": true
+  }
+}

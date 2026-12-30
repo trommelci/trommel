@@ -57,7 +57,8 @@ const ROOT_LOOKUP = 'p:npm:node_modules/';
  * `entries`. Readers own untrusted input and enforce it; this function does not check it.
  */
 export function lockfileFromModel(kind: 'pnpm' | 'yarn-berry' | 'yarn-classic', path: string, model: ResolvedModel): Lockfile {
-  return Object.assign(new ModelLockfile(kind, path, model), { links: () => modelLinks(model) });
+  let links: ReadonlyMap<string, readonly string[]> | undefined;
+  return Object.assign(new ModelLockfile(kind, path, model), { links: () => (links ??= modelLinks(model)) });
 }
 
 /**

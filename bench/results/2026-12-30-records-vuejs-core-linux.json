@@ -1,0 +1,93 @@
+{
+  "benchmark": "records",
+  "closureCheck": {
+    "misses": [],
+    "overwrittenMedian": 119,
+    "runs": 368,
+    "trackedFiles": 704,
+    "unstable": [],
+    "verdicts": {
+      "holds": 184,
+      "miss": 0,
+      "unstable": 0
+    }
+  },
+  "command": "trommel record -- node node_modules/vitest/vitest.mjs run --project unit*",
+  "couldSupportASkip": 0,
+  "environment": {
+    "node": "v24.21.0",
+    "os": "Ubuntu in WSL 2, Windows 11",
+    "vite": "8.3.8",
+    "vitest": "4.1.11"
+  },
+  "flaggedRecords": [],
+  "heldByMost": [
+    {
+      "node": "u:packages/compiler-core/index.js",
+      "records": 184
+    },
+    {
+      "node": "u:packages/compiler-dom/index.js",
+      "records": 184
+    },
+    {
+      "node": "u:packages/compiler-sfc/src/style/preprocessors.ts",
+      "records": 184
+    }
+  ],
+  "merge": {
+    "orders": 6,
+    "sha256": "71040ed29b4cdc1ef764646c6db48c93bcbada1cf69d6eae2e4ef0630a35b3eb",
+    "shards": 3
+  },
+  "outcomes": {
+    "plain": {
+      "failed": 0,
+      "files": 185,
+      "notRun": 6,
+      "passed": 4177
+    },
+    "recorded": {
+      "failed": 0,
+      "files": 185,
+      "notRun": 6,
+      "passed": 4177
+    },
+    "sameTests": true
+  },
+  "recorder": "trommel @ 7ac5b88ef17d9cac62fa841be784c5482f835854",
+  "repo": "vuejs/core @ 7de9e41b61b2d890fd4be408068da75cbeb05709",
+  "summary": {
+    "cleared": {},
+    "closure": {
+      "max": 2621,
+      "median": 2614
+    },
+    "dynamicOnly": {
+      "median": 364,
+      "total": 66913
+    },
+    "flagDetails": {},
+    "flagged": {},
+    "reachUncertain": {
+      "recorded": 184,
+      "recordedTests": 184,
+      "static": 185
+    },
+    "records": 184,
+    "testFiles": 185,
+    "unflagged": 184,
+    "unrecorded": {
+      "skipped": 1
+    }
+  },
+  "uncertainFiles": 19,
+  "unrecorded": [
+    {
+      "project": "unit",
+      "reason": "skipped",
+      "test": "packages/reactivity/__tests__/gc.spec.ts"
+    }
+  ]
+}
+

@@ -45,13 +45,14 @@ export interface FileEvent {
 
 /**
  * `importer`, and `target` when it is a file, are absolute paths or `file:` URLs, realpathed as a script is
- * (DECISIONS 64 item 5).
+ * (DECISIONS 64 item 5). `import` is an `import()` or an `import.meta.resolve` that Node itself answered: each one
+ * that found nothing, and each one that found a file outside `node_modules`.
  */
 export interface ObservedResolution {
   readonly importer: string;
   readonly specifier: string;
   readonly target: string | null;
-  readonly via: 'vite' | 'require';
+  readonly via: 'vite' | 'require' | 'import';
 }
 
 export interface ChildStart {
@@ -97,6 +98,8 @@ export interface ProjectEvidence {
   readonly reported: ReportedConfig;
   /** The project's resolved options, from normalizeConfigValue. */
   readonly options: JsonValue;
+  /** Vite's `resolve.extensions`, where one of them is not a default one. */
+  readonly extensions?: readonly string[];
 }
 
 /** `file` and `deps` are absolute paths or `file:` URLs, realpathed as a script is (DECISIONS 64 item 5). */

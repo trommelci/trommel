@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { fileHash, listingHash, readLockfile } from '../../src/graph/static.ts';
 import { nestedProjects } from '../../src/lockfile/nested.ts';
 import type { FileEvent } from '../../src/record/evidence.ts';
-import { observe, type ObserveContext } from '../../src/record/observe.ts';
+import { distinctEvents, observe, type ObserveContext } from '../../src/record/observe.ts';
 import { fakeRepo } from '../graph/fake-repo.ts';
 
 const NPM_LOCK = JSON.stringify({
@@ -927,6 +927,51 @@ describe('observe', () => {
         },
       ),
       { numRuns: 100 },
+    );
+  });
+});
+
+describe('distinctEvents', () => {
+  const writeEvent = (path: string, t: number): FileEvent => ({ op: 'write', path, real: path, found: 'file', t });
+
+  it('drops a repeat of a read, and keeps one that another write came before', () => {
+    const a = (t: number): FileEvent => readEvent('/repo/src/a.json', { t });
+    const b = (t: number): FileEvent => readEvent('/repo/src/b.json', { t });
+    const events = [a(1), b(1), a(2), b(2), a(4), b(4), a(5), b(5)];
+    expect(distinctEvents('/repo', events, [writeEvent('/repo/src/a.json', 3)])).toEqual([a(1), b(1), a(4)]);
+    // A write to a folder counts as one to each path below it, whatever its case.
+    expect(distinctEvents('/repo', events, [writeEvent('/repo/SRC', 3)])).toEqual([a(1), b(1), a(4), b(4)]);
+  });
+
+  it('keeps two reads that differ in anything but their time, and every write', () => {
+    const events = [
+      readEvent('/repo/src/a.json', { t: 1 }),
+      readEvent('/repo/src/a.json', { t: 2, found: null }),
+      readEvent('/repo/src/a.json', { t: 3, by: 'runner' }),
+      readEvent('/repo/src/a.json', { t: 4, op: 'stat' }),
+      writeEvent('/repo/out.txt', 5),
+      writeEvent('/repo/out.txt', 6),
+    ];
+    expect(distinctEvents('/repo', events, events)).toEqual(events);
+  });
+
+  it('changes nothing that observe finds', () => {
+    const path = fc.constantFrom('/repo/src', '/repo/src/a.json', '/repo/SRC/A.json', '/repo/link.json', '/repo/dist/x.js', '/out/y.js');
+    const event = fc.record({
+      op: fc.constantFrom('read', 'stat', 'list', 'write', 'remove'),
+      path,
+      real: fc.option(path),
+      found: fc.constantFrom('file', 'dir', null),
+      t: fc.nat(6),
+    }) as fc.Arbitrary<FileEvent>;
+    const events = fc.array(event, { maxLength: 14 });
+    fc.assert(
+      fc.property(events, events, (own, others) => {
+        const ctx = makeObserveContext();
+        const kept = distinctEvents(ctx.root, own, [...own, ...others]);
+        expect(observe(kept, [], ctx, others)).toEqual(observe(own, [], ctx, others));
+      }),
+      { numRuns: 500 },
     );
   });
 });

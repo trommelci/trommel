@@ -1,4 +1,5 @@
 // Map observed paths, Vite ids, and script URLs to static graph nodes (DECISIONS 64 item 6).
+import { isBuiltin } from 'node:module';
 import { posix } from 'node:path';
 
 import type { TreeIndex } from '../git/diff.ts';
@@ -17,8 +18,22 @@ export interface MappingContext {
 
 export type Mapped =
   | { readonly kind: 'nodes'; readonly nodes: readonly string[] }
-  | { readonly kind: 'none'; readonly why: 'node' | 'outside' | 'bookkeeping' }
+  | { readonly kind: 'none'; readonly why: 'node' | 'runner' | 'outside' | 'bookkeeping' }
   | { readonly kind: 'unmapped'; readonly detail: string };
+
+const STAND_IN = '__vite-browser-external:';
+const IMPORT_HELPER = /^\0vite[/\\]dynamic-import-helper\.js$/;
+
+/** Whether an id is the helper that Vite imports into a file with a computed import: always the same code. */
+export function isImportHelper(id: string): boolean {
+  return IMPORT_HELPER.test(id);
+}
+
+/** The Node module that a resolution's target, or a script, stands in for in a browser-like environment, or null. */
+export function standInFor(id: string): string | null {
+  const name = id.startsWith(STAND_IN) ? id.slice(STAND_IN.length) : '';
+  return isBuiltin(name) ? name : null;
+}
 
 const FS_PREFIX = '/@fs/';
 const ID_PREFIX = '/@id/';
@@ -150,7 +165,8 @@ function mapNodeModules(repoPath: string, use: 'run' | 'read', ctx: MappingConte
         if (linked.length !== 1) {
           return { kind: 'unmapped', detail: repoPath };
         }
-        const target = followWorkspaceLink(linked[0]!, parsed.rest);
+        // Here a link to the repository's root is written as an empty path.
+        const target = followWorkspaceLink(linked[0]! || '.', parsed.rest);
         // Name-keyed links (pnpm and yarn) also keep the name node so a registry copy of the same name is covered (DECISIONS 64 item 6).
         return target === null ? { kind: 'unmapped', detail: repoPath } : { kind: 'nodes', nodes: [target, parsed.key] };
       }
@@ -176,6 +192,10 @@ export function mapLocation(location: string, use: 'run' | 'read', ctx: MappingC
   if (location.startsWith('node:') || location.startsWith('internal/')) {
     return { kind: 'none', why: 'node' };
   }
+  // Vite's own code, which its version decides. Vitest 5 runs a stand-in under the Node module's name.
+  if (use === 'run' && (isImportHelper(location) || standInFor(location) !== null || isBuiltin(location))) {
+    return { kind: 'none', why: 'runner' };
+  }
   if (
     location.startsWith('data:') ||
     location.startsWith('\0') ||
@@ -184,9 +204,9 @@ export function mapLocation(location: string, use: 'run' | 'read', ctx: MappingC
   ) {
     return { kind: 'unmapped', detail: stripQuery(location) };
   }
-  // Only a script id has a query; a file event's path is never cut at a `?` (DECISIONS 64 item 6).
+  // Only a script id has a query or Vite's prefix; a file event's path is taken as it is (DECISIONS 64 item 6).
   const noQuery = use === 'run' ? stripQuery(location) : location;
-  const candidate = stripVitePrefix(noQuery);
+  const candidate = use === 'run' ? stripVitePrefix(noQuery) : location;
   const repoPath = toRepoPath(ctx.root, candidate);
   if (repoPath === null) {
     return isAbsolutePathForRoot(ctx.root, candidate)

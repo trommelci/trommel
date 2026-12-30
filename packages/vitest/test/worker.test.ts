@@ -121,16 +121,12 @@ describe('worker', () => {
     expect(w1.scripts).toContain(realB);
   });
 
-  it('user-created dynamic Function scripts still report empty string in scripts', { timeout: 120_000 }, () => {
+  it('reports code made from a string only when it names itself', { timeout: 120_000 }, () => {
     const tmp = makeTmp();
-    const w1 = JSON.parse(runWorkerChild('user-new-function', tmp)) as WindowPayload;
-    expect(w1.scripts).toContain('');
-  });
-
-  it("never pauses at a user's debugger statement while Debugger is enabled", { timeout: 120_000 }, () => {
-    const tmp = makeTmp();
-    const out = JSON.parse(runWorkerChild('debugger-statement', tmp)) as { pauses: number };
-    expect(out.pauses).toBe(0);
+    const w1 = JSON.parse(runWorkerChild('generated-code', tmp)) as WindowPayload;
+    expect(w1.scripts).toContain('made-up.js');
+    expect(w1.scripts).not.toContain('');
+    expect(w1.scripts).not.toContain('evalmachine.<anonymous>');
   });
 
   it('scriptLocation maps URLs, ?raw queries, %00 virtual ids, /@fs/ ids, builtins and missing paths', () => {

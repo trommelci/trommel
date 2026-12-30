@@ -1,0 +1,221 @@
+{
+  "benchmark": "records",
+  "closureCheck": {
+    "misses": [],
+    "overwrittenMedian": 518,
+    "runs": 278,
+    "trackedFiles": 585,
+    "unstable": [],
+    "verdicts": {
+      "holds": 139,
+      "miss": 0,
+      "unstable": 0
+    }
+  },
+  "command": "trommel record -- node node_modules/vitest/vitest.mjs run",
+  "couldSupportASkip": 132,
+  "environment": {
+    "node": "v24.21.0",
+    "os": "Ubuntu in WSL 2, Windows 11",
+    "vite": "8.3.0",
+    "vitest": "5.0.1"
+  },
+  "flaggedRecords": [
+    {
+      "flags": [
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "main",
+      "test": "build/declaration-emit.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "main",
+      "test": "build/jsx-types.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "unexplained-load",
+          "dist/helper/websocket/index.js"
+        ],
+        [
+          "untracked-read",
+          "dist/helper/websocket/index.js"
+        ]
+      ],
+      "project": "node",
+      "test": "runtime-tests/node/index.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "esbuild"
+        ],
+        [
+          "subprocess",
+          "workerd"
+        ],
+        [
+          "untracked-read",
+          "d:.wrangler/tmp"
+        ]
+      ],
+      "project": "workerd",
+      "test": "runtime-tests/workerd/index.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "resolution-mismatch",
+          "src/helper/streaming/sse.test.tsx ./src/jsx/jsx-dev-runtime"
+        ],
+        [
+          "unexplained-load",
+          "src/jsx/jsx-dev-runtime.ts"
+        ]
+      ],
+      "project": "main",
+      "test": "src/helper/streaming/sse.test.tsx"
+    },
+    {
+      "flags": [
+        [
+          "resolution-mismatch",
+          "src/jsx/index.test.tsx ./src/jsx/jsx-dev-runtime"
+        ],
+        [
+          "unexplained-load",
+          "src/jsx/jsx-dev-runtime.ts"
+        ]
+      ],
+      "project": "main",
+      "test": "src/jsx/index.test.tsx"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "esbuild"
+        ]
+      ],
+      "project": "main",
+      "test": "src/utils/color.test.ts"
+    }
+  ],
+  "heldByMost": [
+    {
+      "node": "u:src/utils/color.ts",
+      "records": 5
+    },
+    {
+      "node": "u:src/helper/ssg/plugins.test.tsx",
+      "records": 1
+    },
+    {
+      "node": "u:src/jsx/jsx-runtime.test.tsx",
+      "records": 1
+    }
+  ],
+  "outcomes": {
+    "plain": {
+      "failed": 0,
+      "files": 146,
+      "notRun": 108,
+      "passed": 6120
+    },
+    "recorded": {
+      "failed": 0,
+      "files": 146,
+      "notRun": 108,
+      "passed": 6120
+    },
+    "sameTests": true
+  },
+  "recorder": "trommel @ 7ac5b88ef17d9cac62fa841be784c5482f835854",
+  "repo": "honojs/hono @ 75ff8e3ea18485589816881c6278bc9783e56602",
+  "summary": {
+    "cleared": {},
+    "closure": {
+      "max": 3638,
+      "median": 2682
+    },
+    "dynamicOnly": {
+      "median": 610,
+      "total": 89189
+    },
+    "flagDetails": {
+      "resolution-mismatch": [
+        [
+          "src/helper/streaming/sse.test.tsx ./src/jsx/jsx-dev-runtime",
+          1
+        ],
+        [
+          "src/jsx/index.test.tsx ./src/jsx/jsx-dev-runtime",
+          1
+        ]
+      ],
+      "subprocess": [
+        [
+          "esbuild",
+          2
+        ],
+        [
+          "node",
+          2
+        ],
+        [
+          "workerd",
+          1
+        ]
+      ],
+      "unexplained-load": [
+        [
+          "src/jsx/jsx-dev-runtime.ts",
+          2
+        ],
+        [
+          "dist/helper/websocket/index.js",
+          1
+        ]
+      ],
+      "untracked-read": [
+        [
+          "d:.wrangler/tmp",
+          1
+        ],
+        [
+          "dist/helper/websocket/index.js",
+          1
+        ]
+      ]
+    },
+    "flagged": {
+      "resolution-mismatch": 2,
+      "subprocess": 4,
+      "unexplained-load": 3,
+      "untracked-read": 2
+    },
+    "reachUncertain": {
+      "recorded": 12,
+      "recordedTests": 12,
+      "static": 11
+    },
+    "records": 146,
+    "testFiles": 128,
+    "unflagged": 139,
+    "unrecorded": {}
+  },
+  "uncertainFiles": 3,
+  "unrecorded": []
+}
+

@@ -2,7 +2,7 @@
 import type { StaticAnalysis } from '../graph/static.ts';
 import type { RunReport } from './build.ts';
 import { compareStrings } from './file.ts';
-import type { RecordsFile, TestRecord } from './types.ts';
+import type { FlagKind, RecordsFile, TestRecord } from './types.ts';
 
 export interface RecordsSummary {
   readonly testFiles: number;
@@ -13,7 +13,11 @@ export interface RecordsSummary {
   readonly closure: { readonly median: number; readonly max: number };
   readonly dynamicOnly: { readonly total: number; readonly median: number };
   readonly cleared: Readonly<Record<string, number>>; // discharged causes, by kind
-  readonly reachUncertain: { readonly static: number; readonly recorded: number };
+  readonly reachUncertain: {
+    readonly static: number; // test files
+    readonly recorded: number; // records
+    readonly recordedTests: number; // test files with such a record: a file may run in several projects
+  };
 }
 
 /** The middle value, or the mean of the two middle values; 0 for no values. */
@@ -66,11 +70,30 @@ function kindOf(node: string, cause: string, analysis: StaticAnalysis): string {
   return kind;
 }
 
+/** By flag kind, the details on the most records first, at most `limit` of them; ties by detail. */
+export function flagDetails(
+  file: RecordsFile,
+  limit: number,
+): Readonly<Record<string, readonly (readonly [detail: string, records: number])[]>> {
+  const kinds = [...new Set(file.records.flatMap((record) => record.flags.map(([kind]) => kind)))].sort(compareStrings);
+  const details = (kind: FlagKind): Iterable<string> =>
+    file.records.flatMap((record) => [...new Set(record.flags.filter((flag) => flag[0] === kind).map((flag) => flag[1]))]);
+  return Object.fromEntries(
+    kinds.map((kind) => [
+      kind,
+      Object.entries(tally(details(kind)))
+        .sort((a, b) => b[1] - a[1] || compareStrings(a[0], b[0]))
+        .slice(0, limit),
+    ]),
+  );
+}
+
 /** `analysis` must be that of the snapshot the records were made from. */
 export function summarizeRecords(file: RecordsFile, report: RunReport, analysis: StaticAnalysis): RecordsSummary {
   const tests = [...new Set([...file.records, ...file.unrecorded].map((entry) => entry.test))];
   const closures = report.tests.map((entry) => entry.closure);
   const dynamicOnly = report.tests.map((entry) => entry.dynamicOnly);
+  const uncertain = file.records.filter((record) => keepsUncertain(record, analysis.map.uncertain));
   return {
     testFiles: tests.length,
     records: file.records.length,
@@ -84,7 +107,8 @@ export function summarizeRecords(file: RecordsFile, report: RunReport, analysis:
     ),
     reachUncertain: {
       static: tests.filter((test) => reachesUncertain(test, analysis.map.edges)).length,
-      recorded: file.records.filter((record) => keepsUncertain(record, analysis.map.uncertain)).length,
+      recorded: uncertain.length,
+      recordedTests: new Set(uncertain.map((record) => record.test)).size,
     },
   };
 }

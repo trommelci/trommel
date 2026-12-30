@@ -8,7 +8,7 @@ import { parseRecords, type RecordsFile, type TestRecord } from '@trommel/core';
 import { cleanEnv } from './helpers/clean-env.ts';
 import { fixtureRepo } from './helpers/fixture-repo.ts';
 import { packageDir } from './helpers/installed.ts';
-import { vitestBin } from './helpers/vitest-bin.ts';
+import { vitestBin, vitestVersion } from './helpers/vitest-bin.ts';
 
 const CLI_MAIN = resolve(import.meta.dirname, '..', '..', 'cli', 'src', 'main.ts');
 
@@ -275,10 +275,40 @@ const CASES: readonly Case[] = [
     },
     holds: ['f:test/__snapshots__/snapshot.test.js.snap'],
   },
+  // Code made from a string: the read that gave the string is in the record.
+  { name: 'new-function', code: "expect(new Function('exports', 'return 1')()).toBe(1);" },
+  { name: 'eval', code: "expect((0, eval)('(function(){return 1})')()).toBe(1);" },
   {
-    name: 'other-new-function',
-    code: "expect(new Function('exports', 'return 1')()).toBe(1);",
-    flags: [['unmapped-script', '']],
+    name: 'document-script',
+    // jsdom gives an inline script the URL of its document.
+    head: "import vm from 'node:vm';",
+    code: `
+      for (const filename of ['about:blank', 'http://localhost:3000/', 'https://example.com/a.b/page?x=y.js']) {
+        expect(vm.runInNewContext('1 + 1', {}, { filename })).toBe(2);
+      }`,
+  },
+  {
+    name: 'vm-script',
+    head: "import vm from 'node:vm';",
+    code: "expect(vm.runInNewContext('(function(){return 1})()')).toBe(1);",
+  },
+  {
+    name: 'compiled-template',
+    code: "expect(new Function(fs.readFileSync(data('t.txt'), 'utf8'))()).toBe(1);",
+    files: { 'data/t.txt': 'return 1' },
+    holds: ['f:data/t.txt'],
+  },
+  // A script that names itself may be a file the recorder failed to place.
+  {
+    name: 'self-named',
+    code: "expect(new Function('return 1\\n//# sourceURL=made-up.js')()).toBe(1);",
+    flags: [['unmapped-script', 'made-up.js']],
+  },
+  {
+    name: 'fetched-script',
+    head: "import vm from 'node:vm';",
+    code: "expect(vm.runInNewContext('1 + 1', {}, { filename: 'http://localhost:3000/app.js' })).toBe(2);",
+    flags: [['unmapped-script', 'http://localhost:3000/app.js']],
   },
   {
     name: 'assets',
@@ -364,6 +394,47 @@ describe('projects a test shares', () => {
     });
     expect(status, output).toBe(0);
     expect(file!.records.map((r) => r.flags)).toEqual([[['native-read', 'worker-start']]]);
+  });
+
+  // As Vitest runs jsdom and happy-dom. There Vite loads no file outside the project, such as the recorder's.
+  it('a test environment that Vite serves as a browser is recorded', { timeout: 120_000 }, () => {
+    const mode = vitestVersion().startsWith('3.') ? "transformMode: 'web'" : "viteEnvironment: 'client'";
+    const { status, output, file } = recordFiles({
+      'fixture.config.js': "export default { test: { globals: true, environment: './page.js' } };\n",
+      'page.js': `export default { name: 'page', ${mode}, setup: () => ({ teardown() {} }) };\n`,
+      'src/a.js': 'export const a = 1;\n',
+      'test/a.test.js': "import { a } from '../src/a.js';\ntest('a', () => expect(a).toBe(1));\n",
+    });
+    expect(status, output).toBe(0);
+    expect(file!.records.map((r) => [r.test, r.flags])).toEqual([['test/a.test.js', []]]);
+    const nodes = file!.records[0]!.closure.map(([node]) => node);
+    expect(nodes).toEqual(expect.arrayContaining(['f:page.js', 'f:src/a.js']));
+  });
+
+  // What an app's tests do there: Vite answers for Node's modules and for a computed import with code of its own.
+  it('an ordinary test in such an environment is not flagged', { timeout: 120_000 }, () => {
+    const mode = vitestVersion().startsWith('3.') ? "transformMode: 'web'" : "viteEnvironment: 'client'";
+    const { status, output, file } = recordFiles({
+      'fixture.config.js': `import { fileURLToPath } from 'node:url';
+export default {
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  test: { globals: true, environment: './page.js' },
+};
+`,
+      'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] }, "allowJs": true } }\n',
+      'page.js': `export default { name: 'page', ${mode}, setup: () => ({ teardown() {} }) };\n`,
+      'src/a.js': "import fs from 'node:fs';\nimport util from 'util';\nimport './a.css';\nimport { b } from '@/deep/b';\nexport const a = (lang) => (void fs, void util, b, import(`./lang/${lang}.js`));\n",
+      'src/a.css': 'a { color: red }\n',
+      'src/deep/b.js': 'export const b = 1;\n',
+      'src/lang/en.js': "export default 'en';\n",
+      'src/lang/de.js': "export default 'de';\n",
+      'test/a.test.js': "import { a } from '@/a';\ntest('a', async () => expect((await a('en')).default).toBe('en'));\n",
+    });
+    expect(status, output).toBe(0);
+    expect(file!.records.map((r) => [r.test, r.flags])).toEqual([['test/a.test.js', []]]);
+    const nodes = file!.records[0]!.closure.map(([node]) => node);
+    // A package named `util` would be loaded before Vite's own answer.
+    expect(nodes).toEqual(expect.arrayContaining(['f:src/a.js', 'f:src/deep/b.js', 'f:src/lang/en.js', 'd:src/lang', 'p:npm:node_modules/util']));
   });
 
   it('a folder git ignores flags a record only when more than the search for test files lists it', { timeout: 240_000 }, () => {

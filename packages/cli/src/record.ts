@@ -23,7 +23,7 @@ import {
 } from '@trommel/core';
 
 import { UsageError, type Command } from './args.ts';
-import { configOf, snapshotAt, writeAtomically, type Io } from './cli.ts';
+import { configOf, snapshotAt, writeAtomically, type Io, type Snapshot } from './cli.ts';
 import { CONFIG_FILE, discoverTests, parseConfig, rulesOf, type TrommelConfig } from './config.ts';
 
 const EVIDENCE_FORMAT = 'trommel-evidence-1';
@@ -659,15 +659,32 @@ function reportPathFor(outPath: string): string {
   return outPath.endsWith('.json') ? `${outPath.slice(0, -'.json'.length)}.report.json` : `${outPath}.report.json`;
 }
 
-/** Execute `trommel record [--out <file>] [--config <file>] -- <command…>`. */
-export async function record(command: Extract<Command, { name: 'record' }>, io: Io): Promise<number> {
+/** All that `trommel record` knows before it starts the command. */
+export interface PreparedRecord {
+  readonly snapshot: Snapshot;
+  readonly commit: string;
+  readonly config: TrommelConfig;
+  /** The SHA-256 of the config's text, which the records name, or null without one. */
+  readonly configHash: string | null;
+  /** Its git blob id, which the map names. */
+  readonly configId: string | null;
+  /** What to run, and with which environment. */
+  readonly argv: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+  /** Where the recorder leaves its evidence. Whoever prepares a recording removes it. */
+  readonly dir: string;
+  readonly out: string;
+}
+
+/** Everything before the command starts: the commit, the config, the command line and the evidence folder. */
+export async function prepareRecord(command: Extract<Command, { name: 'record' }>, io: Io): Promise<PreparedRecord> {
   const root = realpathSync.native(await repoRoot(io.cwd));
   const snapshot = await snapshotAt(root, 'HEAD');
-  const headCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
 
   let config: TrommelConfig;
   let configHash: string | null;
-  let mapConfigId: string | null;
+  let configId: string | null;
   if (command.config !== null) {
     if (snapshot.config !== null) {
       throw new UsageError(`--config cannot be used when ${CONFIG_FILE} is already in HEAD`);
@@ -675,10 +692,10 @@ export async function record(command: Extract<Command, { name: 'record' }>, io: 
     const rawBytes = readFileSync(resolve(io.cwd, command.config));
     config = parseConfig(new TextDecoder().decode(rawBytes));
     configHash = sha256Bytes(rawBytes);
-    mapConfigId = gitBlobId(snapshot.objectFormat, rawBytes);
+    configId = gitBlobId(snapshot.objectFormat, rawBytes);
   } else {
     config = configOf(snapshot);
-    mapConfigId = snapshot.config?.oid ?? null;
+    configId = snapshot.config?.oid ?? null;
     if (snapshot.config !== null) {
       const cfgBlobs = await readBlobs(root, [snapshot.config.oid]);
       configHash = sha256Bytes(cfgBlobs.get(snapshot.config.oid)!);
@@ -689,65 +706,73 @@ export async function record(command: Extract<Command, { name: 'record' }>, io: 
 
   const providerPath = fileURLToPath(import.meta.resolve('@trommel/vitest/provider'));
   const preloadUrl = import.meta.resolve('@trommel/vitest/preload');
-  const prepared = prepareCommand(command.command, providerPath);
+  const argv = prepareCommand(command.command, providerPath);
   const track = config.env?.track ?? [];
+  const dir = mkdtempSync(join(tmpdir(), 'trommel-record-'));
+  const env = recordEnv(io.env, { preloadUrl, dir, root, track });
+  return { snapshot, commit, config, configHash, configId, argv, env, dir, out: command.out };
+}
 
-  const recordDir = mkdtempSync(join(tmpdir(), 'trommel-record-'));
+/** From the evidence to the records file and its report. */
+export async function finishRecord(prepared: PreparedRecord, evidence: RunEvidence, io: Io): Promise<void> {
+  const { snapshot, config, out } = prepared;
+  const { root } = snapshot;
+  const rules = rulesOf(config);
+  const files = snapshot.vfs.files();
+  const read = [...files.filter(isLexed), ...files.filter(isStylesheet)];
+  const blobs = await readBlobs(root, read.map((path) => snapshot.vfs.oid(path)!));
+  const sources = new Map(read.map((path) => [path, blobs.get(snapshot.vfs.oid(path)!)!]));
+  const tests = discoverTests(files, config).tests;
+  const lookups = worktreeLookups(root, snapshot.objectFormat, collectEvidencePaths(root, evidence, tests));
+
+  const ctx = recordContext({
+    objectFormat: snapshot.objectFormat,
+    index: snapshot.index,
+    vfs: snapshot.vfs,
+    sources,
+    tests,
+    global: rules.global,
+    declared: rules.declared,
+    config: prepared.configId,
+    aliases: rules.aliases,
+    root,
+    snapshot: { commit: prepared.commit, tree: snapshot.index.rootOid },
+    configHash: prepared.configHash,
+    bookkeeping: [],
+    worktreeOid: (path) => lookups.worktreeOid(path),
+    ignored: (path) => lookups.ignored(path),
+  });
+
+  const { file, report } = buildRecords(evidence, ctx);
+  writeAtomically(resolve(io.cwd, out), encodeRecords(file));
+  writeAtomically(resolve(io.cwd, reportPathFor(out)), `${canonicalJson(report)}\n`);
+
+  const flagged = file.records.filter((r) => r.flags.length > 0).length;
+  io.stderr(`trommel record: ${file.records.length} records, ${file.unrecorded.length} unrecorded, ${flagged} flagged; ${out}\n`);
+}
+
+/** Execute `trommel record [--out <file>] [--config <file>] -- <command…>`. */
+export async function record(command: Extract<Command, { name: 'record' }>, io: Io): Promise<number> {
+  const prepared = await prepareRecord(command, io);
   try {
-    const childEnv = recordEnv(io.env, { preloadUrl, dir: recordDir, root, track });
-    const cmdResult = spawnCommand(prepared, { cwd: io.cwd, env: childEnv, stdio: 'inherit' });
+    const { status } = spawnCommand(prepared.argv, { cwd: io.cwd, env: prepared.env, stdio: 'inherit' });
 
     let evidence: RunEvidence;
     try {
-      evidence = readEvidence(recordDir);
+      evidence = readEvidence(prepared.dir);
     } catch {
       io.stderr('trommel record: no evidence: the command did not run Vitest with the recorder\n');
-      return cmdResult.status === 0 ? 1 : cmdResult.status;
+      return status === 0 ? 1 : status;
     }
 
     try {
-      const rules = rulesOf(config);
-      const files = snapshot.vfs.files();
-      const read = [...files.filter(isLexed), ...files.filter(isStylesheet)];
-      const blobs = await readBlobs(root, read.map((path) => snapshot.vfs.oid(path)!));
-      const sources = new Map(read.map((path) => [path, blobs.get(snapshot.vfs.oid(path)!)!]));
-      const tests = discoverTests(files, config).tests;
-      const lookups = worktreeLookups(root, snapshot.objectFormat, collectEvidencePaths(root, evidence, tests));
-
-      const ctx = recordContext({
-        objectFormat: snapshot.objectFormat,
-        index: snapshot.index,
-        vfs: snapshot.vfs,
-        sources,
-        tests,
-        global: rules.global,
-        declared: rules.declared,
-        config: mapConfigId,
-        aliases: rules.aliases,
-        root,
-        snapshot: { commit: headCommit, tree: snapshot.index.rootOid },
-        configHash,
-        bookkeeping: [],
-        worktreeOid: (path) => lookups.worktreeOid(path),
-        ignored: (path) => lookups.ignored(path),
-      });
-
-      const { file, report } = buildRecords(evidence, ctx);
-      const outPath = resolve(io.cwd, command.out);
-      const reportPath = resolve(io.cwd, reportPathFor(command.out));
-      writeAtomically(outPath, encodeRecords(file));
-      writeAtomically(reportPath, `${canonicalJson(report)}\n`);
-
-      const flagged = file.records.filter((r) => r.flags.length > 0).length;
-      io.stderr(
-        `trommel record: ${file.records.length} records, ${file.unrecorded.length} unrecorded, ${flagged} flagged; ${command.out}\n`,
-      );
-      return cmdResult.status;
+      await finishRecord(prepared, evidence, io);
+      return status;
     } catch (error) {
       io.stderr(`trommel record: ${error instanceof Error ? error.message : String(error)}\n`);
       return 1;
     }
   } finally {
-    rmSync(recordDir, { recursive: true, force: true });
+    rmSync(prepared.dir, { recursive: true, force: true });
   }
 }

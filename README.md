@@ -2,7 +2,7 @@
 
 Trommel is an open-source CI test-intelligence project under early development: milestone M1, the static graph engine, is done, and M2, dynamic recording, has started. Across its 10-milestone roadmap, it is designed to become a self-hostable service that selects tests with machine-checkable proofs, quarantines flaky tests without reruns, and tracks test-minutes saved alongside a measured escape rate. Today, the zero-dependency static graph engine, the shadow-mode CLI and the core of M2's test records exist; every plan still runs every test.
 
-> **Status:** Trommel is pre-release. **Milestone M1** is done (DECISIONS 62). **M2 has started:** two of its three parts are merged, the record contract and core (DECISIONS 64, [#51](https://github.com/trommelci/trommel/pull/51)) and the Vitest recorder (DECISIONS 66, [#54](https://github.com/trommelci/trommel/pull/54)). `trommel record -- <command>` records what each test file of a Vitest run depends on, and has recorded Trommel's own suite. Every plan today still runs every test in **shadow mode**, because nothing selects by records before M3, so no skip can be proven safe. The Jest plugin (`packages/jest`), server, Postgres database, GitHub App, flake quarantine, and UI (M2–M10) are design only.
+> **Status:** Trommel is pre-release. **Milestone M1** is done (DECISIONS 62). **Milestone M2** is done (DECISIONS 68 and 69): `trommel record -- <command>` records what each test file of a Vitest run depends on, and has recorded Trommel's own suite and those of vuejs/core, hono and excalidraw. Every plan today still runs every test in **shadow mode**, because nothing selects by records before M3, so no skip can be proven safe. The Jest plugin (`packages/jest`), server, Postgres database, GitHub App, flake quarantine, and UI (M3–M10) are design only.
 
 ---
 
@@ -87,7 +87,7 @@ flowchart LR
 
 ## How it works
 
-### Works today (M1 — static graph and shadow mode, plus M2's recorder)
+### Works today (M1 — static graph and shadow mode, and M2 — recording)
 
 Everything currently implemented lives in [`packages/core`](packages/core/src/index.ts) and [`packages/cli`](packages/cli/src/main.ts), written in erasable TypeScript with **zero runtime dependencies**, running directly on Node.js `>=22.18` from git objects (never working-tree bytes) so outputs are deterministic across operating systems.
 
@@ -120,10 +120,10 @@ What works in the repository at the current `main`:
 - **Lockfiles (`packages/core/src/lockfile`):** parses npm v2/v3, pnpm 9.0, yarn Berry (`__metadata` 6, 8, 9, 10), and classic yarn (`# yarn lockfile v1`) behind one `Lockfile` interface; unsupported formats (such as bun or npm v1) or multiple lockfile kinds report `unparseable` and escalate to `L3` when changed.
 - **CSR graph & SMAP v0 (`packages/core/src/graph`, `packages/core/src/smap`):** builds a canonical sorted CSR graph (`trommel-static-6`) and serializes it into the binary SMAP v0 format (`\x89SMAP\r\n\x1a` + `SNAP` layer + 7 static sections + SHA-256 trailer; [docs/smap-format.md](docs/smap-format.md)) that is byte-identical across OSes.
 - **Test records, M2's core (`packages/core/src/record`):** turns a recorder's evidence (what each test file read, listed, ran and wrote, and its environment) into `trommel-records-1` files: each passing test file's closure over the union graph as (node, hash) pairs, flagged wherever the run disagreed with the git snapshot. Shard files merge into one regardless of their order ([DECISIONS.md](DECISIONS.md) entry 64).
-- **Vitest recorder ([`packages/vitest`](packages/vitest/README.md)):** a coverage provider and a start-up preload collect that evidence while the tests run as usual. It works with Vitest 3 to 5. A record that may miss a dependency is flagged, and a flagged record never supports a skip. On Trommel's own suite it made 91 records, 71 of them unflagged, and none lacks a dependency that Vitest's own store names ([bench/README.md](bench/README.md); [DECISIONS.md](DECISIONS.md) entry 66).
+- **Vitest recorder ([`packages/vitest`](packages/vitest/README.md)):** a coverage provider and a start-up preload collect that evidence while the tests run as usual. It works with Vitest 3 to 5. A record that may miss a dependency is flagged, and a flagged record never supports a skip. It has recorded four suites on Vitest 3.0, 4.1, 5.0 and 5.1: Trommel's own (73 of 96 records unflagged), vuejs/core (184 of 184), hono (139 of 146) and excalidraw (154 of 154). In a check that overwrites every tracked file a record does not hold, each unflagged record's test still passed ([bench/README.md](bench/README.md); [DECISIONS.md](DECISIONS.md) entries 66, 68 and 69).
 - **CLI (`packages/cli`):** provides `graph`, `diff`, `plan --mode shadow --static`, `explain`, `record -- <command>`, and `record merge`. `--mode safe` and `--mode budget` are refused with exit code `2` until selection by records (M3) and durations (M7) exist, and every would-skip is labelled **unproven static reachability**.
 - **CI workflows & verification tools:**
-  - [ci.yml](.github/workflows/ci.yml): zero-dependency check, ESLint, `tsc --noEmit`, unit/property tests (`2,158 passed, 7 skipped` on Windows; `2,150 passed, 15 skipped` on Linux), the recorder's tests on Vitest 3.0.6 and 4.1.11, and DCO sign-off enforcement on PRs.
+  - [ci.yml](.github/workflows/ci.yml): zero-dependency check, ESLint, `tsc --noEmit`, unit/property tests (`2,306 passed, 8 skipped` on Windows; `2,298 passed, 16 skipped` on Linux), the recorder's tests on Vitest 3.0.6 and 4.1.11, and DCO sign-off enforcement on PRs.
   - [trommel.yml](.github/workflows/trommel.yml): shadow-mode walking skeleton (`plan` → sharded Vitest matrix via `TROMMEL_TEST_FILES` → `trommel-gate`, caching `map.smap` on pushes to `main`).
   - [golden.yml](.github/workflows/golden.yml) & [`tools/golden`](tools/golden/README.md): compares static graphs of 6 pinned OSS TypeScript repositories against TypeScript 6.0.3's parser and resolver on Ubuntu and Windows.
   - [corpus-collect.yml](.github/workflows/corpus-collect.yml) & `tools/corpus`: archives GitHub Actions metadata and permissive test-report artifacts for 25 repositories into [trommelci/trommel-corpus](https://github.com/trommelci/trommel-corpus).
@@ -131,18 +131,18 @@ What works in the repository at the current `main`:
 
 See [docs/architecture.md](docs/architecture.md) for the full algorithm specifications, data model, and verification strategy.
 
-### Stubs and planned system (the rest of M2, and M3–M10 — design only, not yet built)
+### Stubs and planned system (M3–M10 — design only, not yet built)
 
 The following components do **not** exist yet — they are placeholders or design specifications only:
 
 - **Empty workspace stubs:** [`packages/jest`](packages/jest/README.md), [`tools/toyrepo`](tools/toyrepo/README.md), and [`tools/replay`](tools/replay/README.md) currently contain `export {};`.
-- **Unbuilt CLI commands:** `init`, `run`, `gate`, `upload`, `verify`, and `doctor` are planned for M2–M6 and do not exist in `packages/cli`.
+- **Unbuilt CLI commands:** `init`, `run`, `gate`, `upload`, `verify`, and `doctor` are planned for M3–M6 and do not exist in `packages/cli`.
 - **Unbuilt backend & integrations (M5–M10):** there is no HTTP/WebSocket server, Postgres 18 schema/queue/RLS, blob store, GitHub App, OIDC trust-lane verification, SPRT flake quarantine, CUSUM duration detector, LPT/knapsack budget mode, pytest support, or React UI.
-- **M1's close:** all nine static-graph fixes of [HANDOFF.md §8](HANDOFF.md#8-after-day-10-the-rest-of-m1) are done, and no golden repository has an `open` check disagreement. T6 is met on the 6 golden repositories (DECISIONS 58), and the six golden-graph reviews' final passes are signed off (DECISIONS 62). Three gaps where a runner's or a tool's config decides what loads are suspended to M2 ([HANDOFF.md](HANDOFF.md) §10 item 19).
+- **M1's close:** all nine static-graph fixes of [HANDOFF.md §8](HANDOFF.md#8-after-day-10-the-rest-of-m1) are done, and no golden repository has an `open` check disagreement. T6 is met on the 6 golden repositories (DECISIONS 58), and the six golden-graph reviews' final passes are signed off (DECISIONS 62). Three gaps where a runner's or a tool's config decides what loads stay limits of the static map. Records close them (DECISIONS 68).
 
 ```mermaid
 flowchart LR
-  subgraph CI["Planned: CI runner (M2–M3)"]
+  subgraph CI["Planned: CI runner (M3)"]
     PLUG["Runner plugins<br/>Vitest · Jest · pytest (M2, M8)"] --> CLI["trommel CLI<br/>plan · run · record · verify (M3)"]
   end
   subgraph SRV["Planned: Self-hosted service (M5–M7)"]
@@ -158,7 +158,7 @@ flowchart LR
   classDef planned fill:#334155,stroke:#64748b,color:#f8fafc
   class PLUG,CLI,API,PG,CAS,WK,GH,UI planned
 ```
-*Planned target architecture (M2–M10 — design only; none of these server, plugin, App, or UI components exist yet).*
+*Planned target architecture (M3–M10 — design only, except the Vitest recorder; none of these server, plugin, App, or UI components exist yet).*
 
 ---
 
@@ -170,7 +170,7 @@ Milestones follow [docs/roadmap.md](docs/roadmap.md) and finish when their exit 
 flowchart TB
   subgraph P1["Selection core (M1–M4)"]
     direction LR
-    M1["M1: Static graph engine<br/>Done"] --> M2["M2: Dynamic recording<br/>Started"]
+    M1["M1: Static graph engine<br/>Done"] --> M2["M2: Dynamic recording<br/>Done"]
     M2 --> M3["M3: Safe selector + Lite<br/>Planned"]
     M3 --> M4["M4: Replay + K1 gate<br/>Planned"]
   end
@@ -188,18 +188,16 @@ flowchart TB
   M7 --> M8
 
   classDef done fill:#15803d,stroke:#22c55e,color:#ffffff
-  classDef started fill:#b45309,stroke:#f59e0b,color:#ffffff
   classDef planned fill:#334155,stroke:#64748b,color:#f8fafc
-  class M1 done
-  class M2 started
+  class M1,M2 done
   class M3,M4,M5,M6,M7,M8,M9,M10 planned
 ```
-*Milestone progression across M1–M10: M1 is done, M2 has started, and M3–M10 have not started.*
+*Milestone progression across M1–M10: M1 and M2 are done, and M3–M10 have not started.*
 
 | Milestone | Status | Built or remaining |
 |---|---|---|
-| **M1: Snapshots + static graph engine** | **Done** (DECISIONS 62) | **Built:** `core/git`, TS/JS lexer (with value-`require`, call-form, and regex-state fixes), union resolver (`r:`/`c:` hubs, object `browser`, `${configDir}`, symlinks, glob dialect normalization, `g:glob:<digest>` keys), npm/pnpm/yarn lockfile readers with a lockfile node for phantom dependencies, nested project lockfiles, `file:`/`link:`/`portal:` links, stylesheet scanning and `trommel.config.json` runner aliases, JSX automatic runtime imports, CSR graph (`trommel-static-6`) + `whyPath`, SMAP v0 codec, CLI (`graph`, `diff`, `plan`, `explain`), shadow CI skeleton, `tools/corpus` collector, `tools/golden` + CI.<br/>**Left open:** three gaps suspended to M2 and the precision costs for M4 ([HANDOFF.md](HANDOFF.md) §8 and §10 item 19). |
-| **M2: Dynamic recording** | **Started**: parts 1 and 2 of 3 merged ([#51](https://github.com/trommelci/trommel/pull/51), DECISIONS 64; [#54](https://github.com/trommelci/trommel/pull/54), DECISIONS 66) | **Built:** the record contract and core: `trommel-records-1` files from recorder evidence, shard-independent merge, `trommel record merge`; and the Vitest recorder: coverage provider, fs hooks, start-up preload, `trommel record -- <command>`.<br/>**Remaining:** the open-source runs and the overhead benchmark (T7). Jest recording moves after K1 (DECISIONS 63). |
+| **M1: Snapshots + static graph engine** | **Done** (DECISIONS 62) | **Built:** `core/git`, TS/JS lexer (with value-`require`, call-form, and regex-state fixes), union resolver (`r:`/`c:` hubs, object `browser`, `${configDir}`, symlinks, glob dialect normalization, `g:glob:<digest>` keys), npm/pnpm/yarn lockfile readers with a lockfile node for phantom dependencies, nested project lockfiles, `file:`/`link:`/`portal:` links, stylesheet scanning and `trommel.config.json` runner aliases, JSX automatic runtime imports, CSR graph (`trommel-static-6`) + `whyPath`, SMAP v0 codec, CLI (`graph`, `diff`, `plan`, `explain`), shadow CI skeleton, `tools/corpus` collector, `tools/golden` + CI.<br/>**Left open:** the precision costs for M4 ([HANDOFF.md](HANDOFF.md) §8). |
+| **M2: Dynamic recording** | **Done** (DECISIONS 64, 66, 68 and 69) | **Built:** the record contract and core: `trommel-records-1` files from recorder evidence, shard-independent merge, `trommel record merge`; and the Vitest recorder: coverage provider, fs hooks, start-up preload, `trommel record -- <command>`.<br/>**Recorded:** Trommel, vuejs/core, hono and excalidraw. T7, the cost of recording, is missed: +5% on Trommel, +40% on excalidraw, +54% on vuejs/core and +65% on hono, against a target of 25% (DECISIONS 69).<br/>**Left open:** precision costs for M4 (DECISIONS 68 item 6). Jest recording moves after K1 (DECISIONS 63). |
 | **M3: Safe selector + GitHub + Lite mode** | Not started (planned) | Union closure checks, `trommel run`/`gate`/`verify`, SMAP record layer, signed/unsigned proofs, Lite-mode cache trust, ≥10k-mutant seeded gate. |
 | **M4: Replay harness + kill gate (K1)** | Not started (planned) | Containerized historical replay (`tools/replay` stub) across ≥5 repos × ≥200 commits; K1 kill/pivot check (T1). |
 | **M5: Server core** | Not started (planned) | Postgres 18 schema + RLS + `SKIP LOCKED` job queue, CAS blob store, select API v1, OIDC/JWKS, degraded run-all fallback (T8). |

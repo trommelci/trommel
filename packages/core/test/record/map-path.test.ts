@@ -82,6 +82,13 @@ describe('mapLocation', () => {
     expect(mapLocation('/@id//repo/src/a.ts?v=1', 'run', npmCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
   });
 
+  // Vitest 3 asks the disk for such an id as if it were a path, and nothing is there.
+  it("takes a file event's path as it is: a folder named @fs or @id on the disk is outside the repository", () => {
+    for (const loc of ['/@fs/repo/src/a.ts', '/@fs//repo/src/a.ts', '/@id//repo/src/a.ts']) {
+      expect(mapLocation(loc, 'read', npmCtx)).toEqual({ kind: 'none', why: 'outside' });
+    }
+  });
+
   it('maps Windows paths and file: URLs to the same repository nodes', () => {
     for (const loc of ['C:\\repo\\src\\a.ts', 'c:/repo/src/a.ts', 'file:///C:/repo/src/a.ts', '/@fs/C:/repo/src/a.ts?import']) {
       expect(mapLocation(loc, 'run', winCtx)).toEqual({ kind: 'nodes', nodes: ['f:src/a.ts'] });
@@ -215,6 +222,47 @@ describe('mapLocation', () => {
     expect(mapLocation('/repo/node_modules/@scope/dup/index.js', 'run', pnpmLinkCtx)).toEqual({
       kind: 'unmapped',
       detail: 'node_modules/@scope/dup/index.js',
+    });
+  });
+
+  it('a module that Vite makes itself is no file', () => {
+    const ctx = makeContext({ 'src/a.ts': '' });
+    for (const id of ['__vite-browser-external:fs', '__vite-browser-external:node:url', '\0vite/dynamic-import-helper.js', '\0vite\\dynamic-import-helper.js', 'util']) {
+      expect(mapLocation(id, 'run', ctx), id).toEqual({ kind: 'none', why: 'runner' });
+    }
+    for (const id of ['__vite-browser-external', '__vite-browser-external:./a.js', '\0vite/other.js', '\0plugin/dynamic-import-helper.js']) {
+      expect(mapLocation(id, 'run', ctx).kind, id).toBe('unmapped');
+    }
+    expect(mapLocation('util', 'read', ctx).kind).toBe('unmapped');
+  });
+
+  it('maps a virtual-store copy of the root package, which a member links', () => {
+    const lock = [
+      "lockfileVersion: '9.0'",
+      'importers:',
+      '  .: {}',
+      '  adapters/one:',
+      '    dependencies:',
+      '      foo:',
+      '        specifier: workspace:*',
+      '        version: link:../..',
+      'packages:',
+      '  foo@1.0.0:',
+      '    resolution: {integrity: sha512-foo}',
+      'snapshots:',
+      '  foo@1.0.0: {}',
+      '',
+    ].join('\n');
+    const ctx = makeContext({
+      'package.json': '{"name":"foo"}',
+      'pnpm-workspace.yaml': "packages:\n  - 'adapters/*'\n",
+      'pnpm-lock.yaml': lock,
+      'adapters/one/package.json': '{"name":"one"}',
+      'index.js': 'root',
+    });
+    expect(mapLocation('/repo/node_modules/.pnpm/foo@1.0.0/node_modules/foo/index.js', 'run', ctx)).toEqual({
+      kind: 'nodes',
+      nodes: ['f:index.js', 'p:pnpm:foo@*'],
     });
   });
 

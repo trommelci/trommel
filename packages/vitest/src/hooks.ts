@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
-import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { createRequire, registerHooks, syncBuiltinESMExports, type ResolveFnOutput, type ResolveHookContext } from 'node:module';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { setImmediate } from 'node:timers';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import util from 'node:util';
 
 import type { ChildStart, FileEvent, FileOp, NativeReader, ObservedResolution } from '@trommel/core';
@@ -480,7 +480,7 @@ export function recorderState(): RecorderState | null {
 }
 
 /**
- * Install fs, child_process, worker_threads, Module._resolveFilename, and env hooks on this thread.
+ * Install fs, child_process, worker_threads, Module._resolveFilename, ES module resolution, and env hooks on this thread.
  * Idempotent per thread: later calls return the first installed state.
  */
 export function installHooks(options: HookOptions): RecorderState {
@@ -2015,11 +2015,51 @@ export function installHooks(options: HookOptions): RecorderState {
         resolutions.push({ importer, specifier: request, target, via: 'require' });
         return resolved;
       } catch (err: unknown) {
-        resolutions.push({ importer, specifier: request, target: null, via: 'require' });
+        // With `paths`, a relative request starts at each of them, and not at the importer.
+        const paths: unknown = isObjectRecord(resolveOptions) ? resolveOptions['paths'] : undefined;
+        const bases = Array.isArray(paths) && /^\.\.?(?:[/\\]|$)/.test(request) ? paths.filter((base) => typeof base === 'string') : null;
+        for (const specifier of bases === null ? [request] : bases.map((base) => resolve(absolute(base), request))) {
+          resolutions.push({ importer, specifier, target: null, via: 'require' });
+        }
         throw err;
       }
     };
   }
+
+  // Node resolves an ES module inside the runtime, so what an `import()` or an `import.meta.resolve` found, or did
+  // not find, shows only here. A file in `node_modules` is the lockfile's to decide.
+  const pathOfUrl = (url: string): string => {
+    try {
+      // From a folder's address Node looks in the folder, as `createRequire` does.
+      return realPathOf(fileURLToPath(url.endsWith('/') ? `${url}noop.js` : url));
+    } catch {
+      return url; // An address that no file of this system has.
+    }
+  };
+  const logImport = (specifier: string, context: ResolveHookContext, url: string | null): void => {
+    // A script that names no file has no address, and Node looks from the working directory.
+    const { parentURL = `${pathToFileURL(process.cwd()).href}/`, conditions } = context;
+    if (!isActive() || !parentURL.startsWith('file:') || conditions.includes('require')) {
+      return;
+    }
+    const target = url?.startsWith('file:') === true ? pathOfUrl(url) : null;
+    if (url === null || (target !== null && !/[/\\]node_modules[/\\]/.test(target))) {
+      resolutions.push({ importer: pathOfUrl(parentURL), specifier, target, via: 'import' });
+    }
+  };
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      let found: ResolveFnOutput;
+      try {
+        found = nextResolve(specifier, context);
+      } catch (error: unknown) {
+        logImport(specifier, context, null);
+        throw error;
+      }
+      logImport(specifier, context, found.url);
+      return found;
+    },
+  });
 
   try {
     syncBuiltinESMExports();

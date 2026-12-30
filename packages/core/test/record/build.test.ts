@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { envHash } from '../../src/environment.ts';
 import { ENGINE, fileHash } from '../../src/graph/static.ts';
 import { buildRecords } from '../../src/record/build.ts';
-import type { FileEvent, Window } from '../../src/record/evidence.ts';
+import type { FileEvent, RunEvidence, Window } from '../../src/record/evidence.ts';
 import { closureDigest, encodeRecords } from '../../src/record/file.ts';
 import { EvidenceError } from '../../src/record/scope.ts';
 import { RECORDER, type TestRecord } from '../../src/record/types.ts';
@@ -610,6 +610,171 @@ describe('buildRecords', () => {
     );
     const { file } = buildRecords({ ...base, windows }, makeBuildContext());
     expect(recordOf(file.records, 'test/a.test.ts').envRead).toEqual(['CI', 'TZ']);
+  });
+
+  describe('a file that a package loaded by name (DECISIONS 68)', () => {
+    const lock = JSON.stringify({
+      name: 'repo',
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'repo', workspaces: ['packages/*'] },
+        'node_modules/member': { resolved: 'packages/member', link: true },
+        'node_modules/third': { version: '1.0.0', integrity: 'sha512-third' },
+        'packages/member': { name: 'member', version: '1.0.0' },
+      },
+    });
+    const files = {
+      ...REPO_FILES,
+      'package.json': '{"name":"repo","workspaces":["packages/*"]}\n',
+      'package-lock.json': lock,
+      'packages/member/package.json': '{"name":"member","version":"1.0.0","main":"a.json"}\n',
+      'packages/member/a.json': '"one"\n',
+      'packages/stub/package.json': '{"name":"stub","main":"../member/a.json"}\n',
+      'fixtures/page.html': '<p></p>\n',
+      'pages/page.html': '<p></p>\n',
+    };
+    const DECIDERS = ['f:packages/member/package.json', 'd:packages/member', 'd:packages', 'd:'];
+    const THIRD = '/repo/node_modules/third/index.js';
+    const MEMBER = '/repo/packages/member/a.json';
+
+    /** The closures of tests a and b when b's window also ran `third` and saw `more`. */
+    const closuresWith = (more: Partial<Window>, run: Partial<RunEvidence> = {}) => {
+      const base = runEvidence(run);
+      const windows = base.windows.map((w) =>
+        w.testFiles[0] === '/repo/test/b.test.ts'
+          ? { ...w, scripts: [...w.scripts, THIRD], files: more.files ?? [], resolutions: more.resolutions ?? [] }
+          : w,
+      );
+      const { file } = buildRecords({ ...base, windows }, makeBuildContext({ files }));
+      const keysOf = (test: string) => {
+        const record = recordOf(file.records, test);
+        expect(record.flags).toEqual([]);
+        return record.closure.map(([key]) => key);
+      };
+      return { a: keysOf('test/a.test.ts'), b: keysOf('test/b.test.ts') };
+    };
+
+    it('brings what chose it, for a require that a package made', () => {
+      const required = { importer: THIRD, specifier: 'member', target: MEMBER, via: 'require' as const };
+      const { a, b } = closuresWith({ resolutions: [required] });
+      expect(b).toEqual(expect.arrayContaining(DECIDERS));
+      expect(a).not.toContain('f:packages/member/package.json');
+      // Another package.json may name the file too.
+      expect(b).toContain('f:packages/stub/package.json');
+    });
+
+    it('brings what chose it, for a read: Node says nothing about who imported an ES module', () => {
+      const { a, b } = closuresWith({ files: [read(MEMBER, 20)] });
+      expect(b).toEqual(expect.arrayContaining(DECIDERS));
+      expect(a).not.toContain('f:packages/member/package.json');
+    });
+
+    it('brings what chose it into every record, for a read of the main process', () => {
+      const { a, b } = closuresWith({}, { files: [read(MEMBER, 1)] });
+      expect(a).toEqual(expect.arrayContaining(DECIDERS));
+      expect(b).toEqual(expect.arrayContaining(DECIDERS));
+    });
+
+    // How another test imports the file says nothing about how the package found it.
+    it('brings what chose it, although a repository file imports it and Vite transformed it', () => {
+      const base = runEvidence();
+      const run = {
+        transformed: [...base.transformed, { file: MEMBER, deps: [] }],
+        resolutions: [
+          ...base.resolutions,
+          { importer: '/repo/src/x.ts', specifier: '../packages/member/a.json', target: MEMBER, via: 'vite' as const },
+        ],
+      };
+      const { b } = closuresWith({ files: [read(MEMBER, 20)] }, run);
+      expect(b).toEqual(expect.arrayContaining(DECIDERS));
+    });
+
+    // `try { require('member/plugin') } catch {}`: a file that comes to be there changes what the package does.
+    it.each([
+      ['a name of the repository', 'member/plugin', 'd:packages/member'],
+      ['an absolute path', '/repo/tool/x.config.js', 'd:tool'],
+      ['a relative path', '../../tool/x.config.js', 'd:tool'],
+      ['a relative path through a link', '../member/plugin', 'd:packages/member'],
+    ])('brings what would change a require that found nothing: %s', (_name, specifier, node) => {
+      const missed = { importer: THIRD, specifier, target: null, via: 'require' as const };
+      const { a, b } = closuresWith({ resolutions: [missed] });
+      expect(b).toContain(node);
+      expect(a).not.toContain(node);
+    });
+
+    // On Windows, Node takes `.\` for a relative path too.
+    it.each(['..\\..\\tool\\x.config.js', '..\\../tool/x.config.js'])('brings what would change it on Windows: %s', (specifier) => {
+      const base = runEvidence();
+      const missed = { importer: THIRD, specifier, target: null, via: 'require' as const };
+      const windows = base.windows.map((w) => ({ ...w, scripts: [...w.scripts, THIRD], resolutions: [missed] }));
+      const run = JSON.parse(JSON.stringify({ ...base, windows }).replaceAll('/repo', 'C:/repo')) as RunEvidence;
+      const { file } = buildRecords(run, makeBuildContext({ files }));
+      expect(recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key)).toContain('d:tool');
+    });
+
+    // Config loaders ask from a path of the working directory, which need not be a file.
+    it.each(['/repo/noop.js', '/repo/package.json'])('brings what chose it, for a require made from %s', (importer) => {
+      const required = { importer, specifier: 'member', target: MEMBER, via: 'require' as const };
+      const { b } = closuresWith({ resolutions: [required] });
+      expect(b).toEqual(expect.arrayContaining(['f:packages/member/package.json', 'f:packages/member/a.json']));
+      const inMain = closuresWith({}, { resolutions: [...runEvidence().resolutions, required] });
+      expect(inMain.a).toContain('f:packages/member/package.json');
+    });
+
+    // Node says which file asked, and not whether code made from a string did.
+    it.each([
+      ['a file: URL', 'file:///repo/conf/local.mjs', 'd:conf'],
+      ['a name of the repository', 'member/plugin', 'd:packages/member'],
+      ["a name of its own package's imports", '#plugin', 'd:src'],
+    ])('brings what would change an import that found nothing, for a repository file too: %s', (_name, specifier, node) => {
+      const missed = { importer: '/repo/src/x.ts', specifier, target: null, via: 'import' as const };
+      const { a, b } = closuresWith({ resolutions: [missed] });
+      expect(b).toContain(node);
+      expect(a).not.toContain(node);
+    });
+
+    it('brings what chose it, for a file that a package only found', () => {
+      const found = { importer: THIRD, specifier: 'member/page', target: '/repo/pages/page.html', via: 'import' as const };
+      const { a, b } = closuresWith({ resolutions: [found] });
+      expect(b).toContain('d:pages');
+      expect(a).not.toContain('d:pages');
+    });
+
+    it('brings what would fill an entry that names no file', () => {
+      const withMain = { ...files, 'packages/member/package.json': '{"name":"member","version":"1.0.0","main":"./lib/main.js"}\n' };
+      const base = runEvidence();
+      const windows = base.windows.map((w) => ({ ...w, files: [read(MEMBER, 20)] }));
+      const { file } = buildRecords({ ...base, windows }, makeBuildContext({ files: withMain }));
+      expect(recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key)).toContain('d:packages/member/lib');
+    });
+
+    it('brings nothing for a package that is not installed', () => {
+      const missed = { importer: THIRD, specifier: 'bufferutil', target: null, via: 'require' as const };
+      const { b } = closuresWith({ resolutions: [missed] });
+      expect(b).not.toContain('d:');
+    });
+
+    it('brings nothing for a read the runner made, or of a file that Node does not load', () => {
+      const { b } = closuresWith({ files: [read('/repo/fixtures/page.html', 20)] }, { files: [read(MEMBER, 1, BY_RUNNER)] });
+      expect(b).toContain('f:fixtures/page.html');
+      expect(b).not.toContain('d:fixtures');
+      expect(b).not.toContain('d:packages/member');
+    });
+  });
+
+  it("holds what Vite would have taken first by a project's own extensions", () => {
+    const keysWith = (extensions?: readonly string[]) => {
+      const project = projectEvidence(extensions === undefined ? {} : { extensions });
+      const { file } = buildRecords(runEvidence({ projects: [project] }), makeBuildContext());
+      return recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key);
+    };
+    expect(keysWith(['.web.ts', '.ts'])).toContain('f:src/b.web.ts');
+    expect(keysWith()).not.toContain('f:src/b.web.ts');
+  });
+
+  it('a transformed module that a repository file imports brings nothing more', () => {
+    const { file } = buildRecords(runEvidence(), makeBuildContext());
+    expect(recordOf(file.records, 'test/b.test.ts').closure.map(([key]) => key)).not.toContain('d:src');
   });
 
   it('reports each test, what is unrecorded, and what lies outside', () => {

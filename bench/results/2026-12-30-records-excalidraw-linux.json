@@ -1,0 +1,83 @@
+{
+  "benchmark": "records",
+  "closureCheck": {
+    "misses": [],
+    "overwrittenMedian": 433,
+    "runs": 308,
+    "trackedFiles": 1342,
+    "unstable": [],
+    "verdicts": {
+      "holds": 154,
+      "miss": 0,
+      "unstable": 0
+    }
+  },
+  "command": "trommel record -- node node_modules/vitest/vitest.mjs run --minWorkers=1 --maxWorkers=4",
+  "couldSupportASkip": 3,
+  "environment": {
+    "node": "v24.21.0",
+    "os": "Ubuntu in WSL 2, Windows 11",
+    "vite": "6.2.0",
+    "vitest": "3.0.6"
+  },
+  "flaggedRecords": [],
+  "heldByMost": [
+    {
+      "node": "u:packages/excalidraw/subset/woff2/woff2-bindings.ts",
+      "records": 151
+    },
+    {
+      "node": "u:packages/excalidraw/actions/actionProperties.tsx",
+      "records": 49
+    },
+    {
+      "node": "u:packages/excalidraw/components/main-menu/DefaultItems.tsx",
+      "records": 49
+    }
+  ],
+  "outcomes": {
+    "plain": {
+      "failed": 0,
+      "files": 154,
+      "notRun": 48,
+      "passed": 2715
+    },
+    "recorded": {
+      "failed": 0,
+      "files": 154,
+      "notRun": 48,
+      "passed": 2715
+    },
+    "sameTests": true
+  },
+  "recorder": "trommel @ 7ac5b88ef17d9cac62fa841be784c5482f835854",
+  "repo": "excalidraw/excalidraw @ 2c3dcc06ec807e81ab9437eceb1a8f7a3c590743",
+  "summary": {
+    "cleared": {
+      "lexer": 3885,
+      "non-literal": 113
+    },
+    "closure": {
+      "max": 9501,
+      "median": 9491
+    },
+    "dynamicOnly": {
+      "median": 5547,
+      "total": 912853
+    },
+    "flagDetails": {},
+    "flagged": {},
+    "reachUncertain": {
+      "recorded": 151,
+      "recordedTests": 151,
+      "static": 154
+    },
+    "records": 154,
+    "testFiles": 154,
+    "unflagged": 154,
+    "unrecorded": {}
+  },
+  "uncertainFiles": 4,
+  "unrecorded": []
+}
+

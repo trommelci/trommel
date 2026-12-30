@@ -53,6 +53,12 @@ describe('hooks', () => {
     }
   });
 
+  it('a failed import throws what Node throws, wherever its script says it is', { timeout: 120_000 }, () => {
+    const [before, after] = JSON.parse(runChild('import-virtual', makeTmp())) as [string[], string[]];
+    expect(before).not.toContain('found');
+    expect(after).toEqual(before);
+  });
+
   it('existsSync miss gives stat with found null and deepest existing ancestor realpath', { timeout: 120_000 }, () => {
     const tmp = makeTmp();
     const a = join(tmp, 'a');

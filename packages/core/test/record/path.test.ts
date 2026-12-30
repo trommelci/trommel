@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { toRepoPath } from '../../src/record/path.ts';
 
 describe('toRepoPath', () => {
+  it('answers for the root it is given, whichever root was asked about before', () => {
+    expect(toRepoPath('/one', '/one/a.ts')).toBe('a.ts');
+    expect(toRepoPath('/two', '/one/a.ts')).toBeNull();
+    expect(toRepoPath('/two', '/two/a.ts')).toBe('a.ts');
+    expect(toRepoPath('/one', '/one/a.ts')).toBe('a.ts');
+  });
+
   it.each([
     ['/repo', '/repo/src/a.ts', 'src/a.ts'],
     ['/repo', '/repo', ''],

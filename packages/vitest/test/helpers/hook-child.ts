@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import util from 'node:util';
+import vm from 'node:vm';
 import { Worker } from 'node:worker_threads';
 
 import { installHooks, recorderState } from '../../src/hooks.ts';
@@ -226,6 +227,27 @@ if (scenario === 'clock-worker') {
       formattedAfterRead,
     }),
   );
+} else if (scenario === 'import-virtual') {
+  // Scripts that say they are at an address no file can have, or at one that only another system can.
+  const codes = async (): Promise<string[]> => {
+    const found: string[] = [];
+    for (const filename of ['file:///virtual/x.js', 'file://server/share/x.js', 'file:///C:/virtual/x.js']) {
+      // On Linux Node 24 itself aborts when a script at an address with a host imports a package's name.
+      const names = filename.startsWith('file:///') ? ['gone', '#gone', 'http://['] : [];
+      for (const specifier of ['./gone.js', ...names]) {
+        const script = new vm.Script(`import(${JSON.stringify(specifier)})`, {
+          filename,
+          importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+        });
+        const imported = script.runInThisContext() as Promise<unknown>;
+        found.push(await imported.then(() => 'found', (error: unknown) => (error as { code: string }).code));
+      }
+    }
+    return found;
+  };
+  const before = await codes();
+  installHooks({ role: 'worker', allowedChild: () => false });
+  process.stdout.write(JSON.stringify([before, await codes()]));
 } else {
   const state = installHooks({ role: 'worker', allowedChild: () => false });
 

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -28,6 +28,25 @@ function recordFixture(
   }
   const file = parseRecords(fs.readFileSync(join(repo, '.trommel', 'records.json'), 'utf8'));
   return { status: res.status, stderr: res.stderr, file };
+}
+
+/** What `recordFixture` does, beside other tests: the records file, once the run has passed. */
+async function recordConcurrently(repo: string): Promise<RecordsFile> {
+  await new Promise<void>((done, fail) => {
+    execFile(
+      process.execPath,
+      [CLI_MAIN, 'record', '--', 'node', vitestBin(), 'run', '--config', 'fixture.config.js'],
+      { cwd: repo, env: cleanEnv(), encoding: 'utf8' },
+      (error, stdout, stderr) => {
+        if (error === null) {
+          done();
+        } else {
+          fail(new Error(`trommel record failed:\n${stderr}\n${stdout}`));
+        }
+      },
+    );
+  });
+  return parseRecords(fs.readFileSync(join(repo, '.trommel', 'records.json'), 'utf8'));
 }
 
 describe('the three gaps of DECISIONS 59', () => {
@@ -71,6 +90,42 @@ describe('the three gaps of DECISIONS 59', () => {
     expect(file.records).toHaveLength(2);
     const rec = file.records.find((r) => r.test === 'test/style.test.js')!;
     expect(rec.closure.map(([k]) => k)).toContain('f:styles/partials/_theme.fsass');
+  });
+
+  it('gap 2 with the real Sass: a load path decides the partial', { timeout: 120_000 }, (context) => {
+    const sass = installedPackages(['sass']);
+    if (sass === null) {
+      context.skip('no sass beside this Vitest');
+      return;
+    }
+    const repo = fixtureRepo('caller-rule', {
+      installed: true,
+      remove: ['test/other.test.js', 'test/theme.test.js'],
+      extra: {
+        ...sass.files,
+        'fixture.config.js': [
+          "import { resolve } from 'node:path';",
+          "const paths = [resolve('styles/first'), resolve('styles/partials')];",
+          '// Sass reads the first of the two in its present API, and the second in its legacy one.',
+          'const scss = { loadPaths: paths, includePaths: paths };',
+          'export default { css: { preprocessorOptions: { scss } }, test: { globals: true, css: true } };',
+          '',
+        ].join('\n'),
+        'styles/first/.gitkeep': '',
+        'styles/partials/_theme.scss': '$c: dark;\n',
+        'styles/main.scss': "@use 'theme';\na { content: theme.$c; }\n",
+        'test/sass.test.js': "import css from '../styles/main.scss?inline';\ntest('t', () => { expect(css).toContain('dark'); });\n",
+      },
+    });
+    dirs.push(repo);
+    sass.copyInto(repo);
+
+    const rec = recordFixture(repo).file.records.find((r) => r.test === 'test/sass.test.js')!;
+    const keys = rec.closure.map(([key]) => key);
+    expect(keys).toContain('f:styles/partials/_theme.scss');
+    // A partial added to the earlier load path would win, so its absence or that folder is in the record.
+    expect(keys.some((key) => key === 'f:styles/first/_theme.scss' || key === 'd:styles/first')).toBe(true);
+    expect(rec.flags).toEqual([]);
   });
 
   it('gap 3: an alias the config does not declare', { timeout: 120_000 }, () => {
@@ -162,6 +217,391 @@ describe('the three gaps of DECISIONS 59', () => {
     const otherRec = file.records.find((r) => r.test === 'test/other.test.js')!;
     expect(appRec.closure.map(([k]) => k)).not.toContain('f:src/theme.js');
     expect(otherRec.closure.map(([k]) => k)).not.toContain('f:src/theme.js');
+  });
+});
+
+describe("the project's own extensions", () => {
+  const closureWith = (extensions: readonly string[]): readonly string[] => {
+    const repo = fixtureRepo('gap-workspace', {
+      installed: true,
+      extra: {
+        'fixture.config.js':
+          `export default { resolve: { extensions: ${JSON.stringify(extensions)} }, test: { globals: true, dir: 'test', include: ['**/*.test.js'] } };\n`,
+        'src/deep/c.js': "export const c = 'one';\n",
+        'test/uses-third.test.js': "import { c } from '../src/deep/c';\ntest('t', () => { expect(c).toBe('one'); });\n",
+      },
+    });
+    try {
+      const rec = recordFixture(repo).file.records.find((r) => r.test === 'test/uses-third.test.js')!;
+      expect(rec.flags).toEqual([]);
+      return rec.closure.map(([key]) => key);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  };
+
+  // Vite 8 tries them inside Rolldown, where no event shows it.
+  it('holds the file that an earlier one of them would find', { timeout: 120_000 }, () => {
+    expect(closureWith(['.web.js', '.js'])).toContain('f:src/deep/c.web.js');
+  });
+
+  it("adds nothing for a list of Vite's own ones, whose places the static resolver tries", { timeout: 120_000 }, () => {
+    const closure = closureWith(['.js', '.mjs', '.ts', '.json']);
+    expect(closure).toContain('r:src/deep/c');
+    expect(closure).not.toContain('f:src/deep/c.json');
+  });
+});
+
+// The package `third` loads a workspace member by name, which it does not declare. What chose the member's file
+// must be in the record: each `holds` names a node that an edit changes when it makes `third` load another file
+// (DECISIONS 68). The search for test files reads `test/` alone, so it lists none of the member's folders.
+describe('gap 1: what chose the file of a workspace member', () => {
+  interface Case {
+    readonly name: string;
+    readonly member: object;
+    readonly files: Readonly<Record<string, string>>;
+    readonly holds: readonly string[];
+    /** The text of `third`; `require('member')` without it. */
+    readonly third?: string;
+    /** The name `third` imports as an ES module, which makes it one. */
+    readonly esm?: string;
+    readonly remove?: readonly string[];
+    readonly links?: Readonly<Record<string, string>>;
+  }
+
+  const VALUE = { json: '"one"\n', cjs: "module.exports = 'one';\n" };
+  const MEMBER = 'f:packages/member/package.json';
+  const THIRD = 'node_modules/third/index.js';
+  const AWAITS_THIRD =
+    "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\ntest('t', async () => { expect((await require('third')).default).toBe('one'); });\n";
+  const PNPM_LOCK = [
+    "lockfileVersion: '9.0'",
+    '',
+    'settings:',
+    '  autoInstallPeers: true',
+    '  excludeLinksFromLockfile: false',
+    '',
+    'importers:',
+    '',
+    '  .:',
+    '    dependencies:',
+    '      third:',
+    '        specifier: ^1.0.0',
+    '        version: 1.0.0',
+    '',
+    '  packages/member: {}',
+    '',
+    'packages:',
+    '',
+    '  third@1.0.0:',
+    '    resolution: {integrity: sha512-AAAA==}',
+    '',
+    'snapshots:',
+    '',
+    '  third@1.0.0: {}',
+    '',
+  ].join('\n');
+
+  it.concurrent.each<Case>([
+    {
+      name: 'a JSON entry',
+      member: { main: 'a.json' },
+      files: { 'packages/member/a.json': VALUE.json },
+      holds: [MEMBER],
+    },
+    {
+      name: 'a JSON file behind exports, imported as an ES module',
+      member: { type: 'module', exports: { './d.json': './d.json' } },
+      files: { 'packages/member/d.json': VALUE.json },
+      esm: 'member/d.json',
+      holds: [MEMBER],
+    },
+    {
+      name: 'an entry without an extension, JSON',
+      member: { main: './a' },
+      files: { 'packages/member/a.json': VALUE.json },
+      holds: ['d:packages/member'],
+    },
+    {
+      name: 'an entry without an extension, script',
+      member: { main: './a' },
+      files: { 'packages/member/a.js': VALUE.cjs, 'packages/member/tsconfig.json': '{}\n' },
+      holds: ['d:packages/member'],
+    },
+    {
+      name: 'an entry that is a folder',
+      member: { main: './lib' },
+      files: {
+        'packages/member/lib/index.js': VALUE.cjs,
+        'packages/member/lib/package.json': '{}\n',
+        'packages/member/tsconfig.json': '{}\n',
+      },
+      holds: [MEMBER, 'd:packages/member', 'd:packages/member/lib'],
+    },
+    {
+      // Node looks for it from the link, so it finds the one of `node_modules/other`.
+      name: 'an entry outside the member',
+      member: { main: '../other/a.js' },
+      files: {
+        'packages/other/a.js': VALUE.cjs,
+        'packages/other/package.json': '{"name":"other","version":"1.0.0"}\n',
+        'package-lock.json': `${JSON.stringify({
+          name: 'gap-workspace',
+          version: '1.0.0',
+          lockfileVersion: 3,
+          packages: {
+            '': { name: 'gap-workspace', version: '1.0.0', workspaces: ['packages/*'] },
+            'node_modules/member': { resolved: 'packages/member', link: true },
+            'node_modules/other': { resolved: 'packages/other', link: true },
+            'node_modules/third': { version: '1.0.0', integrity: 'sha512-AAAA==' },
+            'packages/member': { version: '1.0.0' },
+            'packages/other': { version: '1.0.0' },
+          },
+        })}\n`,
+      },
+      links: { 'node_modules/member': 'packages/member', 'node_modules/other': 'packages/other' },
+      holds: [MEMBER],
+    },
+    {
+      name: 'a folder of the member that points at another one',
+      member: { main: './index.js' },
+      files: { 'packages/member/server/package.json': '{"main":"../src/a.json"}\n', 'packages/member/src/a.json': VALUE.json },
+      third: "module.exports = require('member/server');\n",
+      holds: ['f:packages/member/server/package.json'],
+    },
+    {
+      // The member's own test imports the file through Vite, in the same run.
+      name: 'a file that another test imports',
+      member: { type: 'module', exports: { './d.json': './d.json' } },
+      files: {
+        'packages/member/d.json': VALUE.json,
+        'test/member.test.js': "import value from '../packages/member/d.json';\ntest('own', () => { expect(value).toBe('one'); });\n",
+      },
+      esm: 'member/d.json',
+      holds: [MEMBER],
+    },
+    {
+      name: 'a script that another test imports',
+      member: { type: 'module', exports: './lib/a.js' },
+      files: {
+        'packages/member/lib/a.js': "export default 'one';\n",
+        'packages/member/lib/package.json': '{"type":"module"}\n',
+        'test/member.test.js': "import value from '../packages/member/lib/a.js';\ntest('own', () => { expect(value).toBe('one'); });\n",
+      },
+      esm: 'member',
+      holds: [MEMBER],
+    },
+    {
+      name: 'a file of the member that is not there',
+      member: { main: './index.js' },
+      files: { 'packages/member/lib/other.js': VALUE.cjs },
+      third: "let value = 'one';\ntry { value = require('member/plugin'); } catch {}\nmodule.exports = value;\n",
+      holds: [MEMBER, 'd:packages/member', 'd:packages/member/lib'],
+    },
+    {
+      name: 'a file at a path that is not there',
+      member: { main: './index.js' },
+      files: {},
+      third: "let value = 'one';\ntry { value = require(process.cwd() + '/tool/x.config.js'); } catch {}\nmodule.exports = value;\n",
+      holds: ['d:tool'],
+    },
+    {
+      name: 'a file that a package looks for from another folder',
+      member: { main: './index.js' },
+      files: {},
+      third: "let value = 'one';\ntry { value = require(require.resolve('./tool/x.config.js', { paths: [process.cwd()] })); } catch {}\nmodule.exports = value;\n",
+      holds: ['d:tool'],
+    },
+    {
+      name: 'a file of the member that an import does not find',
+      member: { type: 'module', exports: './index.js' },
+      files: {
+        'packages/member/plugin.js': "export default 'two';\n",
+        'node_modules/third/index.js':
+          "let value = 'one';\ntry { value = (await import('member/plugin')).default; } catch {}\nexport default value;\n",
+      },
+      esm: 'member',
+      holds: [MEMBER, 'd:packages/member'],
+    },
+    {
+      name: 'a file that an import does not find at a path',
+      member: { type: 'module', exports: './index.js' },
+      files: {
+        'node_modules/third/index.js':
+          "let value = 'one';\ntry { value = (await import(new URL('../../tool/x.config.js', import.meta.url).href)).default; } catch {}\nexport default value;\n",
+      },
+      esm: 'member',
+      holds: ['d:tool'],
+    },
+    {
+      name: 'a script imported by generated code',
+      member: { type: 'module', exports: './lib/a.js' },
+      files: { 'packages/member/lib/a.js': "export default 'one';\n", 'test/uses-third.test.js': AWAITS_THIRD },
+      third: "module.exports = new Function('u', 'return import(u)')('member');\n",
+      holds: ['f:packages/member/lib/a.js', MEMBER],
+    },
+    {
+      name: 'a JSON file imported by generated code',
+      member: { type: 'module', exports: { './d.json': './d.json' } },
+      files: { 'packages/member/d.json': VALUE.json, 'test/uses-third.test.js': AWAITS_THIRD },
+      third: "module.exports = new Function('u', 'return import(u, { with: { type: \"json\" } })')('member/d.json');\n",
+      holds: ['f:packages/member/d.json', MEMBER],
+    },
+    {
+      name: 'an import that finds a file it cannot load',
+      member: { type: 'module', main: './src/index.tsx' },
+      files: {
+        'packages/member/src/index.tsx': "export default 'two';\n",
+        'packages/member/src/package.json': '{"type":"module"}\n',
+        [THIRD]: "let value = 'one';\ntry { value = (await import('member')).default; } catch {}\nexport default value;\n",
+      },
+      esm: 'member',
+      holds: [MEMBER],
+    },
+    {
+      name: 'a file that import.meta.resolve finds, and a package reads',
+      member: { type: 'module', exports: { './page': './a.yaml' } },
+      files: {
+        'packages/member/a.yaml': 'one',
+        [THIRD]: "import fs from 'node:fs';\nexport default fs.readFileSync(new URL(import.meta.resolve('member/page')), 'utf8');\n",
+      },
+      esm: 'member',
+      holds: [MEMBER],
+    },
+    {
+      name: 'a file that import.meta.resolve finds, and nothing reads',
+      member: { type: 'module', exports: { './page': './lib/one.js' } },
+      files: {
+        'packages/member/lib/one.js': '',
+        'packages/member/lib/package.json': '{"type":"module"}\n',
+        [THIRD]: "export default import.meta.resolve('member/page').split('/').at(-1).slice(0, 3);\n",
+      },
+      esm: 'member',
+      holds: [MEMBER],
+    },
+    {
+      // How a config loader asks: from a path of the working directory, where there need be no file.
+      name: 'a file found from the working directory',
+      member: { exports: { './page': './a.yaml' } },
+      files: { 'packages/member/a.yaml': 'one' },
+      third:
+        "const { createRequire } = require('node:module');\nconst path = createRequire(process.cwd() + '/noop.js').resolve('member/page');\nmodule.exports = require('node:fs').readFileSync(path, 'utf8');\n",
+      holds: [MEMBER],
+    },
+    {
+      name: 'an entry that names no file, with an index.js beside it',
+      member: { main: './lib/main.js' },
+      files: { 'packages/member/index.js': VALUE.cjs, 'packages/member/lib/other.js': '' },
+      holds: ['d:packages/member/lib'],
+    },
+    {
+      name: 'a folder whose entry names no file',
+      member: { main: './index.js' },
+      files: { 'tool/package.json': '{"main":"./lib/main.js"}\n', 'tool/lib/other.js': '' },
+      third: "let value = 'one';\ntry { value = require(process.cwd() + '/tool'); } catch {}\nmodule.exports = value;\n",
+      holds: ['d:tool/lib'],
+    },
+    {
+      name: 'a missing file of a member linked under another name',
+      member: { main: './index.js' },
+      files: {
+        'package-lock.json': `${JSON.stringify({
+          name: 'gap-workspace',
+          version: '1.0.0',
+          lockfileVersion: 3,
+          packages: {
+            '': { name: 'gap-workspace', version: '1.0.0', dependencies: { other: 'file:packages/member' } },
+            'node_modules/other': { resolved: 'packages/member', link: true },
+            'node_modules/third': { version: '1.0.0', integrity: 'sha512-AAAA==' },
+            'packages/member': { name: 'member', version: '1.0.0' },
+          },
+        })}\n`,
+      },
+      third: "let value = 'one';\ntry { value = require('other/plugin'); } catch {}\nmodule.exports = value;\n",
+      links: { 'node_modules/other': 'packages/member' },
+      holds: ['d:packages/member'],
+    },
+    {
+      // CommonJS code keeps a native import() this way. V8 gives such code no address, and Node says its file asked.
+      name: 'a missing file that generated code of the repository imports',
+      member: { main: './index.js' },
+      files: {
+        'tools/load.cjs':
+          "const { pathToFileURL } = require('node:url');\nconst load = new Function('url', 'return import(url)');\nmodule.exports = async () => {\n  try { return (await load(pathToFileURL(process.cwd() + '/conf/local.mjs').href)).default; } catch { return 'one'; }\n};\n",
+        'test/uses-third.test.js':
+          "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\ntest('t', async () => { expect(await require('../tools/load.cjs')()).toBe('one'); });\n",
+      },
+      holds: ['d:conf'],
+    },
+    {
+      // Node looks from the working directory for a script that names no file.
+      name: 'a missing file that a node:vm script imports',
+      member: { main: './index.js' },
+      files: {
+        'tools/load.cjs':
+          "const vm = require('node:vm');\nmodule.exports = async () => {\n  const script = new vm.Script(\"import('./conf/local.mjs')\", { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });\n  try { return (await script.runInThisContext()).default; } catch { return 'one'; }\n};\n",
+        'test/uses-third.test.js':
+          "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\ntest('t', async () => { expect(await require('../tools/load.cjs')()).toBe('one'); });\n",
+      },
+      holds: ['d:conf'],
+    },
+    {
+      name: 'a file loaded from globalSetup',
+      member: { main: 'a.json' },
+      files: {
+        'packages/member/a.json': VALUE.json,
+        'setup.js': "import third from 'third';\nexport default () => { process.env.THIRD = third; };\n",
+        'fixture.config.js':
+          "export default { test: { globals: true, dir: 'test', include: ['**/*.test.js'], globalSetup: ['./setup.js'] } };\n",
+        'test/uses-third.test.js': "test('t', () => { expect(process.env.THIRD).toBe('one'); });\n",
+      },
+      holds: [MEMBER],
+    },
+    {
+      name: 'a pnpm workspace',
+      member: { main: 'a.json' },
+      files: {
+        'packages/member/a.json': VALUE.json,
+        'package.json': '{"name":"gap-workspace","version":"1.0.0","private":true,"dependencies":{"third":"^1.0.0"}}\n',
+        'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
+        'pnpm-lock.yaml': PNPM_LOCK,
+      },
+      remove: ['package-lock.json'],
+      links: {
+        'node_modules/third': 'node_modules/.pnpm/third@1.0.0/node_modules/third',
+        // Where pnpm puts what no package declares, workspace members included.
+        'node_modules/.pnpm/node_modules/member': 'packages/member',
+      },
+      holds: [MEMBER],
+    },
+  ])('$name', { timeout: 120_000 }, async ({ member, files, holds, third, esm, remove, links }) => {
+    const at = links?.['node_modules/third'] ?? 'node_modules/third';
+    const repo = fixtureRepo('gap-workspace', {
+      remove: ['packages/member/index.js', ...(remove ?? [])],
+      extra: {
+        [`${at}/package.json`]: `${JSON.stringify({ name: 'third', version: '1.0.0', ...(esm === undefined ? { main: 'index.js' } : { type: 'module', exports: './index.js' }) })}\n`,
+        [`${at}/index.js`]:
+          esm === undefined
+            ? (third ?? "module.exports = require('member');\n")
+            : `import value from '${esm}'${esm.endsWith('.json') ? " with { type: 'json' }" : ''};\nexport default value;\n`,
+        'packages/member/package.json': `${JSON.stringify({ name: 'member', version: '1.0.0', ...member })}\n`,
+        'fixture.config.js': "export default { test: { globals: true, dir: 'test', include: ['**/*.test.js'] } };\n",
+        'test/uses-third.test.js':
+          esm === undefined
+            ? "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\ntest('t', () => { expect(require('third')).toBe('one'); });\n"
+            : "import value from 'third';\ntest('t', () => { expect(value).toBe('one'); });\n",
+        ...files,
+      },
+      links: links ?? { 'node_modules/member': 'packages/member' },
+    });
+    try {
+      const file = await recordConcurrently(repo);
+      const rec = file.records.find((r) => r.test === 'test/uses-third.test.js')!;
+      expect(rec.closure.map(([key]) => key)).toEqual(expect.arrayContaining([...holds]));
+      expect(rec.flags).toEqual([]);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
   });
 });
 
