@@ -171,6 +171,10 @@ node bench/record-crosscheck.ts .trommel/records/full.json node_modules/.vite/vi
 | Date | Platform | Test files | Records | Unflagged | `subprocess` | `unexplained-load` | Closure, median (max) | Dynamic only, median | Cross-check misses |
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-12-25 | Windows 11, Node 26.4, Vitest 5.1.0 | 91 | 91 | 71 | 20 | 0 | 479 (669) | 257 | 0 of 2,192 |
+| 2026-12-30 | Windows 11, Node 26.4, Vitest 5.1.0 | 96 | 96 | 73 | 23 | 0 | 493.5 (706) | 258 | 0 of 2,375 |
+| 2026-12-30 | WSL 2, Node 24.21.0, Vitest 5.1.0 | 96 | 96 | 73 | 23 | 0 | 496.5 (709) | 261 | 0 of 2,375 |
+
+### 2026-12-25, the first recording
 
 The raw output is in [results/2026-12-25-records-trommel-win32.json](results/2026-12-25-records-trommel-win32.json). The computer slept during the first shard, and three tests ran into their time limit. That shard was recorded again on 2026-12-27, on the same commit.
 
@@ -183,6 +187,23 @@ The raw output is in [results/2026-12-25-records-trommel-win32.json](results/202
 - **Merge.** The six orders give one SHA-256, `6287c25f…9123c8`. The shards share one `runner-config` digest with the unsharded run. Their flags are the same, and the closures differ only by up to 16 absent paths: `tsconfig.json` lookups for test files that another shard ran.
 - **Determinism.** Recordings that start with Vitest's module cache empty and filled are equal in every field but `time`.
 
+### 2026-12-30, on Windows and in WSL
+
+Both at `7ac5334`. The raw output is in [results/2026-12-30-records-trommel-win32.json](results/2026-12-30-records-trommel-win32.json) and [results/2026-12-30-records-trommel-linux.json](results/2026-12-30-records-trommel-linux.json).
+
+- **Recording observes.** Every test has the outcome of the plain run: 2,283 passed and 8 skipped on Windows, 2,275 and 16 in WSL.
+- **What the rules of DECISIONS 67 cost.** The 91 test files of the first recording still have 71 unflagged records, and 66 that could support a skip. Their median closure went from 479 nodes to 485. Three of the five new test files start `git` and Node.
+- **68 of the 96 records could support a skip** on either system.
+- **Closure check, in WSL.** All 73 unflagged records hold. It overwrote 522 of the 560 tracked files for the median record.
+- **Windows against WSL** (`bench/record-compare.ts`). Both have the same tests and the same flags on each, but for the names below. No file has a different hash. What differs is all outside the tree:
+
+  | Only in | What | Records | Why |
+  |---|---|---|---|
+  | WSL | the folders `node_modules/vite`, `vite/dist` and `vite/dist/client` | 96 (the first in 94) | Vite looks for `cLiEnT.mjs` to learn whether the disk tells cases apart. Windows finds the file. Linux does not, and a missing path brings its folders |
+  | each | the Rolldown binding of the other platform | 1 | a test looks for the binding of every platform, and one is installed |
+  | Windows | `subprocess` `cmd` | 1 | a test of how `trommel record` starts a `.cmd` file |
+  | each | `native-read` with the platform's own Lightning CSS binding | 1 | the package's name |
+
 ## Records of three open-source suites
 
 What the recorder makes of suites it was not built on (DECISIONS 67). How they are installed and run is in [RECORDING.md](RECORDING.md), and what each records file is summarized with is `bench/records-summary.ts`.
@@ -190,8 +211,8 @@ What the recorder makes of suites it was not built on (DECISIONS 67). How they a
 | Suite, recorded in WSL on Node 24.21.0 | Vitest | Test files | Tests passed, plain and recorded | Records | Unflagged | Closure, median (max) | Dynamic only, median | Could support a skip |
 |---|---|---|---|---|---|---|---|---|
 | vuejs/core, its unit projects | 4.1.11 | 185 | 4,177 | 184 | **184** | 2,614 (2,621) | 364 | 0 |
-| honojs/hono | 5.0.1 | 128 | 6,120 | 146 | **139** | 2,676 (3,632) | 604 | 132 |
-| excalidraw/excalidraw | 3.0.6 | 154 | 2,715 | 154 | **154** | 9,449 (9,459) | 5,505 | 3 |
+| honojs/hono | 5.0.1 | 128 | 6,120 | 146 | **139** | 2,682 (3,638) | 610 | 132 |
+| excalidraw/excalidraw | 3.0.6 | 154 | 2,715 | 154 | **154** | 9,491 (9,501) | 5,547 | 3 |
 
 The raw output is in `results/2026-12-30-records-{vuejs-core,hono,excalidraw}-linux.json`.
 
@@ -218,8 +239,8 @@ The raw output is in `results/2026-12-30-records-{vuejs-core,hono,excalidraw}-li
   - vuejs/core: 19 uncertain files, at least 14 of them in every closure. One is `index.js` of each package, which requires a `dist` file that is not built. Vitest 4 clears nothing either (DECISIONS 66 item 1).
   - excalidraw: `subset/woff2/woff2-bindings.ts` alone holds back 151 records. Three tests ran it and cleared its causes. The records cleared the lexer's doubts about two components in 105 records, and a computed import in 107.
   - This is the largest precision cost the recordings show, and it is M4's.
-- **Against the golden graphs.** The tests that reach a `u:` node are 185 of 185 on vuejs/core, where the golden count of 198 has 13 end-to-end files that this run leaves out, and 154 of 154 on excalidraw. On hono they are 11, where the golden count is 28: the other 17 are the adapters' tests, which each adapter runs with a Vitest of its own.
-- **Merge.** Three shards of vuejs/core merged in all six orders give one SHA-256, `95536d48…661ad81`. As on Trommel, a merged closure lacks only paths that the main process looked for on behalf of another shard's test files, most of them a `tsconfig.json`.
+- **Against the golden graphs.** The tests that reach a `u:` node are 185 of 185 on vuejs/core, where the golden count of 198 has 13 end-to-end files that this run leaves out, and 154 of 154 on excalidraw. On hono the static map alone gives 11, where the golden count is 28: the other 17 are the adapters' tests, which each adapter runs with a Vitest of its own.
+- **Merge.** Three shards of vuejs/core merged in all six orders give one SHA-256, `71040ed2…0a35b3eb`. As on Trommel, a merged closure lacks only paths that the main process looked for on behalf of another shard's test files, most of them a `tsconfig.json`.
 - **Gap 1 in the wild** (a package that loads a workspace file by a name it does not declare): none. Of 132,673 observed resolutions in vuejs/core, 55,629 in hono and 414,733 in excalidraw, no package asked for a file of its repository. So gap 1 rests on the cases of `packages/vitest/test/gaps.test.ts`.
 - **Gap 3 in the wild.** Without the `aliases` of its Trommel config, vuejs/core gets the same nodes in every record, because `paths` in its `tsconfig.json` names the same aliases. In a copy without `paths` as well, only the Vitest config names them: 182 of 184 records are flagged `resolution-mismatch`. The two others are of tests that use no alias, and the closure check holds for both.
 - **Gap 2 with the real Sass:** with excalidraw's Vitest 3.0.6 and Sass 1.51.0, and two load paths, the record holds the partial that is used and the place in the earlier path that is looked at first. It is a case in `packages/vitest/test/gaps.test.ts`, which is skipped where Sass is not installed. excalidraw's own suite does not show the gap, because Vitest leaves stylesheets empty unless `css` is set.

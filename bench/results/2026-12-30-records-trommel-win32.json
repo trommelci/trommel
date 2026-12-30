@@ -1,0 +1,391 @@
+{
+  "benchmark": "records",
+  "command": "trommel record -- node node_modules/vitest/vitest.mjs run",
+  "couldSupportASkip": 68,
+  "crossCheck": {
+    "checked": 2375,
+    "flaggedMisses": [],
+    "misses": [],
+    "modules": 209
+  },
+  "environment": {
+    "node": "v26.4.0",
+    "os": "Windows 11",
+    "vite": "8.3.8",
+    "vitest": "5.1.0"
+  },
+  "flaggedRecords": [
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ],
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "packages/cli/test/cli.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "cmd"
+        ],
+        [
+          "subprocess",
+          "git"
+        ]
+      ],
+      "project": "",
+      "test": "packages/cli/test/record-command.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ],
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "packages/cli/test/record.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ]
+      ],
+      "project": "",
+      "test": "packages/core/test/git/git.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ]
+      ],
+      "project": "",
+      "test": "packages/core/test/git/vfs.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ],
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "packages/vitest/test/gaps.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "packages/vitest/test/hooks.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "native-read",
+          "lightningcss-win32-x64-msvc"
+        ],
+        [
+          "subprocess",
+          "node"
+        ],
+        [
+          "untracked-read",
+          "d:node_modules"
+        ]
+      ],
+      "project": "",
+      "test": "packages/vitest/test/native.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "packages/vitest/test/own-files.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "packages/vitest/test/preload.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ],
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "packages/vitest/test/provider.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ],
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "packages/vitest/test/test-code.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "packages/vitest/test/worker.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ],
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "scripts/test/closure-check.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ]
+      ],
+      "project": "",
+      "test": "scripts/test/dco.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ],
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "scripts/test/overhead.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ],
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "scripts/test/records-summary.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ],
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "scripts/test/test-files.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ]
+      ],
+      "project": "",
+      "test": "tools/corpus/test/publish.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ]
+      ],
+      "project": "",
+      "test": "tools/golden/test/build.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ],
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "tools/golden/test/main.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ]
+      ],
+      "project": "",
+      "test": "tools/golden/test/t6.test.ts"
+    },
+    {
+      "flags": [
+        [
+          "subprocess",
+          "git"
+        ],
+        [
+          "subprocess",
+          "node"
+        ]
+      ],
+      "project": "",
+      "test": "tools/golden/test/tree.test.ts"
+    }
+  ],
+  "heldByMost": [
+    {
+      "node": "u:packages/core/test/fixtures/lex/assets.ts",
+      "records": 1
+    },
+    {
+      "node": "u:packages/core/test/fixtures/lex/comments-strings.ts",
+      "records": 1
+    },
+    {
+      "node": "u:packages/core/test/fixtures/lex/component.tsx",
+      "records": 1
+    }
+  ],
+  "outcomes": {
+    "plain": {
+      "failed": 0,
+      "files": 96,
+      "notRun": 8,
+      "passed": 2283
+    },
+    "recorded": {
+      "failed": 0,
+      "files": 96,
+      "notRun": 8,
+      "passed": 2283
+    },
+    "sameTests": true
+  },
+  "recorder": "trommel @ 7ac5334e200490b4e53100cb6103b0899a945838",
+  "repo": "trommel @ 7ac5334e200490b4e53100cb6103b0899a945838",
+  "summary": {
+    "cleared": {},
+    "closure": {
+      "max": 706,
+      "median": 493.5
+    },
+    "dynamicOnly": {
+      "median": 258,
+      "total": 25293
+    },
+    "flagDetails": {
+      "native-read": [
+        [
+          "lightningcss-win32-x64-msvc",
+          1
+        ]
+      ],
+      "subprocess": [
+        [
+          "git",
+          18
+        ],
+        [
+          "node",
+          16
+        ],
+        [
+          "cmd",
+          1
+        ]
+      ],
+      "untracked-read": [
+        [
+          "d:node_modules",
+          1
+        ]
+      ]
+    },
+    "flagged": {
+      "native-read": 1,
+      "subprocess": 23,
+      "untracked-read": 1
+    },
+    "reachUncertain": {
+      "recorded": 9,
+      "recordedTests": 9,
+      "static": 6
+    },
+    "records": 96,
+    "testFiles": 96,
+    "unflagged": 73,
+    "unrecorded": {}
+  },
+  "uncertainFiles": 23,
+  "unrecorded": []
+}
