@@ -244,3 +244,51 @@ The raw output is in `results/2026-12-30-records-{vuejs-core,hono,excalidraw}-li
 - **Gap 1 in the wild** (a package that loads a workspace file by a name it does not declare): none. Of 132,673 observed resolutions in vuejs/core, 55,629 in hono and 414,733 in excalidraw, no package asked for a file of its repository. So gap 1 rests on the cases of `packages/vitest/test/gaps.test.ts`.
 - **Gap 3 in the wild.** Without the `aliases` of its Trommel config, vuejs/core gets the same nodes in every record, because `paths` in its `tsconfig.json` names the same aliases. In a copy without `paths` as well, only the Vitest config names them: 182 of 184 records are flagged `resolution-mismatch`. The two others are of tests that use no alias, and the closure check holds for both.
 - **Gap 2 with the real Sass:** with excalidraw's Vitest 3.0.6 and Sass 1.51.0, and two load paths, the record holds the partial that is used and the place in the earlier path that is looked at first. It is a case in `packages/vitest/test/gaps.test.ts`, which is skipped where Sass is not installed. excalidraw's own suite does not show the gap, because Vitest leaves stylesheets empty unless `css` is set.
+
+## What recording costs, T7: `node bench/record-overhead.ts -- <vitest command>`
+
+The wall time of the Vitest command in a recorded run against that of a plain run, by the rules of the amendment of 2026-12-28 in [TARGETS.md](TARGETS.md). The target is at most 25% on each of four suites. Run it in the measured repository, with nothing else on the computer and on mains power.
+
+```sh
+node "$M2/trommel/bench/record-overhead.ts" --config "$CONFIG" --rounds 5 -- node node_modules/vitest/vitest.mjs run <arguments>
+```
+
+hono also takes `--also no-coverage=--coverage.enabled=false --baseline no-coverage`, because its config turns coverage on. Trommel takes `--also no-module-cache=--fsModuleCache=false --no-count`.
+
+### 2026-12-30: T7 is missed on three of four suites
+
+| Suite, in WSL on Node 24.21.0 | Vitest | Plain | Recorded (binary) | Exact call counts | Closure step | Evidence |
+|---|---|---|---|---|---|---|
+| honojs/hono, coverage off | 5.0.1 | 10.6 s | 17.5 s, **+65.2%** | 17.5 s, +65.0% | 6.4 s | 47 MB |
+| vuejs/core, its unit projects | 4.1.11 | 14.3 s | 22.1 s, **+54.5%** | 22.3 s, +55.9% | 10.1 s | 104 MB |
+| excalidraw/excalidraw | 3.0.6 | 103.0 s | 143.8 s, **+39.6%** | 157.0 s, +52.4% | 22.3 s | 359 MB |
+| Trommel | 5.1.0 | 94.6 s | 99.0 s, **+4.6%** | not measured | 3.0 s | 15 MB |
+
+Medians of five timed rounds after a warm-up. The closure step runs after the command and is not in the percentages. Every run of a suite had the same outcomes. The raw output is in `results/2026-12-30-record-overhead-{hono,vuejs-core,excalidraw,trommel}-linux.json`.
+
+- **hono as its config runs it,** with its own coverage on, takes 12.4 s. A recorded run replaces that coverage and takes 42% longer.
+- **Vitest's module cache** is off in a recorded run (`DECISIONS 66` item 1). On Trommel a plain run without it takes 93.9 s, no longer than one with it, so it is no part of the cost there. hono's Vitest has it off by default.
+- **Trommel has no number for exact counts.** They slow one fuzz test from about 9 s to over its limit of 20 s, and the script gives no number when a test fails.
+- **What was repeated.** The first study of vuejs/core had one plain run of 17.5 s among four of 14.5 to 15.1 s, a spread of 20.6% where the rule allows 15%. The whole study was run again, and the table has the second one. Both say the same: the first gives +54.6%, and is kept in [results/2026-12-30-record-overhead-vuejs-core-first-linux.json](results/2026-12-30-record-overhead-vuejs-core-first-linux.json). Trommel's first study ended without a number at the failed fuzz test, and its second was stopped in the warm-up round, when the computer went to battery.
+
+### Where the time goes
+
+Two more studies on hono, the worst suite, from copies of Trommel that were changed for the study only.
+
+| hono, coverage off | Time | Against plain | What it shows |
+|---|---|---|---|
+| Plain | 10.0 s | | |
+| The recorder loaded, with its hooks logging nothing and V8's coverage off | 14.9 s | +48.5% | the fixed cost |
+| V8's coverage alone | 15.9 s | +58.6% | about 1.0 s for coverage |
+| The hooks alone | 16.1 s | +60.9% | about 1.2 s for the hooks |
+| Recorded, binary | 16.6 s | +66.3% | |
+| V8's best-effort coverage in place of precise | 16.4 s | +63.7% | saves 0.3 s |
+| `Debugger.scriptParsed` in place of coverage | 18.3 s | +83.3% | slower in every round |
+| **Binary, with the recorder as plain JavaScript** (a study of its own, plain 10.3 s) | 14.5 s | **+40.1%** | saves about 2.5 s |
+
+- **Three quarters of the cost is there before anything is recorded.** hono starts 146 worker processes, and each loads the recorder from TypeScript, whose types Node strips every time. In a process that does nothing else the preload takes 67 ms as TypeScript and 15 ms as JavaScript. The JavaScript copy gives the same closures and as many flags, and removes about half of that fixed cost. What makes up the other half was not measured.
+- **It does not explain excalidraw,** which adds 40.8 s for 154 workers, six times what hono adds for 146. Its test files load far more code. Which part of the recorder pays for that was not measured. Trommel adds 4.4 s for 96 test files, and its long tests hide that.
+- **The cheaper capture modes do not pay.** On hono and vuejs/core both give every record the same closure, node for node, so the closure check would say the same of them. But best-effort coverage flags 23 of vuejs/core's 184 records `unexplained-load`, since V8 may drop what it has garbage-collected. `scriptParsed` also reports WebAssembly, which flags every record `unmapped-script`.
+- **The spread of `scriptParsed`** is 29.6%, because of one run of 23.8 s. Its fastest run, 18.1 s, is still slower than the median of every other mode, so it was not repeated.
+
+The raw output is in [results/2026-12-30-record-overhead-hono-study-linux.json](results/2026-12-30-record-overhead-hono-study-linux.json) and [results/2026-12-30-record-overhead-hono-javascript-linux.json](results/2026-12-30-record-overhead-hono-javascript-linux.json).

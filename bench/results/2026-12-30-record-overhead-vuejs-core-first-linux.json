@@ -1,0 +1,92 @@
+{
+  "baseline": "plain",
+  "benchmark": "record-overhead",
+  "closureStep": {
+    "median": 10062,
+    "ms": [
+      9486,
+      10227,
+      10297,
+      9962,
+      10062
+    ]
+  },
+  "command": [
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--project",
+    "unit*"
+  ],
+  "environment": {
+    "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+    "cpus": 16,
+    "node": "v24.21.0",
+    "os": "linux 6.18.33.2-microsoft-standard-WSL2"
+  },
+  "evidenceBytes": [
+    104038610,
+    104038861,
+    104038652,
+    104038705,
+    104038702
+  ],
+  "met": false,
+  "modes": {
+    "binary": {
+      "flags": null,
+      "median": 22394,
+      "ms": [
+        22718,
+        22632,
+        22394,
+        22354,
+        22199
+      ],
+      "spread": 0.0145,
+      "warmUp": 23016
+    },
+    "count": {
+      "flags": null,
+      "median": 22736,
+      "ms": [
+        22694,
+        22485,
+        23701,
+        23936,
+        22736
+      ],
+      "spread": 0.0528,
+      "warmUp": 24530
+    },
+    "plain": {
+      "flags": [],
+      "median": 14488,
+      "ms": [
+        14452,
+        15133,
+        14488,
+        17473,
+        14475
+      ],
+      "spread": 0.206,
+      "warmUp": 15743
+    }
+  },
+  "overhead": {
+    "binary": 0.5457,
+    "count": 0.5693
+  },
+  "repository": {
+    "commit": "7de9e41b61b2d890fd4be408068da75cbeb05709",
+    "dirty": false
+  },
+  "rounds": 5,
+  "runner": "vitest 4.1.11",
+  "target": 0.25,
+  "testFiles": 185,
+  "trommel": {
+    "commit": "7ac5334e200490b4e53100cb6103b0899a945838",
+    "dirty": false
+  }
+}
