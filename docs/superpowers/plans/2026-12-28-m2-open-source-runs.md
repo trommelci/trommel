@@ -672,12 +672,12 @@ The table of medians and overheads, met or missed, the closure step, count mode 
 Run `grep -rnE "third plan|open-source runs|M2 has started|are next" --include=*.md . | grep -v node_modules | grep -v docs/superpowers`.
 Expected: nothing that still speaks of this work as ahead.
 
-- [ ] **Step 4: Verify everything**
+- [x] **Step 4: Verify everything**
 
 Run the five commands of "Verification" at the same time where they do not share output, then the fixture tests with `TEMP` and `TMP` on a clean folder.
 Expected: all clean, `check` exits 0, and `git diff origin/main --stat -- tools/golden/repos packages/core/test/graph/golden.test.ts packages/core/test/smap` prints nothing.
 
-- [ ] **Step 5: Commit, and ask before the push**
+- [x] **Step 5: Commit, and ask before the push**
 
 ```bash
 git add DECISIONS.md HANDOFF.md README.md docs bench packages/vitest/README.md

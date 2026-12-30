@@ -748,6 +748,7 @@ These are honest limits, not bugs. Most err towards running more tests; the lock
   - **What makes a record change often:** Vitest's search for test files lists every folder its patterns reach, and those listings are in every record. Adding or removing a file in one changes them all (item 20; M4).
   - **What makes records large:** a plugin that reads many modules itself, `?raw` and inlined assets, and every `tsconfig.json` a run looked up, which is in all its records.
   - **What keeps an unflagged record from supporting a skip:** an uncertain file anywhere in its closure, even one the test never ran. No record of vuejs/core could support a skip, and 3 of excalidraw's 154 could (DECISIONS 67 item 6; M4).
+  - **The pools `vmThreads` and `vmForks`** flag every record on Vitest 5.1.0, for a script of Vitest's own (DECISIONS 67 item 6; M4).
   - **Versions.** Tested on 3.0.6, 4.1.11 and 5.1.0, with Vite 6.2.0 and 8.3.8; hono's suite ran on 5.0.1. Records made on Vitest 4 and 5 clear no cause (item 1). A Vitest major above 5 is treated as 5, and a Vite major with no adapter neither wraps resolutions nor clears causes. A prerelease Vitest, and 4.0 before 4.0.11, get Vitest's module cache turned off only once the provider has started; neither was run.
   - **What it cannot see,** all in code that reaches into Vite or Vitest:
     - a plugin that follows a module node's `importers` or `importedModules` to another module's code;
