@@ -1,7 +1,8 @@
 # Trommel architecture
 
 - **Status:** approved 2026-11-11 in the planning session. It is a living document: decisions change through new ADRs in [adr/](adr/README.md).
-- **Corrected 2026-11-13.** Seven ADRs were corrected in place after the [foundation review](research/2026-11-foundation-review.md), and the sections they touch are updated here: the glossary, §3.1, §3.2, §3.3, §3.5, §3.6, §3.9, §4.2, §5.1, §5.3, §5.4, §6 and §8.3. Where a correction is decided and not yet built, the text says so. [DECISIONS.md](../DECISIONS.md) entry 27 lists what the code still has to catch up on.
+- **Corrected 2026-11-13.** Seven ADRs were corrected in place after the [foundation review](research/2026-11-foundation-review.md), and the sections they touch are updated here: the glossary, §3.1, §3.2, §3.3, §3.5, §3.6, §3.9, §4.2, §5.1, §5.3, §5.4, §6 and §8.3. Where a correction is decided and not yet built, the text says so. [DECISIONS.md](../DECISIONS.md) entry 27 lists what the code then had to catch up on, and [roadmap.md](roadmap.md) §6 says which of it is done.
+- **Built so far:** M1 and M2, which are the static graph, the shadow-mode CLI and the Vitest recorder. Notes headed "as built" say where the code stands; the rest is design.
 - **Companion documents:**
   - [research/2026-11-foundation-review.md](research/2026-11-foundation-review.md): the review of 2026-11-13, with its evidence and the findings still open;
   - [threat-model.md](threat-model.md): security model and adversarial review;
@@ -401,7 +402,7 @@ Each spec covers input, output, algorithm, complexity, the safety or correctness
   2. The server compares them against base snapshot S and returns the changed or new directories.
   3. The CLI sends the direct entries of the changed directories only.
   4. The server derives the file Δ (added, modified, deleted, absent→present) and the dir-listing Δ. The CLI adds per-package digests only if the lockfile node changed, plus env components.
-- **Complexity.** O(#dirs + Σ entries(changed dirs)) instead of O(#files). The CLI-side `ls-tree` cost is measured in M1 (expected around 100 ms at 10k files).
+- **Complexity.** O(#dirs + Σ entries(changed dirs)) instead of O(#files). The CLI-side `ls-tree` cost at 10,000 files is 57.6 ms, spawn and parse included ([DECISIONS.md](../DECISIONS.md) entry 13).
 - **Correctness.** If a file changes, every ancestor directory's tree OID changes, so descending through changed directories finds every changed file. An absent→present node shows up because its parent's listing changed. P10 (§7.1) checks descent against a naive set diff.
 - **Failure modes and handling.**
   - SHA-1 vs SHA-256 repos: object-format detection; node kinds are tagged by algorithm.
@@ -415,12 +416,12 @@ Each spec covers input, output, algorithm, complexity, the safety or correctness
   - Static extraction results.
   - Recorded dynamic dependencies from trusted runs.
   - Declared config.
-  - Runner-reported resolution config (Vite `resolve.alias`, Jest `moduleNameMapper`), exported by the plugin at record time so the static resolver never evaluates config JavaScript. Until then, the aliases that `trommel.config.json` declares (DECISIONS 49): every alias that matches a record adds its resolution on top of the record's own, and a glob pattern that is neither relative nor root-relative and matches no declared alias makes its file uncertain.
+  - Runner aliases (Vite `resolve.alias`, Jest `moduleNameMapper`), as `trommel.config.json` declares them, so the static resolver never evaluates config JavaScript (DECISIONS 49). The recorder reports the runner's own aliases in the records file, and the static graph does not read them; a record made through an alias that neither `tsconfig.json` nor `aliases` names is flagged (DECISIONS 68). Every alias that matches a record adds its resolution on top of the record's own, and a glob pattern that is neither relative nor root-relative and matches no declared alias makes its file uncertain.
 - **Output.** G_S = (V, E) in CSR form with forward and reverse adjacency. Each edge carries a provenance bitmask: static, dynamic, declared.
 - **Static edges (CLI, zero-dep lexers).**
   - Import extraction covers `import`/`export … from`, `import()`, `require`, side-effect imports, `import.meta.glob` (→ `g:` node) and `?raw`/`?url` assets. It uses a hand-written state-machine lexer that tracks strings, template literals (with an interpolation stack), regex vs division, and comments.
   - Implicit imports: the JSX automatic runtime's `<source>/jsx-runtime` and `<source>/jsx-dev-runtime`, for every `.tsx` and `.jsx` file and every `.js`, `.mjs` or `.cjs` file where the lexer saw JSX. The sources are each `@jsxImportSource` pragma in the file and, unless a leading pragma is certain, the governing tsconfig's `jsxImportSource`, else `react`. Each is resolved as if the file had imported it, so one that resolves to nothing makes the file uncertain (DECISIONS 44).
-  - *Optional head start.* TokenDamper's `src/core/validation/ast/ts-validator.ts` and `python-validator.ts` implement this kind of state machine, and `src/core/elision/regions.ts` finds function-body spans (§3.11). Porting them is optional and saves an estimated 3–5 days in M1. Every TokenDamper commit is Ojas's, so the code can be relicensed to Apache-2.0.
+  - *Optional head start.* TokenDamper's `src/core/validation/ast/ts-validator.ts` and `python-validator.ts` implement this kind of state machine, and `src/core/elision/regions.ts` finds function-body spans (§3.11). M1 wrote its lexer fresh and ported nothing ([DECISIONS.md](../DECISIONS.md) entry 14); the Python validator and the span finder stay options for M8 and §3.11. Every TokenDamper commit is Ojas's, so the code can be relicensed to Apache-2.0.
   - Resolver:
     - relative imports, extension order, index files;
     - tsconfig `paths`/`baseUrl`/`extends`;
@@ -431,7 +432,7 @@ Each spec covers input, output, algorithm, complexity, the safety or correctness
   - Unresolvable specifier → `u:` node, which flags the importer as uncertain.
   - **A loaded file that is not lexed** (DECISIONS 48), judged once per file for every import but a URL: data (JSON, images, fonts and other assets) is a dependency by its bytes alone; a stylesheet is scanned for `@import`, `@use`, `@forward`, `composes … from` and `url()`, and each literal links to every candidate a preprocessor may pick, absent ones as ⊥ nodes; anything else (`.vue`, `.svelte`, `.astro`, `.mdx`, a file with no extension, which Node's `require` runs as JavaScript) gets a `u:` node of its own, which every importer reaches.
   - `import type` edges are dropped unless the project runs type tests (Vitest typecheck), because that syntax is always erased.
-  - Static extraction is cached by (blob OID, extractor version), so a record run re-parses only changed blobs.
+  - Static extraction is cached by (blob OID, extractor version), so a record run re-parses only changed blobs. Not built yet: every build reads every file (DECISIONS 58).
 - **Dynamic edges (runner plugins, record lanes only).**
   - Test file → every script it executed: V8 function coverage via the Vitest custom provider (`onAfterSuiteRun` fires per test file with `testFiles`), or Jest's per-file `TestResult.v8Coverage`. M2 records Vitest, from 3.0; Jest's recording comes after K1 ([DECISIONS.md](../DECISIONS.md) entry 63).
   - fs reads, `exists` misses (→ ⊥ nodes) and `readdir` (→ `d:` nodes), from hooks installed in the worker.
@@ -445,13 +446,13 @@ Each spec covers input, output, algorithm, complexity, the safety or correctness
   - `generated` output→inputs rules.
 - **Granularity: file-level** ([ADR-0003](adr/0003-file-level-graph-granularity.md)). Barrels are correct at file level, because ESM evaluates every re-exported module and so they are real runtime dependencies, but imprecise. The symbol-level refinement (§3.11) is the measured lever.
 - **Complexity.**
-  - Extraction is one linear pass over the bytes; throughput is measured in M1.
+  - Extraction is one linear pass over the bytes, at 32–34 MB/s ([DECISIONS.md](../DECISIONS.md) entry 15).
   - Resolution is O(imports × probes), cached per (importer dir, specifier, config hash).
-  - Target: 10k-file repo cold in under 30 s (goal under 10 s), incremental in under 3 s.
+  - Target: 10k-file repo cold in under 30 s (goal under 10 s), incremental in under 3 s. Met (T6): prettier, at 9,806 files, takes 1.4 s for each, with "incremental" a full rebuild while extraction is not cached (DECISIONS 58).
 - **Failure modes and handling.**
-  - Config the lexer can't evaluate: the plugin exports the runner's effective aliases.
+  - Config the lexer can't evaluate: the repository declares its aliases in `trommel.config.json` (§5.1). An import that resolves nowhere without one is uncertain, so its tests run.
   - Dynamic `import(expr)` with a non-literal: the importer is uncertain, and every test that reaches it runs unless its record carries resolution evidence for that importer (§3.5).
-  - Subprocesses and workers: Vitest's `autoAttachSubprocess` where available, otherwise the test is flagged unprovable.
+  - Subprocesses and workers: a test that starts one gets a record flagged `subprocess`, which never supports a skip. Following Node children with the preload is a lever for M4 (DECISIONS 63).
 
 ### 3.3 Selection — safe mode, and the precise definition of a safe skip
 **Definitions** ([ADR-0005](adr/0005-closure-equality-safety-criterion.md), as corrected on 2026-11-13).
@@ -539,13 +540,13 @@ Every escalation appears in the plan summary with its cause. L0 is file-precise.
 - **An unreached glob** has no path. The files that entered or left it are the unmapped inputs, and `inputs.ignore` matches their paths. Each escalates its own package, and so does the package of every script that leads to the glob, since that package's tests may start the script. For a script of the root, only the root's own tests run. A glob whose change no added or deleted file explains, such as the workspace list, escalates the root.
 - **One row is narrower than the table.** An added module, and an added file that a mapped glob matches, are exempt from L1 because their effect already shows in Δ (entries 24 and 26). That exemption is sound only while every uncertain file counts as changed.
 - **Lockfiles** ([DECISIONS.md](../DECISIONS.md) entries 36 and 37, since 2026-11-16):
-  - npm v2 and v3, pnpm 9.0, yarn Berry 8 and 10, and classic yarn are parsed. Every other format (bun, npm v1, older pnpm and Berry) is unparseable, as is a lockfile that breaks its own format's invariants or a root with more than one lockfile. A change to an unparseable lockfile is L3, and an unchanged one costs nothing.
+  - npm v2 and v3, pnpm 9.0, yarn Berry 6, 8, 9 and 10, and classic yarn are parsed. Every other format (bun, npm v1, other pnpm and Berry versions) is unparseable, as is a lockfile that breaks its own format's invariants or a root with more than one lockfile. A change to an unparseable lockfile is L3, and an unchanged one costs nothing.
   - A plan recomputes every `p:` node of the map from the head lockfile and compares hashes; it has no rule per format beyond npm's shadow rule. A changed package node that no test reaches escalates its owning package (L1), like any other unreached node, and for an entry, a name node or a root lookup that is the root. So does a change to pnpm's own document, `p:pnpm:#env`.
   - Reach for that rule is judged without following the lockfile node, which would make every test that reaches a package reach every package and so hide what a runner or tool loads outside the graph. The lockfile node is never an unmapped input, nor is a name node that only it points at (entry 45). Selection follows it, so any lockfile change selects every test that reaches a package.
   - Only the root lockfile is read. A directory that holds a lockfile and is neither the root nor a workspace member is a project of its own (entry 47): below it, each bare or `#` import that is no builtin makes its file uncertain, and the file depends on that project's lockfiles, so a change to them reaches its tests. A member's own lockfile is ignored, as the root's install ignores it. So does an edge to a root-lockfile package that an import the engine adds or follows gives a file below it: the JSX automatic runtime's, a loaded stylesheet's or a runner alias's.
   - A change of the lockfile's kind or path between the map and the head is L3: from Berry to classic yarn, from yarn to pnpm, a deleted lockfile, or one that was unparseable and now parses.
   - `inputs.ignore` matches a lockfile entry or a name node as `node_modules/<name>`, the pattern that matches its lookup at the root, and `p:pnpm:#env` as `pnpm-lock.yaml`. It exempts the escalation only: a test that reaches any package still runs through the lockfile node.
-  - **Known gaps,** recorded in [HANDOFF.md](../HANDOFF.md) §11. Since the lockfile node (entry 45), a second-order hoisting move, an unrecorded classic yarn peer and a phantom dependency all reach every test that reaches a package. Left: a third-party package that loads a workspace member by a name it does not declare, since a workspace link's name node has no edge to the member's files. The lockfile node's cost is that any lockfile change reruns every test that reaches a package; M2's records narrow it.
+  - **Known gaps,** recorded in [HANDOFF.md](../HANDOFF.md) §11. Since the lockfile node (entry 45), a second-order hoisting move, an unrecorded classic yarn peer and a phantom dependency all reach every test that reaches a package. Left: a third-party package that loads a workspace member by a name it does not declare, since a workspace link's name node has no edge to the member's files. A record holds what such a package loaded (DECISIONS 68). The lockfile node's cost is that any lockfile change reruns every test that reaches a package; records can narrow it once plans select by them (M3).
 
 ### 3.6 Flake ledger and quarantine
 - **Identical inputs (equivalence class).**
@@ -704,12 +705,12 @@ Node 20 reached end of life on 2026-04-30, and Node 22 does on 2027-04-30, so th
 | Command | Purpose |
 |---|---|
 | `trommel init` | Detect runners and workspaces; write `trommel.config.json` and the workflow (plan → matrix → gate) |
-| `trommel record -- <cmd>` | Recorded run (plugins inject coverage and fs hooks); upload results plus dynamic deps plus graph segments (trusted lanes) |
+| `trommel record -- <cmd>` | Recorded run (plugins inject coverage and fs hooks); upload results plus dynamic deps plus graph segments (trusted lanes). As built in M2, for Vitest, it writes a records file and a report, and `trommel record merge` joins shard files ([DECISIONS.md](../DECISIONS.md) entries 64 and 66); uploads need the server (M5) |
 | `trommel plan [--mode safe\|shadow\|budget] [--shadow] [--static] [--budget 10m] [--shards auto\|N] [--map dir]` | Compute selection. Writes `$GITHUB_OUTPUT` (plan_id, matrix, count) and the job summary. `--map` = Lite mode, fully local. `--shadow` is short for `--mode shadow`. `--static` selects from the static graph alone (M1): with no records no skip can be proven safe, so it runs in shadow mode only, refuses `--mode safe` and `budget`, and labels every would-skip **unproven static reachability** ([DECISIONS.md](../DECISIONS.md) entries 1 and 24) |
 | `trommel run [--shard k] -- <cmd>` | Run the shard's file list (plan file read by the runner plugin, no CLI filters), plus every test file the runner discovers that the plan does not mention ([ADR-0004](adr/0004-test-file-selection-unit.md)). Run a planned skip after all when the shard's environment fingerprint or tree differs from what the plan assumed ([ADR-0005](adr/0005-closure-equality-safety-criterion.md)). Apply quarantine exit semantics; upload, or spool `trommel-results.tgz` |
 | `trommel gate` | The single required check: aggregates `needs` results and the plan; fails only on real failures |
 | `trommel upload <files…>` | Results-only ingest (Playwright, any JUnit) |
-| `trommel explain <test> [--to <file\|node>] [--map dir] [--head rev] [--json]` | Why-path: why a test runs or would be skipped. In M1 it explains the static plan: it calls the planner and takes the verdict, a forced test's reason and the why-path from the plan, so it cannot disagree with `trommel plan`, and adds every changed or uncertain node the test reaches with a shortest path to each. `--to` gives the test's path to one file or map node, or says the map has none; `--json` prints canonical JSON ([DECISIONS.md](../DECISIONS.md) entry 38). Explaining a recorded plan or a plan id comes with proofs in M3 |
+| `trommel explain <test> [--to <file\|node>] [--map dir] [--head rev] [--json]` | Why-path: why a test runs or would be skipped. As built it explains the static plan: it calls the planner and takes the verdict, a forced test's reason and the why-path from the plan, so it cannot disagree with `trommel plan`, and adds every changed or uncertain node the test reaches with a shortest path to each. `--to` gives the test's path to one file or map node, or says the map has none; `--json` prints canonical JSON ([DECISIONS.md](../DECISIONS.md) entry 38). Explaining a recorded plan or a plan id comes with proofs in M3 |
 | `trommel verify <proof\|plan-id>` · `trommel doctor` · `trommel graph\|diff` | Proof check, environment diagnosis, inspection |
 
 **`trommel.config.json`** (JSON, zero-dep parser; validated by the CLI and the server):
@@ -734,14 +735,14 @@ Node 20 reached end of life on 2026-04-30, and Node 22 does on 2027-04-30, so th
   "sharding": { "max": 16, "targetMinutes": 10 }
 }
 ```
-Notes on the schema, as the M1 CLI implements it ([DECISIONS.md](../DECISIONS.md) entry 24):
+Notes on the schema, as the CLI implements it ([DECISIONS.md](../DECISIONS.md) entry 24):
 - Unknown keys are errors, and every problem is reported with its path (`projects[0].runner: …`).
 - A project may also give `include` and `exclude`, test-file globs relative to its `root`. Without them, Vitest projects use Vitest's default include and Jest projects Jest's default `testMatch`, both without `**/node_modules/**` and `**/fixtures/**`. Trommel plans Vitest and Jest projects; the others (and `results-only` ones) are listed in the summary as not planned.
 - `inputs.global` adds to the conventional global inputs (root `package.json`, `.env*`, Vite, Vitest and Jest configs, and `vitest.setup.*`/`jest.setup.*`); `inputs.ignore` replaces the default ignore list of §3.5, so a repository that adds patterns repeats the defaults it wants to keep.
 - A project's `configs` (not in the example) lists the config and setup files its runner loads, as paths from the repository root: `"configs": ["vitest.config.ts", "test/setup.ts"]` ([DECISIONS.md](../DECISIONS.md) entry 67). Its tests then depend on those files and what they import, and on which runner configs exist, but not on what the other runner configs hold. A listed file that does not exist makes the tests uncertain, so they run. Without `configs`, a project's tests depend on every runner config in the repository.
-- `aliases` (not in the example) lists the runner's module aliases until the M2 plugin reports them ([DECISIONS.md](../DECISIONS.md) entry 49): `[{ "find": "vue", "replacement": "./packages/vue/src/index.ts" }, { "find": "^@/(.*)$", "replacement": "./src/$1", "regex": true }]`. A string `find` matches the whole specifier or a prefix that a `/` follows, as Vite's does; with `regex` it is a regular expression, as Vite's RegExp `find` and Jest's mapper keys. A `replacement` is `./` and a path from the repository root, or a package specifier.
-- In M1 the CLI validates `server`, `generated`, `quarantine`, `auditRate` and `trustPullRequestsFrom` (only `writers` is defined), but does not use them yet.
-- `env.track` is validated and not used either. Tracked variables are environment components, which belong to a record and not to the map (§3.1), so their first reader is the M2 recorder ([DECISIONS.md](../DECISIONS.md) entry 28).
+- `aliases` (not in the example) lists the runner's module aliases, which the static graph does not read from the runner's config ([DECISIONS.md](../DECISIONS.md) entry 49): `[{ "find": "vue", "replacement": "./packages/vue/src/index.ts" }, { "find": "^@/(.*)$", "replacement": "./src/$1", "regex": true }]`. A string `find` matches the whole specifier or a prefix that a `/` follows, as Vite's does; with `regex` it is a regular expression, as Vite's RegExp `find` and Jest's mapper keys. A `replacement` is `./` and a path from the repository root, or a package specifier.
+- The CLI validates `server`, `generated`, `quarantine`, `auditRate` and `trustPullRequestsFrom` (only `writers` is defined), but does not use them yet.
+- `env.track` names the variables that a record's environment holds, beside `TZ`, `LANG`, `LC_ALL`, `NODE_ENV` and `NODE_OPTIONS`. Tracked variables are environment components, which belong to a record and not to the map (§3.1), so only the recorder reads it ([DECISIONS.md](../DECISIONS.md) entries 28 and 64).
 
 ### 5.2 CLI ↔ server API v1
 Versioning:
@@ -796,9 +797,9 @@ jobs:
 - No early-exit hacks are needed.
 - `pull_request` checks out the merge commit `refs/pull/N/merge`. Trommel hashes the tree actually tested, and takes `pull_request.base.sha` from `$GITHUB_EVENT_PATH` as the base hint, with no API call.
 
-**In M1** ([DECISIONS.md](../DECISIONS.md) entry 25), Trommel's own repository runs this shape as `.github/workflows/trommel.yml`, with three stand-ins:
+**As built** ([DECISIONS.md](../DECISIONS.md) entry 25), Trommel's own repository runs this shape as `.github/workflows/trommel.yml`, with three stand-ins:
 - the CLI runs from source;
-- each shard hands its exact file list to Vitest in `TROMMEL_TEST_FILES` until `trommel run` and the runner plugin exist;
+- each shard hands its exact file list to Vitest in `TROMMEL_TEST_FILES` until `trommel run` exists (M3);
 - the gate is a shell step until `trommel gate` exists.
 
 The plan diffs against the Lite-mode map in `actions/cache` (§5.4), which a `map` job builds on every push to `main`.
@@ -961,7 +962,7 @@ A mutator flips conditionals, constants and calls in changed functions; ground t
 2. ~~The final name and npm scope.~~ Answered 2026-11-14: Trommel, with the npm scope `@trommel` (DECISIONS 30).
 3. ~~Whether to move the repo into a GitHub org before M6, since GitHub's merge queue needs an org-owned repo.~~ Answered 2026-11-14: yes, into `trommelci`, together with the corpus repository (DECISIONS 30).
 4. ~~Minimum Vitest and Jest versions.~~ Answered for Vitest on 2026-12-12: 3.0, whose source has the custom provider API (DECISIONS 63). Jest's is chosen when Jest recording starts, after K1.
-5. Measured V8 record overhead, binary vs count mode.
+5. ~~Measured V8 record overhead, binary vs count mode.~~ Answered 2026-12-30: recording adds 4.6% to 65.2% with binary coverage, which stays the default. Counts add 13 points more on excalidraw and tell a record nothing more (DECISIONS 69).
 6. ~~The job-outputs size limit.~~ Answered 2026-11-13: 1 MB per job and 50 MB per run (workflow syntax reference). A matrix therefore carries shard numbers, never file lists.
 7. ~~Primary-source confirmation that OIDC is withheld from fork PRs.~~ Answered 2026-11-13: a fork pull request's write permissions are reduced to read, and an OIDC token needs `id-token: write` (same reference). A private repository can choose to send write tokens to forks.
 8. Whether `GITHUB_TOKEN` can create check runs for Lite mode.
@@ -1006,7 +1007,7 @@ A mutator flips conditionals, constants and calls in changed functions; ground t
    - Merge queue scope: org-owned public repos, or Enterprise Cloud private repos (docs, surfaced via search).
    - Retention: default 90 days; public maximum 90; from 2026-10-01 checks, runs and statuses are included ([changelog](https://github.blog/changelog/2026-08-27-actions-retention-will-cover-checks-workflow-runs-and-statuses)).
    - App rate limits: 5,000/h, cap 12,500, 15,000 on Enterprise Cloud; secondary 80/min and 500/h for content creation ([rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)).
-   - OIDC claims ([OIDC](https://docs.github.com/en/actions/concepts/security/openid-connect)). *That fork PRs get no OIDC token comes from secondary sources only.*
+   - OIDC claims ([OIDC](https://docs.github.com/en/actions/concepts/security/openid-connect)). *That fork PRs get no OIDC token came from secondary sources only; §8.3 item 7 has the primary source since.*
    - Standard runners are free for public repos ([billing](https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions)).
 4. **Competitors.**
    - **Trunk** (checked 2026-11-11): Team shows $0 while the FAQ says "paid after trial"; on-prem is Enterprise-only and still private preview ([pricing](https://trunk.io/pricing)).

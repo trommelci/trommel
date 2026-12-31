@@ -45,7 +45,7 @@ This builds a graph of deterministic pseudo-random edges, then times the multi-s
 
 The raw output is in [results/2026-11-11-graph-win32.json](results/2026-11-11-graph-win32.json).
 - A random graph reaches every node, so these timings are the worst case for the BFS.
-- The build merges edges through a `Map` and sorts its keys. In M3 the build will be replaced by decoding the stored map.
+- The build merges edges through a `Map` and sorts its keys. A plan does not pay for it: since 2026-11-15 it decodes the stored map into the graph (DECISIONS 34).
 
 ## Static graph: `node bench/static-graph.ts [repo [rev]]`
 
@@ -77,7 +77,7 @@ Without an argument, the script builds a synthetic npm-workspaces monorepo with 
 
 All on Windows 11, Ryzen AI 7 350, Node 26.4 and git 2.55. The raw output is in [results/](results/): the 2026-11-12 files, and for 2026-11-14 [static-graph-before-hubs](results/2026-11-14-static-graph-before-hubs-win32.json), [static-graph](results/2026-11-14-static-graph-win32.json), [static-graph-trommel-before-hubs](results/2026-11-14-static-graph-trommel-before-hubs-win32.json) and [static-graph-trommel](results/2026-11-14-static-graph-trommel-win32.json); for 2026-11-15 [static-graph-smap](results/2026-11-15-static-graph-smap-win32.json) and [static-graph-trommel-smap](results/2026-11-15-static-graph-trommel-smap-win32.json); and for 2026-11-16 [static-graph-main](results/2026-11-16-static-graph-main-win32.json), [static-graph](results/2026-11-16-static-graph-win32.json), [static-graph-trommel-main](results/2026-11-16-static-graph-trommel-main-win32.json) and [static-graph-trommel](results/2026-11-16-static-graph-trommel-win32.json). The "before hubs" rows and the 2026-11-16 `main` rows ran `main`'s own copy of this script on the same machine the same day, so each pair compares like with like.
 - **hono** was cloned with `--filter=blob:none`. At HEAD every blob is local. Building an older revision fetched its missing blobs one by one and took 18.7 s, which is network time, not Trommel's.
-- **T6 is met:** 1.8 s cold against 30 s, and against the 10 s goal. Incremental builds (under 3 s) are not measured yet; extraction is not cached across runs.
+- **T6 is met:** 1.8 s cold against 30 s, and against the 10 s goal. Incremental builds (under 3 s) were measured on 2026-12-11, on the golden-graph repositories below; extraction is still not cached across runs.
 - **Probe edges dominated,** as DECISIONS 17 expected: about 10 edges per extensionless import, 26.7 MB of JSON at 10,000 files. Resolution hubs (DECISIONS 32) cut nodes by 81% and edges by 79%: 9,520 `r:` and 520 `c:` hubs replace 86,802 absent files and 9,541 absent directories. The JSON map was 7.1 MB.
 - **The plan** took about 0.8 s before hubs: 0.2 s to parse the JSON, then about 0.6 s to select, most of it rebuilding the CSR arrays (`graphMs`, 0.43 s). With hubs it takes 0.18 s for an edit (CSR rebuild 0.06 s), and 0.36 s when a file is added, since every hub is then recomputed at the head. M3's target is a plan p95 under 1 s at 10,000 files.
 - **SMAP** (DECISIONS 33 and 34) makes the map 6.4 times smaller at 10,000 files: 1,110,846 bytes against 7,069,025 of JSON. On this repository it is 48,609 bytes against 149,855.

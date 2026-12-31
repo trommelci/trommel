@@ -30,7 +30,7 @@ These columns come from the GitHub API on 2026-11-11.
 - "Commits" counts the last 12 months on the default branch.
 - "Runner" comes from the root `package.json` only.
 - "Runs, 2 days" counts all workflow runs created on 2026-11-09 and 2026-11-10. "Reruns" counts the runs among them with `run_attempt > 1`.
-- R2 (offline under 10 minutes) is **not checked yet** for any repository.
+- R2 (offline under 10 minutes) is **not checked yet** for any repository. hono, vuejs/core and excalidraw have since run in WSL for M2 ([README.md](README.md), DECISIONS 68 and 69), but not in the pinned container, so R2 stays open.
 
 | Repository | License | Commits | Lockfile | Runner | Runs, 2 days | Reruns | First-pass status |
 |---|---|---|---|---|---|---|---|
@@ -135,6 +135,9 @@ The list lives in [`tools/corpus/repos.json`](../tools/corpus/repos.json). For e
 - facebook/lexical moved to meta/lexical. The API answers the old path with a 301 to another API address, and the collector took only a 302, to blob storage, as an artifact's redirect. It now follows a redirect within the API with its token, and takes the first one that leaves the API as the archive.
 - The repository list keeps `facebook/lexical`: the API redirects every request, and the corpus paths stay `facebook__lexical`.
 - The artifact expires on 2026-11-22. If the fix runs before then, the day completes with its archive; if not, the archive is skipped as expired and the day completes without it. No lexical day had mirrored an archive before.
+- **It ran in time:** the eleventh run, on 2026-11-20, completed the day with its archive.
+
+**Every repository is complete (to the 2026-12-30 manifest).** In each manifest from the eleventh run, on 2026-11-20, to the fiftieth, on 2026-12-30, all 25 repositories have every day of the 87-day window and nothing is pending. One item failed in that time: baserow's re-collection of 2026-12-07 met a 502 from the API, and the next day's run completed it. A run now needs a fraction of its budget: the fiftieth made 4,633 requests.
 
 **Where the data lives.** It goes in a separate public repository, [trommelci/trommel-corpus](https://github.com/trommelci/trommel-corpus), created on 2026-11-11. Its template is in [`tools/corpus/corpus-repo/`](../tools/corpus/corpus-repo/README.md).
 - Daily manifests and the collector state are committed to git.
