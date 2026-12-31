@@ -40,7 +40,7 @@ export interface TrommelConfig {
   readonly selection?: { readonly mode?: Mode; readonly auditRate?: number; readonly alwaysRun?: readonly string[]; readonly trustPullRequestsFrom?: 'writers' };
   readonly quarantine?: { readonly enabled?: boolean; readonly strict?: boolean; readonly sprt?: { readonly p0: number; readonly p1: number; readonly alpha: number; readonly beta: number } };
   readonly sharding?: { readonly max?: number; readonly targetMinutes?: number };
-  /** The runner's module aliases (Vite `resolve.alias`, Jest `moduleNameMapper`), which Trommel cannot read before M2 (DECISIONS 49). */
+  /** The runner's module aliases (Vite `resolve.alias`, Jest `moduleNameMapper`), which a plan reads only from here (DECISIONS 49). */
   readonly aliases?: readonly RunnerAlias[];
 }
 

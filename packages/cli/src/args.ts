@@ -175,7 +175,7 @@ export function parseCommand(argv: readonly string[]): Command {
 export function planMode(flags: { readonly mode: Mode | null; readonly static: boolean }, configured: Mode | undefined): 'shadow' {
   const mode = flags.mode ?? configured ?? 'shadow';
   if (!flags.static) {
-    throw new UsageError('plan needs --static: selection from test records arrives with M2 and M3');
+    throw new UsageError('plan needs --static: selection from test records arrives with M3');
   }
   if (mode === 'safe') {
     throw new UsageError('--static cannot prove a skip safe: without test records every would-skip is unproven static reachability (ADR-0005). Use --mode shadow.');

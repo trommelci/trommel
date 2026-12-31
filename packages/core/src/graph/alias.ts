@@ -1,5 +1,5 @@
 // Runner aliases that trommel.config.json declares (DECISIONS 49): Vite's `resolve.alias` and Jest's
-// `moduleNameMapper`, which Trommel cannot read from a runner's config before M2. Every alias that
+// `moduleNameMapper`, which the static graph never reads from a runner's config. Every alias that
 // matches a record gives one more record, which the builder resolves on top of the record's own
 // resolution: a static target the alias overrides stays an edge, so a wrong one costs precision only.
 import type { ImportRecord } from '../lex/ts.ts';
