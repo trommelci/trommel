@@ -274,6 +274,6 @@
   <!-- Footer -->
   <line x1="24" y1="328" x2="796" y2="328" stroke="#1e293b" stroke-width="1" />
   <text class="footer-txt" x="24" y="349">
-    <tspan class="footer-bold">Today (M1 shadow mode):</tspan> all tests still execute; why-paths and would-skips are reported as unproven until M2 test records exist.
+    <tspan class="footer-bold">Today (M1 shadow mode):</tspan> all tests still execute; would-skips stay unproven until plans select by test records (M3).
   </text>
 </svg>

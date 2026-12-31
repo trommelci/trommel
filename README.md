@@ -1,6 +1,6 @@
 # Trommel
 
-Trommel is an open-source CI test-intelligence project under early development: milestone M1, the static graph engine, is done, and M2, dynamic recording, has started. Across its 10-milestone roadmap, it is designed to become a self-hostable service that selects tests with machine-checkable proofs, quarantines flaky tests without reruns, and tracks test-minutes saved alongside a measured escape rate. Today, the zero-dependency static graph engine, the shadow-mode CLI and the core of M2's test records exist; every plan still runs every test.
+Trommel is an open-source CI test-intelligence project under early development: milestones M1, the static graph engine, and M2, dynamic recording, are done, and M3, the first that skips a test, is next. Across its 10-milestone roadmap, it is designed to become a self-hostable service that selects tests with machine-checkable proofs, quarantines flaky tests without reruns, and tracks test-minutes saved alongside a measured escape rate. Today, the zero-dependency static graph engine, the shadow-mode CLI and the Vitest recorder exist; every plan still runs every test.
 
 > **Status:** Trommel is pre-release. **Milestone M1** is done (DECISIONS 62). **Milestone M2** is done (DECISIONS 68 and 69): `trommel record -- <command>` records what each test file of a Vitest run depends on, and has recorded Trommel's own suite and those of vuejs/core, hono and excalidraw. Every plan today still runs every test in **shadow mode**, because nothing selects by records before M3, so no skip can be proven safe. The Jest plugin (`packages/jest`), server, Postgres database, GitHub App, flake quarantine, and UI (M3–M10) are design only.
 
@@ -39,14 +39,14 @@ node ../trommel/packages/cli/src/main.ts explain path/to/some.test.ts
 
 - **Test names.** Without a config, Trommel plans Vitest's default names, `*.test.*` and `*.spec.*`. For Jest's `__tests__` folders, commit a `trommel.config.json` that holds `{"version":1,"projects":[{"name":"default","runner":"jest"}]}`. Both commits you compare must have it.
 - **Several runner configs.** Without a config, every test depends on every Vite, Vitest and Jest config in the repository, so one that Trommel cannot resolve, such as an example app's, runs everything. If `explain` shows that, name the config and setup files your tests load, from the repository root: `{"version":1,"projects":[{"name":"unit","runner":"vitest","configs":["vitest.config.ts","vitest.setup.ts"]}]}`. List every one: Trommel cannot check the list yet.
-- **Known limits.** Trommel does not yet see files that a test reads through `fs`, programs it starts, or aliases set only in a runner's config. That is why every would-skip is labelled unproven. It leaves out `import type` on purpose, because such an import loads nothing when the test runs.
+- **Known limits.** A plan does not yet see files that a test reads through `fs`, programs it starts, or aliases set only in a runner's config. That is why every would-skip is labelled unproven. A record of the test (`trommel record`) holds what it loaded or carries a flag, but no plan reads records before M3. The plan leaves out `import type` on purpose, because such an import loads nothing when the test runs.
 - **Tell us what you find.** A test that Trommel would skip and that the commit does affect is the most useful thing you can report: [open an issue](https://github.com/trommelci/trommel/issues/new/choose).
 
 ---
 
 ## The core idea: uncertainty means the test runs
 
-Instead of guessing from a commit diff, Trommel's target design ([ADR-0005](docs/adr/0005-closure-equality-safety-criterion.md)) will decide skips by **content-addressed closure equality**: once dynamic test records exist in M2–M3, a test would be skipped safely only if every input it depends on — source files, directory listings, lockfile packages, configs, globs, and absent paths checked during module resolution — matched the content hash of a trusted passing record, under the same execution environment.
+Instead of guessing from a commit diff, Trommel's target design ([ADR-0005](docs/adr/0005-closure-equality-safety-criterion.md)) will decide skips by **content-addressed closure equality**. Once plans select by test records (M3), a test is skipped only if every input it depends on — source files, directory listings, lockfile packages, configs, globs, and absent paths checked during module resolution — matches the content hash of a trusted passing record, under the same execution environment.
 
 Anything Trommel cannot resolve or verify is never dropped silently. **Uncertainty always widens the run set**:
 
@@ -89,7 +89,7 @@ flowchart LR
 
 ### Works today (M1 — static graph and shadow mode, and M2 — recording)
 
-Everything currently implemented lives in [`packages/core`](packages/core/src/index.ts) and [`packages/cli`](packages/cli/src/main.ts), written in erasable TypeScript with **zero runtime dependencies**, running directly on Node.js `>=22.18` from git objects (never working-tree bytes) so outputs are deterministic across operating systems.
+The engine lives in [`packages/core`](packages/core/src/index.ts), the CLI in [`packages/cli`](packages/cli/src/main.ts) and the recorder in [`packages/vitest`](packages/vitest/README.md), written in erasable TypeScript with **zero runtime dependencies** and running directly on Node.js `>=22.18`. Maps and plans are built from git objects (never working-tree bytes), so they are deterministic across operating systems. The recorder runs your tests in the working tree, and flags a record wherever what a test read differs from the git snapshot.
 
 ```mermaid
 flowchart LR
@@ -127,7 +127,7 @@ What works in the repository at the current `main`:
   - [trommel.yml](.github/workflows/trommel.yml): shadow-mode walking skeleton (`plan` → sharded Vitest matrix via `TROMMEL_TEST_FILES` → `trommel-gate`, caching `map.smap` on pushes to `main`).
   - [golden.yml](.github/workflows/golden.yml) & [`tools/golden`](tools/golden/README.md): compares static graphs of 6 pinned OSS TypeScript repositories against TypeScript 6.0.3's parser and resolver on Ubuntu and Windows.
   - [corpus-collect.yml](.github/workflows/corpus-collect.yml) & `tools/corpus`: archives GitHub Actions metadata and permissive test-report artifacts for 25 repositories into [trommelci/trommel-corpus](https://github.com/trommelci/trommel-corpus).
-- **Recorded M1 benchmarks ([bench/README.md](bench/README.md)):** on Windows 11 (Node 26.4), building a cold SMAP map for a synthetic 10,023-file TypeScript monorepo took `1.8 s` (`1.11 MB` map, vs `< 30 s` target T6; `2.55 s` in a later comparison run under the earlier `trommel-static-4` engine), and worst-case reverse BFS over `100,000` nodes / `999,950` edges took `7.6–8.5 ms`. On the six golden-graph repositories T6 is met (DECISIONS 58): prettier, at 9,806 files, builds in `1.4 s` cold and `1.4 s` incremental, which is a full rebuild while extraction is not cached. Linux benchmarks and cached incremental rebuilds (`< 3 s` target) are not yet measured.
+- **Recorded M1 benchmarks ([bench/README.md](bench/README.md)):** on Windows 11 (Node 26.4), building a cold SMAP map for a synthetic 10,023-file TypeScript monorepo took `1.8 s` (`1.11 MB` map, vs `< 30 s` target T6; `2.55 s` in a later comparison run under the earlier `trommel-static-4` engine), and worst-case reverse BFS over `100,000` nodes / `999,950` edges took `7.6–8.5 ms`. On the six golden-graph repositories T6 is met (DECISIONS 58): prettier, at 9,806 files, builds in `1.4 s` cold and `1.4 s` incremental, which is a full rebuild while extraction is not cached. Graph builds on Linux and cached incremental rebuilds (`< 3 s` target) are not yet measured. What recording costs is measured too, and misses its target (T7, in the table below).
 
 See [docs/architecture.md](docs/architecture.md) for the full algorithm specifications, data model, and verification strategy.
 
@@ -143,7 +143,7 @@ The following components do **not** exist yet — they are placeholders or desig
 ```mermaid
 flowchart LR
   subgraph CI["Planned: CI runner (M3)"]
-    PLUG["Runner plugins<br/>Vitest · Jest · pytest (M2, M8)"] --> CLI["trommel CLI<br/>plan · run · record · verify (M3)"]
+    PLUG["Runner plugins<br/>plan files (M3) · pytest (M8) · Jest (after K1)"] --> CLI["trommel CLI<br/>run · gate · verify (M3)"]
   end
   subgraph SRV["Planned: Self-hosted service (M5–M7)"]
     API["API + Webhooks<br/>OIDC · Postgres RLS (M5)"] --> PG[("Postgres 18<br/>queue · ledger · partitions")]
@@ -158,7 +158,7 @@ flowchart LR
   classDef planned fill:#334155,stroke:#64748b,color:#f8fafc
   class PLUG,CLI,API,PG,CAS,WK,GH,UI planned
 ```
-*Planned target architecture (M3–M10 — design only, except the Vitest recorder; none of these server, plugin, App, or UI components exist yet).*
+*Planned target architecture (M3–M10 — design only: none of these components exists yet). The Vitest recorder and the CLI's `graph`, `diff`, `plan`, `explain` and `record` are built, and shown above.*
 
 ---
 
@@ -223,7 +223,7 @@ npm run typecheck
 npm run check:deps
 ```
 
-On Windows 11 with Node `v26.4.0`, `npm test` runs all 91 test files (`2,158 passed, 7 skipped`; on Linux, `2,150 passed, 15 skipped`, since some tests need one platform or another Vitest version), and `lint`, `typecheck`, and `check:deps` exit `0`.
+On Windows 11 with Node `v26.4.0`, `npm test` runs all 96 test files (`2,306 passed, 8 skipped`; on Linux, `2,298 passed, 16 skipped`, since some tests need one platform or another Vitest version), and `lint`, `typecheck`, and `check:deps` exit `0`.
 
 ### 2. Build a SMAP map and run a shadow plan at `HEAD`
 
@@ -231,10 +231,10 @@ On Windows 11 with Node `v26.4.0`, `npm test` runs all 91 test files (`2,158 pas
 node packages/cli/src/main.ts graph --out .trommel/map/map.smap
 ```
 
-Observed output at commit `8fdf2d3` (written to stderr; the counts grow with the repository):
+Observed output at commit `2053730` (written to stderr; the counts grow with the repository):
 
 ```text
-trommel graph: 363 files, 197 lexed; 605 nodes, 1610 edges; 61 tests, 22 uncertain files; 56103 bytes of SMAP in 280 ms
+trommel graph: 577 files, 350 lexed; 839 nodes, 2891 edges; 96 tests, 40 uncertain files; 77558 bytes of SMAP in 535 ms
 ```
 
 Plan `HEAD` against that map in shadow mode (writes the full canonical JSON report to stdout; stderr prints the one-line summary):
@@ -246,10 +246,10 @@ node packages/cli/src/main.ts plan --mode shadow --static --map .trommel/map
 Observed stderr output:
 
 ```text
-trommel plan: shadow mode runs all 61 test files; static reachability would run 3 and skip 58 (unproven)
+trommel plan: shadow mode runs all 96 test files; static reachability would run 6 and skip 90 (unproven)
 ```
 
-Notice why **3** tests would still run even with zero files changed between the map and `HEAD`: each reaches a `u:` node from a non-literal `new URL(..., import.meta.url)`. You can inspect individual test decisions with `explain`:
+Notice why **6** tests would still run even with zero files changed between the map and `HEAD`: each reaches a `u:` node, its own or a helper's, from a non-literal `new URL(..., import.meta.url)`, `require(...)` or `require.resolve(...)`. You can inspect individual test decisions with `explain`:
 
 ```bash
 node packages/cli/src/main.ts explain packages/core/test/lockfile/pnpm.test.ts
@@ -266,7 +266,7 @@ node packages/cli/src/main.ts explain packages/cli/test/report.test.ts
 ```
 
 ```text
-packages/cli/test/report.test.ts would be skipped (unproven static reachability): none of the 146 nodes it depends on changed.
+packages/cli/test/report.test.ts would be skipped (unproven static reachability): none of the 267 nodes it depends on changed.
 Shadow mode runs every test; this is what static selection would do.
 ```
 
@@ -337,14 +337,14 @@ node packages/cli/src/main.ts diff 0803599 3d14621
 }
 ```
 
-Or replay commit `a7f0562` (editing [packages/core/src/lex/ts.ts](packages/core/src/lex/ts.ts)):
+Or replay commit `a7f0562` (editing [packages/core/src/lex/ts.ts](packages/core/src/lex/ts.ts)), with the output of the CLI at `2053730`:
 
 ```bash
 node packages/cli/src/main.ts graph --rev a7f0562~1 --out .trommel/map/map.smap
 ```
 
 ```text
-trommel graph: 299 files, 165 lexed; 564 nodes, 1345 edges; 46 tests, 22 uncertain files; 51973 bytes of SMAP in 259 ms
+trommel graph: 299 files, 165 lexed; 569 nodes, 1714 edges; 46 tests, 23 uncertain files; 53537 bytes of SMAP in 533 ms
 ```
 
 ```bash
@@ -373,7 +373,7 @@ node packages/cli/src/main.ts explain packages/cli/test/args.test.ts --map .trom
 ```
 
 ```text
-packages/cli/test/args.test.ts would be skipped (unproven static reachability): none of the 109 nodes it depends on changed.
+packages/cli/test/args.test.ts would be skipped (unproven static reachability): none of the 209 nodes it depends on changed.
 packages/cli/test/args.test.ts does not reach packages/core/src/lex/ts.ts in the map. Static reachability cannot see what a test reads through fs.
 Shadow mode runs every test; this is what static selection would do.
 ```
@@ -386,7 +386,7 @@ To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md). To continue the mi
 
 | Document | What it holds |
 |---|---|
-| [HANDOFF.md](HANDOFF.md) | Where implementation stands, what remains in M1 (§8), recorded numbers (§9), and how to continue |
+| [HANDOFF.md](HANDOFF.md) | Where implementation stands and what comes next (§1), recorded numbers (§9), open decisions (§10), and known limits (§11) |
 | [DECISIONS.md](DECISIONS.md) | Numbered implementation decisions with evidence, and session hand-overs |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Where to start, setup, ground rules, golden-graph workflow, and the Developer Certificate of Origin |
 | [SECURITY.md](SECURITY.md) | How to report a vulnerability, and what counts as one |
@@ -398,7 +398,8 @@ To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md). To continue the mi
 | [docs/research/2026-11-foundation-review.md](docs/research/2026-11-foundation-review.md) | The 2026-11-13 review of the design and the M1 code: findings with evidence, the ADR corrections, and recommendations |
 | [tools/golden/README.md](tools/golden/README.md) | Golden-graph checker comparing Trommel maps against TypeScript 6.0.3 across 6 pinned OSS repositories |
 | [bench/TARGETS.md](bench/TARGETS.md) | Pre-registered benchmark targets (T1–T8) and the K1 kill criterion |
-| [bench/CORPUS.md](bench/CORPUS.md) · [bench/README.md](bench/README.md) | Corpus selection criteria and vetting · recorded M1 benchmark numbers |
+| [bench/CORPUS.md](bench/CORPUS.md) · [bench/README.md](bench/README.md) | Corpus selection criteria and vetting · recorded numbers: the M1 benchmarks, the recordings of four suites, and what recording costs |
+| [bench/RECORDING.md](bench/RECORDING.md) | How to record another repository's test suite |
 | [docs/research/RESEARCH_REPORT.md](docs/research/RESEARCH_REPORT.md) | The 2026-11-04 study that chose Trommel (a copy; only the project's name is updated) |
 
 ---

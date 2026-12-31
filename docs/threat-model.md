@@ -36,7 +36,7 @@
 - **Flake observations** from a pull request count toward shared state only when the test's inputs are inputs the default branch has had, or together with a flaky failure from the default branch or a second pull request ([ADR-0014](adr/0014-flake-decisions-sprt.md)). No single pull request can quarantine a test.
 - **Lite mode** gets the same split from GitHub's cache scopes: only trusted triggers on the default branch can write its scope, and a pull request's cache is readable by that pull request alone ([ADR-0021](adr/0021-lite-mode-actions-cache.md)).
 - **Fork PR flow:**
-  - Fork runs get a read-only token and no secrets (verified); secondary sources say OIDC is also withheld.
+  - Fork runs get a read-only token, no secrets, and no OIDC token, which needs `id-token: write` (verified; [architecture.md](architecture.md) §8.3 item 7). A private repository can choose to send write tokens to forks.
   - On opted-in public repos they may run an anonymous read-only plan (rate-limited); otherwise they run everything.
   - Results go to an artifact. The App's `workflow_run` handler, which is privileged by design (verified), downloads it into the untrusted lane.
   - The fork's code never runs in a privileged context.
@@ -66,10 +66,10 @@
 | Transform-time inputs in the Vite server process (aliases, `import.meta.glob`, plugins, `?raw`) are invisible to worker coverage | Static extraction of glob/asset imports into `g:` and `f:` nodes; runner-exported aliases; runner config and its imports as global nodes |
 | Resolution shadowing (a new `util.ts` next to `util.js`; a new `index.ts`) | Probe recording into ⊥ nodes plus `d:` listing nodes |
 | Fixtures, snapshots, `readdir`, `existsSync` misses | Worker fs hooks to `f:`, `d:` and ⊥ nodes (Vitest's own recorder skips fs reads, verified) |
-| Child processes and worker threads | `autoAttachSubprocess` (Vitest v8 option) or the test is flagged unprovable and always runs |
+| Child processes and worker threads | A test that starts one gets a flagged record, which never supports a skip, so it always runs. Following Node children with the recorder's preload is a lever for M4 ([DECISIONS 63](../DECISIONS.md)) |
 | Generated or untracked files (codegen, `dist/`) | `generated` rules map outputs to inputs; unmapped means the test always runs |
-| Lockfile bumps | Per-package `p:` nodes: by install location for npm; for pnpm and yarn, by resolved entry, plus a lookup for each name a workspace package declares and a name node for the rest. Each node's hash covers its outgoing edges ([DECISIONS 37](../DECISIONS.md)). A pull request controls its lockfile, so a reader refuses what it cannot fully read, and returns a refusal rather than throwing. That includes YAML nesting past 64 levels and ids that would collide with other nodes. A changed lockfile that cannot be read means L3. Known gaps that can skip a test (second-order hoisting moves, classic yarn's peers, phantom dependencies) are listed in [HANDOFF.md](../HANDOFF.md) §11 |
-| Global setup, `.env`, runner config | Global nodes hit all tests (L2). A project may name its own runner files in `configs`; a file it leaves out is then unseen by its tests, like an undeclared alias, until a record reports what the runner loaded ([DECISIONS.md](../DECISIONS.md) entry 67) |
+| Lockfile bumps | Per-package `p:` nodes: by install location for npm; for pnpm and yarn, by resolved entry, plus a lookup for each name a workspace package declares and a name node for the rest. Each node's hash covers its outgoing edges ([DECISIONS 37](../DECISIONS.md)). A pull request controls its lockfile, so a reader refuses what it cannot fully read, and returns a refusal rather than throwing. That includes YAML nesting past 64 levels and ids that would collide with other nodes. A changed lockfile that cannot be read means L3. Every entry also depends on one node for the whole lockfile, so a second-order hoisting move, a classic yarn peer and a phantom dependency reach every test that reaches a package ([DECISIONS 45](../DECISIONS.md)). One gap that can leave a test out of a static plan remains: a third-party package that loads a workspace member by a name it does not declare ([HANDOFF.md](../HANDOFF.md) §11). A record holds what was loaded ([DECISIONS 68](../DECISIONS.md)) |
+| Global setup, `.env`, runner config | Global nodes hit all tests (L2). A project may name its own runner files in `configs`; a file it leaves out is then unseen by its tests, like an undeclared alias, until a plan compares the list with what a record says the runner loaded ([DECISIONS.md](../DECISIONS.md) entry 67) |
 | Environment drift (Node version, OS, TZ, matrix cell, env vars) | Env fingerprint components; a mismatch means no proof |
 | Test file itself changed, or a new test | In its own closure; new tests always run |
 | Order dependence (`isolate: false`, pytest) | File or module units; OD tagging; warnings |
@@ -85,7 +85,7 @@
 | A quarantine caused by one pull request's own nondeterminism, or by an outage | No single pull request can quarantine a test; a burst of flips in one job is an environment incident ([ADR-0014](adr/0014-flake-decisions-sprt.md)) |
 | A replaced Lite-mode map | Only trusted triggers on the default branch can write its cache scope, and the map names its origin ([ADR-0021](adr/0021-lite-mode-actions-cache.md)) |
 
-The last seven rows were added on 2026-11-13. Their mitigations are decided and not yet built; [DECISIONS.md](../DECISIONS.md) entry 27 says which milestone builds each.
+The last seven rows were added on 2026-11-13. Two of them are built: inputs read outside a test's own worker (the escalation in M1, [DECISIONS.md](../DECISIONS.md) entry 29; the capture scopes and the reported configuration in M2, entries 64 and 66), and a module found only at run time (entries 23 and 64). The other five are decided and not yet built; [roadmap.md](roadmap.md) §6 says which milestone builds each.
 
 ### 2.2 Where could one tenant see another tenant's data?
 | Vector | Mitigation |
